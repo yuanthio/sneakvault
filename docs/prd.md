@@ -1,0 +1,296 @@
+# Product Requirements Document (PRD)
+## Platform E-Commerce Sepatu (Monorepo: Next.js + Golang Gin Clean Modular + Midtrans Sandbox)
+
+---
+
+## 1. Informasi Dokumen & Ringkasan Eksekutif
+
+- **Nama Proyek:** SneakVault (Footwear E-Commerce Platform)
+- **Versi Dokumen:** 1.5 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready)
+- **Target Lingkungan Awal:** Lokal menggunakan Docker Compose (PostgreSQL, Redis, MinIO, Nginx opsional), siap naik ke server produksi melalui pipeline CI/CD GitHub Actions.
+- **Tujuan Utama:** Membangun aplikasi toko *online* sepatu dengan performa cepat, pengelolaan stok akurat hingga level varian ukuran sepatu, autentikasi member yang aman, serta integrasi pembayaran *end-to-end* menggunakan **Midtrans Snap (Sandbox)**.
+- **Prinsip Arsitektur & Stack:**
+  - **100% Free & Open-Source (Self-Hosted):** Tanpa ketergantungan layanan berbayar.
+  - **Clean Architecture & Feature-Based Modularity:** Pemisahan tegas antara *domain entity* murni, *use case / service*, *delivery (HTTP/Gin)*, dan *infrastructure (PostgreSQL, Redis, MinIO, Midtrans)* yang dikelompokkan berdasarkan *bounded context* fitur.
+  - **Anti-AI-Slop Visual Craft:** Menjaga desain antarmuka tetap terarah, konsisten, dan berkarakter melalui acuan **AntiSlopUI** (`https://github.com/Vanszs/AntiSlopUI`) alih-alih pola UI generik/klise.
+
+---
+
+## 2. Persona & Hak Akses Pengguna
+
+| Peran | Deskripsi | Hak Akses Utama |
+| :--- | :--- | :--- |
+| **Guest (Pengunjung)** | Pengguna yang belum *login*. | Melihat katalog, memfilter kategori/ukuran/harga, melihat detail sepatu & sisa stok ukuran, menambah item ke keranjang lokal, melakukan registrasi/login. |
+| **Member (Pembeli)** | Pengguna terdaftar yang telah *login*. | Semua hak akses Guest, mengelola profil & alamat pengiriman, melakukan *checkout* dengan Midtrans Snap, memantau status pembayaran, dan melihat riwayat pesanan. |
+| **Admin (Tahap 1.5 / Opsional)** | Pengelola toko. | Mengelola kategori, menambah/mengubah produk sepatu, mengatur stok per varian ukuran, mengunggah foto ke MinIO, dan memantau seluruh transaksi. |
+
+---
+
+## 3. Tech Stack & Tools (100% Gratis & Open-Source)
+
+### 3.1 Frontend (`frontend/` — Next.js + TypeScript)
+- **Framework:** Next.js (App Router) + TypeScript — mendukung *Server Components* untuk SEO halaman katalog & detail sepatu serta keamanan tipe data (*type safety*).
+- **Styling & UI Kit:** **Tailwind CSS + Origin UI + shadcn/ui** — fondasi komponen *accessible* dari shadcn/ui dipadukan dengan variasi komponen siap pakai dari Origin UI (input modern, *badge* stok, *radio/size selector*, *stepper checkout*, *drawer* keranjang) yang langsung disalin ke repo tanpa lisensi berbayar.
+- **Anti-AI-Slop Design Reference:** **AntiSlopUI** (`https://github.com/Vanszs/AntiSlopUI`) — sebagai pedoman/referensi desain & aturan anti-slop saat merancang tata letak, tipografi, hierarki visual, dan komponen UI agar tidak terjebak tampilan generik/berlebihan.
+- **Animasi & Micro-Interactions:** **Motion Primitives** (`motion` / Framer Motion) — memberikan transisi halus pada *cart drawer*, *hover/preview* galeri sepatu, indikator pemilihan ukuran, dan *feedback* interaksi UI yang tetap ringan.
+- **Iconography:** **Phosphor Icons** (`@phosphor-icons/react`) — koleksi ikon konsisten dengan berbagai *weight* (`regular`, `bold`, `duotone`, `fill`) untuk navigasi toko, keranjang, filter ukuran, status pengiriman, dan metode pembayaran.
+- **Server State & HTTP Client:** TanStack Query + Axios — *caching* data katalog, *deduplication* request, *auto-refetch* status pembayaran, dan *interceptor* token JWT.
+- **Client State:** Zustand (dengan *middleware* `persist`) — penyimpanan keranjang belanja di `localStorage` dengan *re-render* minimal.
+- **Form & Validasi:** React Hook Form + Zod — validasi *client-side* untuk registrasi, *login*, alamat, dan *checkout*.
+- **Payment UI:** Midtrans `snap.js` (lingkungan Sandbox) — menampilkan *popup* metode pembayaran (Virtual Account, QRIS, E-Wallet simulasi).
+
+### 3.2 Backend (`backend/` — Golang + Gin)
+- **Web Framework:** Gin (`github.com/gin-gonic/gin`) — *routing* cepat dengan konsumsi memori rendah.
+- **Database & Migrasi:** PostgreSQL 16 + GORM (atau `sqlc` + `pgx`) + `golang-migrate` — mendukung transaksi ACID dan *row-level locking* untuk mencegah *overselling* stok ukuran.
+- **Cache & Rate Limiter:** Redis 7 (`github.com/redis/go-redis/v9`) — *caching* katalog/kategori sepatu, *rate limiting* endpoint sensitif, dan *blacklist* token saat *logout*.
+- **Object Storage Lokal:** MinIO (`github.com/minio/minio-go/v7`) — penyimpanan foto sepatu lokal yang kompatibel dengan protokol S3 secara gratis.
+- **Payment Gateway SDK:** Midtrans Go SDK (`github.com/midtrans/midtrans-go`) — pembuatan transaksi Snap dan verifikasi *webhook* notifikasi.
+- **Keamanan & Validasi:** `golang-jwt/jwt/v5`, `golang.org/x/crypto/bcrypt`, `go-playground/validator/v10`, `gin-contrib/cors`.
+- **Dokumentasi & Logging:** Swaggo (`swaggo/gin-swagger`) untuk dokumentasi REST API interaktif dan `rs/zerolog` untuk *structured JSON logging*.
+
+### 3.3 DevOps, Local Environment & CI/CD
+- **Containerization:** Docker + Docker Compose — orkestrasi lokal untuk `frontend`, `backend`, `postgres`, `redis`, `minio`, dan `nginx`.
+- **Hot Reload Lokal:** `air` (untuk Go) dan Next.js Fast Refresh.
+- **Webhook Tunneling Lokal:** Cloudflare Tunnel (`cloudflared` gratis) — mengekspos endpoint *webhook* Gin lokal agar dapat menerima callback dari Midtrans Sandbox.
+- **Testing:** `stretchr/testify` (unit & integration test Go), Vitest + Playwright (frontend).
+- **CI/CD:** GitHub Actions + GitHub Container Registry (`ghcr.io`) — otomatisasi *linting*, pengujian, dan *build* Docker *image*.
+
+---
+
+## 4. Fitur Lengkap (Functional Requirements)
+
+### 4.1 Modul Katalog (`catalog`) — Kategori & Varian Ukuran Sepatu
+- **Manajemen Kategori:** Menampilkan daftar kategori sepatu (contoh: *Running*, *Sneakers*, *Casual*, *Basketball*, *Training*) dengan URL berbasis *slug* (`/categories/[slug]`).
+- **Pencarian & Filter Multi-Parameter:**
+  - Pencarian berdasarkan nama atau merek sepatu.
+  - Filter berdasarkan kategori, ukuran sepatu (misal EU `38`–`45`), rentang harga minimum–maksimum, dan ketersediaan stok.
+  - Pengurutan produk (*Terbaru*, *Harga Terendah*, *Harga Tertinggi*).
+- **Halaman Detail Produk (`/products/[slug]`):**
+  - Galeri gambar sepatu dari MinIO yang dioptimasi oleh `next/image` dengan transisi galeri dari **Motion Primitives**.
+  - Pemilih varian ukuran interaktif berbasis **Origin UI + shadcn/ui** dengan acuan gaya dari **AntiSlopUI**: menampilkan setiap ukuran beserta status stoknya; ukuran dengan `stock == 0` dinonaktifkan (*disabled*).
+  - Validasi jumlah pembelian agar tidak melebihi stok ukuran yang tersedia.
+- **Optimasi Redis:** Respons daftar kategori dan halaman pertama katalog disimpan melalui abstraksi `CacheStore` (**Redis**, `TTL` 5 menit) dan otomatis dihapus (*cache invalidation*) ketika ada perubahan data produk/stok.
+
+### 4.2 Keranjang Belanja (Shopping Cart — Client State + Stock Validation)
+- Menyimpan item berdasarkan kombinasi unik `product_id` + `product_variant_id` (ukuran spesifik).
+- Mengubah kuantitas (`+` / `-`), menghapus item, dan menampilkan ringkasan subtotal secara *real-time* di dalam *slide-over cart drawer* dengan animasi **Motion Primitives** dan ikon **Phosphor Icons**.
+- Validasi ulang ketersediaan stok varian ukuran ke endpoint katalog ketika pengguna membuka halaman keranjang atau menuju *checkout*.
+
+### 4.3 Modul Member (`member`) — Autentikasi & Akun
+- **Registrasi & Login:** Pendaftaran akun baru (nama lengkap, email unik, password di-*hash* dengan `bcrypt`) dan *login* yang menghasilkan *Access Token* (JWT) + *Refresh Token*.
+- **Logout Aman:** *Token* yang di-*logout* dicatat ke *blacklist* di **Redis** hingga masa berlakunya habis.
+- **Manajemen Alamat Pengiriman:** Member dapat menambah, mengedit, dan memilih alamat utama untuk pengiriman pesanan.
+
+### 4.4 Modul Order (`order`) & Modul Payment (`payment` — Midtrans Sandbox)
+1. **Inisiasi Checkout (`POST /api/v1/checkout`):**
+   - Service `order` memvalidasi identitas member, alamat pengiriman, dan daftar item di keranjang.
+   - Menggunakan **Transaction Manager** dan **Pessimistic Locking** (`SELECT ... FOR UPDATE`) pada tabel `product_variants` untuk memastikan stok ukuran mencukupi dan langsung melakukan reservasi/pengurangan stok sementara secara *atomic*.
+   - Total harga dihitung sepenuhnya di sisi backend (mengabaikan manipulasi harga dari *client*).
+   - Membuat record `orders` dan `order_items` dengan status `PENDING`, lalu memanggil interface `PaymentGateway` (**Midtrans Snap API Sandbox**) untuk mendapatkan `snap_token` dan `redirect_url`.
+2. **Eksekusi Pembayaran di Frontend:**
+   - Next.js menerima `snap_token` dan memanggil `window.snap.pay(snapToken, callbacks)`.
+   - Pengguna menyelesaikan simulasi pembayaran di Midtrans Sandbox.
+3. **Webhook & Rekonsiliasi Status (`POST /api/v1/payments/midtrans/notification`):**
+   - Handler `payment` menerima payload notifikasi dari server Midtrans.
+   - Memvalidasi `signature_key` menggunakan rumus `SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)`.
+   - Pembaruan status bersifat **idempoten** (notifikasi ganda dari Midtrans tidak akan memproses ulang pesanan yang sudah final):
+     - `settlement` / `capture` (accept) -> ubah status order menjadi `PAID`, simpan waktu bayar & metode pembayaran.
+     - `expire` / `cancel` / `deny` -> ubah status order menjadi `EXPIRED` / `CANCELLED` / `FAILED`, dan **kembalikan stok ukuran** ke tabel `product_variants` dalam satu transaksi database.
+4. **Riwayat & Detail Pesanan (`/account/orders`):** Menampilkan daftar seluruh pesanan member beserta status terkini, rincian sepatu/ukuran yang dibeli, dan tombol lanjut bayar jika status masih `PENDING`.
+
+---
+
+## 5. Rancangan Skema Database (PostgreSQL)
+
+- **`users`**: `id`, `name`, `email` (unique), `password_hash`, `role` (`member` | `admin`), `created_at`, `updated_at`.
+- **`addresses`**: `id`, `user_id` (FK), `recipient_name`, `phone`, `street_address`, `city`, `postal_code`, `is_default`, `created_at`.
+- **`categories`**: `id`, `name`, `slug` (unique), `description`, `created_at`.
+- **`products`**: `id`, `category_id` (FK), `name`, `slug` (unique), `brand`, `description`, `base_price`, `is_active`, `created_at`, `updated_at`.
+- **`product_images`**: `id`, `product_id` (FK), `image_url`, `is_primary`, `sort_order`.
+- **`product_variants`**: `id`, `product_id` (FK), `size` (misal `"40"`, `"41"`, `"42"`), `sku` (unique), `price_override` (nullable), `stock` (integer >= 0), `updated_at`.
+- **`orders`**: `id`, `order_number` (unique, dikirim sebagai `order_id` ke Midtrans), `user_id` (FK), `shipping_address_snapshot` (JSONB), `total_amount`, `status` (`PENDING`, `PAID`, `EXPIRED`, `FAILED`, `CANCELLED`), `snap_token`, `snap_redirect_url`, `payment_type`, `paid_at`, `created_at`, `updated_at`.
+- **`order_items`**: `id`, `order_id` (FK), `product_variant_id` (FK), `product_name_snapshot`, `size_snapshot`, `unit_price`, `quantity`, `subtotal`.
+
+---
+
+## 6. Spesifikasi Endpoint API Utama (Golang + Gin)
+
+| Method | Endpoint | Modul | Akses | Deskripsi |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/register` | `member` | Public | Registrasi akun member baru. |
+| `POST` | `/api/v1/auth/login` | `member` | Public | Login member & mengembalikan JWT token. |
+| `POST` | `/api/v1/auth/logout` | `member` | Member | Logout & memasukkan token ke Redis blacklist. |
+| `GET` | `/api/v1/addresses` | `member` | Member | Daftar alamat pengiriman milik member. |
+| `POST` | `/api/v1/addresses` | `member` | Member | Menambah alamat pengiriman baru. |
+| `GET` | `/api/v1/categories` | `catalog` | Public | Daftar kategori sepatu (di-*cache* di Redis). |
+| `GET` | `/api/v1/products` | `catalog` | Public | Katalog sepatu dengan *pagination*, pencarian & filter. |
+| `GET` | `/api/v1/products/:slug` | `catalog` | Public | Detail produk lengkap beserta daftar varian ukuran & stok. |
+| `POST` | `/api/v1/checkout` | `order` | Member | Validasi stok ukuran, buat order, dan generate Midtrans `snap_token`. |
+| `GET` | `/api/v1/orders` | `order` | Member | Daftar riwayat pesanan member. |
+| `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. |
+| `POST` | `/api/v1/payments/midtrans/notification` | `payment` | Webhook | Menerima & memverifikasi notifikasi status dari Midtrans. |
+
+---
+
+## 7. Arsitektur Sistem, Clean Architecture & Struktur Monorepo
+
+### 7.1 Prinsip Clean Architecture & Modularitas (`backend/`)
+1. **Dependency Rule (Arah Ketergantungan Satu Arah):**
+   - `entity/` (Core Domain) berada di lapisan terdalam dan **tidak boleh mengimpor** package eksternal seperti `gin`, `gorm`, `redis`, `minio`, atau `midtrans-go`.
+   - `service/` (Use Case) hanya bergantung pada `entity/` dan *interface* (`Repository`, `CacheStore`, `PaymentGateway`, `TransactionManager`).
+   - `handler/` (HTTP Gin) dan `repository/` (PostgreSQL) berada di lapisan terluar yang mengimplementasikan *interface* atau menerjemahkan request/response melalui `dto/` dan `model/`.
+2. **Feature-Based Modularity (`internal/modules/`):**
+   - Kode bisnis dipecah menjadi modul independen (`catalog`, `member`, `order`, `payment`).
+   - Komunikasi lintas modul dilakukan melalui kontrak *interface* yang jelas (misalnya modul `order` memanggil kontrak `StockReserver` milik `catalog` dan `PaymentGateway` milik `payment`) sehingga mudah di-*mock* saat *unit testing* dan siap diekstrak menjadi *microservice* jika suatu saat dibutuhkan.
+3. **Infrastruktur Terisolasi (`internal/platform/`):**
+   - Implementasi konkret koneksi PostgreSQL, Redis, MinIO, dan Midtrans SDK dibungkus dalam *adapter* di `platform/` sehingga pergantian vendor/driver tidak mengubah kode logika bisnis di `modules/`.
+
+### 7.2 Diagram Alur Arsitektur Lokal (Docker Network)
+
+```text
+                        ┌───────────────────────────────────────┐
+                        │           Browser / Client            │
+                        │   (UI Katalog, Cart & Midtrans Snap)  │
+                        └───────────────────┬───────────────────┘
+                                            │ HTTP (Port 80 / 3000 & 8080)
+                        ┌───────────────────▼───────────────────┐
+                        │       Nginx Reverse Proxy (Opsional)  │
+                        │  / -> :3000 | /api -> :8080 | /s3 -> :9000
+                        └───┬───────────────┬───────────────┬───┘
+                            │               │               │
+             ┌──────────────▼──┐         ┌──▼───────────┐ ┌─▼─────────────┐
+             │    Frontend     │         │   Backend    │ │     MinIO     │
+             │ Next.js + TS    │◄───────►│ Golang + Gin │ │ (Object S3)   │
+             │   (Port 3000)   │ REST/   │ (Clean Mod.) │ │  (Port 9000)  │
+             └─────────────────┘ JSON    └──┬─────┬───┬─┘ └───────────────┘
+                                            │     │   │
+                        ┌───────────────────┘     │   └───────────────────┐
+                        ▼                         ▼                       ▼
+             ┌────────────────────┐    ┌────────────────────┐   ┌───────────────────┐
+             │   PostgreSQL 16    │    │      Redis 7       │   │  Midtrans Sandbox │
+             │ (Produk, Stok,     │    │ (Cache Katalog &   │   │ (Snap API &       │
+             │  Member, Order)    │    │  JWT Blacklist)    │   │  Webhook Tunnel)  │
+             └────────────────────┘    └────────────────────┘   └───────────────────┘
+```
+
+### 7.3 Struktur Folder Monorepo (`sneakvault/`)
+
+```text
+sneakvault/
+├── .github/
+│   └── workflows/
+│       ├── ci.yml                  # Pipeline test & lint (backend + frontend)
+│       └── cd.yml                  # Build & push Docker image ke ghcr.io
+├── backend/                        # Service Backend (Golang + Gin — Clean Modular)
+│   ├── cmd/
+│   │   └── api/
+│   │       └── main.go             # Composition root / dependency injection & server start
+│   ├── internal/
+│   │   ├── platform/               # Adapter & koneksi infrastruktur luar
+│   │   │   ├── config/             # Load & validasi .env
+│   │   │   ├── postgres/           # Koneksi DB & implementasi TransactionManager
+│   │   │   ├── redis/              # Client Redis & adapter CacheStore / RateLimiter
+│   │   │   ├── minio/              # Client S3 lokal & adapter ObjectStorage
+│   │   │   └── midtrans/           # Adapter SDK Midtrans Snap & verifier webhook
+│   │   ├── shared/                 # Utilitas & middleware lintas modul
+│   │   │   ├── errors/             # Domain error standar & HTTP status mapper
+│   │   │   ├── middleware/         # JWT auth, CORS, rate limit Redis, zerolog
+│   │   │   └── response/           # Format standar JSON response & pagination
+│   │   └── modules/                # Feature-based modules (Clean Architecture per modul)
+│   │       ├── catalog/            # Modul kategori, produk, varian ukuran & stok
+│   │       │   ├── entity/         # Pure Go structs (Product, ProductVariant, Category)
+│   │       │   ├── dto/            # Request & response payload HTTP
+│   │       │   ├── handler/        # Gin HTTP handlers
+│   │       │   ├── service/        # Business logic & cache invalidation
+│   │       │   └── repository/     # DB models, mapper & query PostgreSQL
+│   │       ├── member/             # Modul auth (register/login/logout), profil & alamat
+│   │       │   ├── entity/
+│   │       │   ├── dto/
+│   │       │   ├── handler/
+│   │       │   ├── service/
+│   │       │   └── repository/
+│   │       ├── order/              # Modul keranjang server-side, checkout & riwayat order
+│   │       │   ├── entity/
+│   │       │   ├── dto/
+│   │       │   ├── handler/
+│   │       │   ├── service/        # Orkestrasi Tx + lock stok ukuran + panggil PaymentGateway
+│   │       │   └── repository/
+│   │       └── payment/            # Modul Midtrans Snap & idempotent webhook handler
+│   │           ├── entity/
+│   │           ├── dto/
+│   │           ├── handler/
+│   │           ├── service/
+│   │           └── repository/
+│   ├── migrations/                 # File migrasi SQL (golang-migrate)
+│   ├── docs/                       # Hasil generate Swagger (Swaggo)
+│   ├── .air.toml                   # Konfigurasi hot-reload lokal
+│   ├── Dockerfile                  # Multi-stage build image Go
+│   ├── go.mod
+│   └── go.sum
+├── frontend/                       # Service Frontend (Next.js + TypeScript — Feature Modular)
+│   ├── src/
+│   │   ├── app/                    # App Router (/, /products/[slug], /categories/[slug], /checkout, /account)
+│   │   ├── features/               # Modular per fitur di frontend
+│   │   │   ├── catalog/            # Komponen ProductCard, SizePicker, FilterSidebar & API hooks
+│   │   │   ├── cart/               # CartDrawer, Zustand cart store + persist
+│   │   │   ├── auth/               # Login/Register forms, auth guard & token interceptor
+│   │   │   └── checkout/           # CheckoutForm, Midtrans Snap trigger & OrderHistory
+│   │   ├── components/
+│   │   │   ├── ui/                 # Komponen base & variasi dari Origin UI + shadcn/ui (acuan AntiSlopUI)
+│   │   │   └── motion/             # Reusable wrappers dari Motion Primitives (fade, slide, drawer)
+│   │   ├── lib/                    # Axios instance, Zod helpers, formatter mata uang
+│   │   └── types/                  # Shared TypeScript interfaces
+│   ├── public/                     # Aset statis lokal
+│   ├── Dockerfile                  # Multi-stage build image Next.js
+│   ├── next.config.ts
+│   ├── package.json
+│   └── tsconfig.json
+├── deploy/
+│   └── nginx/
+│       └── default.conf            # Konfigurasi reverse proxy lokal (opsional)
+├── .env.example                    # Template environment variables
+├── .gitignore
+├── docker-compose.yml              # Orkestrasi lokal (frontend, backend, postgres, redis, minio)
+└── PRD.md                          # Dokumen spesifikasi produk
+```
+
+### 7.4 Layanan Docker Lokal (`docker-compose.yml`)
+Semua layanan berjalan dalam satu jaringan internal `sneakvault-net`:
+1. **`frontend`**: Next.js (`localhost:3000`)
+2. **`backend`**: Golang Gin + Air (`localhost:8080`, Swagger UI di `/swagger/index.html`)
+3. **`postgres`**: PostgreSQL 16 Alpine (`localhost:5432`, volume persisten `postgres_data`)
+4. **`redis`**: Redis 7 Alpine (`localhost:6379`)
+5. **`minio`**: MinIO Object Storage (`localhost:9000` API, `localhost:9001` Web Console, volume persisten `minio_data`)
+6. **`nginx` (Opsional)**: Reverse proxy tunggal di `localhost:80` (`/`, `/api`, `/storage`)
+
+---
+
+## 8. Alur CI/CD (GitHub Actions)
+
+### 8.1 Continuous Integration (`.github/workflows/ci.yml`)
+Berjalan otomatis pada setiap `push` dan `pull_request` dengan **path filtering** agar eksekusi cepat:
+- **Backend Pipeline (berjalan saat ada perubahan di `backend/**` atau workflow):**
+  1. Menjalankan *service container* `postgres:16` dan `redis:7`.
+  2. Menjalankan `golangci-lint` untuk pengecekan standar kode Go dan aturan impor antar-layer.
+  3. Menjalankan migrasi database dan `go test -v -race ./...` (unit test `service/` dengan mock interface serta integration test *concurrency* stok ukuran dan simulasi *webhook* Midtrans).
+  4. Memverifikasi `docker build` untuk `backend/Dockerfile`.
+- **Frontend Pipeline (berjalan saat ada perubahan di `frontend/**` atau workflow):**
+  1. Menjalankan `npm ci`, `npm run lint`, dan `npx tsc --noEmit`.
+  2. Menjalankan `npm run build` untuk memastikan tidak ada kegagalan kompilasi Next.js.
+  3. Memverifikasi `docker build` untuk `frontend/Dockerfile`.
+
+### 8.2 Continuous Delivery (`.github/workflows/cd.yml`)
+Berjalan otomatis ketika kode di-*merge* ke branch `main`:
+1. Melakukan *build* *image* produksi untuk `backend` dan `frontend`.
+2. Melakukan *push* *image* ke **GitHub Container Registry (`ghcr.io`)** menggunakan `GITHUB_TOKEN` bawaan.
+3. Siap ditarik (*pull*) oleh server staging/produksi kapan pun dibutuhkan.
+
+---
+
+## 9. Non-Functional Requirements & Kriteria Keberhasilan
+
+- **Anti-Overselling:** Simulasi 10 permintaan *checkout* bersamaan untuk varian ukuran sepatu dengan stok tersisa 1 hanya boleh meloloskan 1 transaksi, sementara 9 lainnya menerima respons stok habis (`409 Conflict`).
+- **Testabilitas Tinggi:** Seluruh *use case* bisnis di `internal/modules/*/service` dapat diuji secara terisolasi (*unit test*) tanpa harus menyalakan database PostgreSQL atau menembak API Midtrans sungguhan.
+- **Keamanan Kredensial:** `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, dan kredensial database/MinIO dikelola melalui file `.env` (diabaikan di `.gitignore`) dan tidak pernah terekspos ke *client bundle* Next.js.
+- **Performa Katalog & UI:** Endpoint `GET /api/v1/products` dan `GET /api/v1/categories` yang terkena *cache hit* Redis merespons di bawah `50ms` di lingkungan lokal, sementara animasi **Motion Primitives** tetap menjaga *frame rate* mulus tanpa membebani *initial bundle* dan mengikuti acuan **AntiSlopUI** agar UI tetap bersih serta tidak berlebihan.
+- **Kemudahan Onboarding:** Seluruh stack lokal dapat dinyalakan dari nol hanya dengan menyalin `.env.example` ke `.env` dan menjalankan `docker compose up -d`.

@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+
+# -----------------------------------------------------------------------------
+# Development — hot reload with Air
+# -----------------------------------------------------------------------------
+FROM golang:1.23-alpine AS development
+
+RUN apk add --no-cache git ca-certificates tzdata curl
+
+WORKDIR /app
+
+RUN go install github.com/air-verse/air@v1.61.7
+
+COPY go.mod go.sum* ./
+RUN if [ -f go.sum ]; then go mod download; fi
+
+COPY . .
+
+EXPOSE 8080
+
+CMD ["air", "-c", ".air.toml"]
+
+# -----------------------------------------------------------------------------
+# Builder — compile static binary
+# -----------------------------------------------------------------------------
+FROM golang:1.23-alpine AS builder
+
+RUN apk add --no-cache git ca-certificates tzdata
+
+WORKDIR /src
+
+COPY go.mod go.sum* ./
+RUN if [ -f go.sum ]; then go mod download; else go mod download || true; fi
+
+COPY . .
+
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -trimpath -ldflags="-s -w" -o /out/sneakvault-api ./cmd/api
+
+# -----------------------------------------------------------------------------
+# Production — minimal runtime image
+# -----------------------------------------------------------------------------
+FROM alpine:3.20 AS production
+
+RUN apk add --no-cache ca-certificates tzdata \
+    && adduser -D -H -u 10001 appuser
+
+WORKDIR /app
+
+COPY --from=builder /out/sneakvault-api /app/sneakvault-api
+
+USER appuser
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/sneakvault-api"]

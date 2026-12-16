@@ -1,0 +1,57 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/vendor/
+
+# Build outputs
+frontend/.next/
+frontend/out/
+frontend/dist/
+backend/tmp/
+backend/bin/
+*.exe
+*.test
+*.out
+
+# Logs & coverage
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+coverage/
+.nyc_output/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Docker / local volumes (if mounted as bind)
+postgres_data/
+redis_data/
+minio_data/
+
+# Generated / tooling
+backend/docs/docs.go
+backend/docs/swagger.json
+backend/docs/swagger.yaml
+*.air.toml.bak
+
+# Test & cache
+.cache/
+.turbo/
+*.tsbuildinfo
+
+# Misc
+*.pem
+.vercel

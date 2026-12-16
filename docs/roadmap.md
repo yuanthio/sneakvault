@@ -1,0 +1,150 @@
+# Roadmap Pengembangan — SneakVault
+## Platform E-Commerce Sepatu (Monorepo: Next.js + Golang Gin Clean Modular + Midtrans Sandbox)
+
+Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan lingkungan monorepo & Docker lokal hingga integrasi penuh pembayaran Midtrans Sandbox, pengujian, CI/CD GitHub Actions, serta fitur lanjutan.
+
+> **Cara memakai ceklist:** Ubah `- [ ]` menjadi `- [x]` setiap kali sebuah tugas selesai dikerjakan dan diverifikasi.
+
+---
+
+## Ringkasan Fase
+
+- **Fase 0:** Persiapan Monorepo, Docker Compose Lokal & CI/CD Dasar
+- **Fase 1:** Fondasi Backend Clean Modular (`platform`, `shared`, Migrasi DB) & Frontend UI Kit
+- **Fase 2:** Modul Member (`member` — Auth JWT, Redis Blacklist & Alamat Pengiriman)
+- **Fase 3:** Modul Katalog (`catalog` — Kategori, Produk, Varian Ukuran & Cache Redis)
+- **Fase 4:** Keranjang Belanja (`cart`) & Alur Checkout + Midtrans Snap Sandbox (`order` & `payment`)
+- **Fase 5:** Webhook Midtrans Idempoten, Rekonsiliasi Stok & Riwayat Pesanan Member
+- **Fase 6:** Pengujian Menyeluruh, Hardening Keamanan OWASP & Optimasi Performa
+- **Fase 7:** Tahap 1.5 / Pasca-MVP (Panel Admin & Peningkatan Lanjutan)
+
+---
+
+## Fase 0: Persiapan Monorepo, Docker Compose Lokal & CI/CD Dasar
+
+**Tujuan:** Menyiapkan struktur folder monorepo (`frontend/` dan `backend/`), layanan infrastruktur lokal gratis via Docker Compose, serta pipeline awal GitHub Actions.
+
+- [x] Buat struktur folder monorepo (`backend/`, `frontend/`, `deploy/nginx/`, `.github/workflows/`) sesuai `PRD.md` dan `AI_CODING_RULES.md`.
+- [x] Buat `.gitignore` dan `.env.example` di root proyek (mencakup konfigurasi PostgreSQL, Redis, MinIO, JWT, dan Midtrans Sandbox).
+- [x] Susun `docker-compose.yml` untuk jaringan `sneakvault-net` dengan layanan `postgres` (16), `redis` (7), `minio` (S3 lokal), `backend` (Go + Air), dan `frontend` (Next.js).
+- [x] Konfigurasikan `deploy/nginx/default.conf` (opsional) sebagai reverse proxy lokal (`/`, `/api`, `/s3`).
+- [x] Siapkan `backend/Dockerfile` dan `frontend/Dockerfile` (multi-stage build) serta verifikasi *build* lokal.
+- [x] Buat `.github/workflows/ci.yml` dengan *path filtering* untuk `backend/**` dan `frontend/**`.
+- [x] Buat `.github/workflows/cd.yml` untuk *build* & *push* Docker *image* ke GitHub Container Registry (`ghcr.io`) saat *merge* ke `main`.
+- [x] Verifikasi seluruh stack lokal menyala bersih dari nol dengan `docker compose up -d`.
+
+---
+
+## Fase 1: Fondasi Backend Clean Modular & Frontend UI Kit
+
+**Tujuan:** Membangun lapisan infrastruktur & *shared* di Golang + Gin serta menyiapkan komponen UI, animasi, ikon, dan pedoman anti-slop di Next.js.
+
+### Backend (`backend/internal/platform` & `backend/internal/shared`)
+- [ ] Implementasikan `platform/config` untuk memuat & memvalidasi *environment variables* saat *startup*.
+- [ ] Implementasikan `platform/postgres` (koneksi DB, *health check*, dan abstraksi `TransactionManager`).
+- [ ] Implementasikan `platform/redis` (koneksi Redis dan adapter `CacheStore` serta `RateLimiter`).
+- [ ] Implementasikan `platform/minio` (koneksi S3 lokal, pembuatan *bucket* otomatis, dan adapter `ObjectStorage`).
+- [ ] Implementasikan `platform/midtrans` (adapter Midtrans Snap Sandbox dan *signature verifier*).
+- [ ] Implementasikan `shared/errors`, `shared/response` (format JSON standar & *pagination*), serta `shared/middleware` (*CORS*, *zerolog* terstruktur tanpa membocorkan rahasia, *rate limit* Redis, dan *JWT auth*).
+- [ ] Buat skrip migrasi awal (`golang-migrate`) untuk tabel `users`, `addresses`, `categories`, `products`, `product_images`, `product_variants`, `orders`, dan `order_items`.
+- [ ] Setup Swaggo (`swag init`) dan pastikan endpoint `/swagger/index.html` dapat diakses di lokal.
+
+### Frontend (`frontend/src`)
+- [ ] Inisialisasi Next.js (App Router) + TypeScript, Tailwind CSS, TanStack Query, Zustand, React Hook Form, dan Zod.
+- [ ] Pasang **Origin UI + shadcn/ui**, **Motion Primitives**, dan **Phosphor Icons** (`@phosphor-icons/react`), serta terapkan acuan visual **AntiSlopUI**.
+- [ ] Buat komponen `components/motion/` yang ringan dan menghormati `prefers-reduced-motion`.
+- [ ] Siapkan Axios instance dengan *interceptor* token autentikasi dan helper pemformatan mata uang/error.
+
+---
+
+## Fase 2: Modul Member (`member`) — Auth & Alamat Pengiriman
+
+**Tujuan:** Menyediakan registrasi, *login*, *logout* aman dengan *blacklist* Redis, dan pengelolaan alamat pengiriman member.
+
+### Backend (`backend/internal/modules/member`)
+- [ ] Buat `entity/`, `dto/`, `repository/`, `service/`, dan `handler/` untuk modul `member`.
+- [ ] Implementasikan `POST /api/v1/auth/register` dengan *hash password* menggunakan `bcrypt` dan validasi input.
+- [ ] Implementasikan `POST /api/v1/auth/login` yang mengembalikan JWT token (dengan *rate limiting* Redis).
+- [ ] Implementasikan `POST /api/v1/auth/logout` yang mencatat token ke Redis *blacklist* sampai masa berlakunya habis.
+- [ ] Implementasikan `GET /api/v1/addresses` dan `POST /api/v1/addresses` dengan pengecekan kepemilikan `user_id`.
+
+### Frontend (`frontend/src/features/auth`)
+- [ ] Buat halaman & form registrasi dan *login* menggunakan React Hook Form + Zod + komponen Origin UI/shadcn.
+- [ ] Implementasikan *auth state/guard* dan alur *logout* yang membersihkan sesi klien & memanggil endpoint *logout*.
+- [ ] Buat antarmuka manajemen alamat pengiriman member (tambah, pilih alamat utama, dan tampilkan di halaman *checkout*).
+
+---
+
+## Fase 3: Modul Katalog (`catalog`) — Kategori, Produk, Varian Ukuran & Redis Cache
+
+**Tujuan:** Menyajikan katalog sepatu lengkap dengan filter ukuran/kategori/harga, halaman detail produk dengan *size picker* berbasis stok, dan *caching* Redis.
+
+### Backend (`backend/internal/modules/catalog`)
+- [ ] Buat `entity/` murni (`Category`, `Product`, `ProductImage`, `ProductVariant`) tanpa dependensi ORM/Gin/Redis.
+- [ ] Implementasikan `GET /api/v1/categories` dengan *cache* Redis (`TTL` 5 menit) dan *cache invalidation* saat data berubah.
+- [ ] Implementasikan `GET /api/v1/products` dengan *pagination*, pencarian nama/merek, filter kategori, ukuran sepatu, rentang harga, ketersediaan stok, dan *sorting*.
+- [ ] Implementasikan `GET /api/v1/products/:slug` yang mengembalikan detail produk, gambar, serta daftar varian ukuran & sisa stoknya.
+- [ ] Sediakan kontrak `StockReserver` / `VariantReader` yang bersih agar dapat digunakan oleh modul `order` secara aman.
+
+### Frontend (`frontend/src/features/catalog`)
+- [ ] Buat halaman katalog utama (`/`) dan halaman kategori (`/categories/[slug]`) dengan *Server Components* untuk SEO & *first load* cepat.
+- [ ] Buat komponen `FilterSidebar`, `ProductCard`, dan galeri produk (`next/image` + **Motion Primitives**) mengikuti pedoman **AntiSlopUI**.
+- [ ] Buat halaman detail produk (`/products/[slug]`) dengan `SizePicker` yang menonaktifkan ukuran berstok `0` dan membatasi jumlah sesuai sisa stok.
+- [ ] Integrasikan TanStack Query untuk *filter*, *search*, *pagination*, dan *cache/refetch* data katalog.
+
+---
+
+## Fase 4: Keranjang Belanja (`cart`) & Checkout + Midtrans Snap Sandbox (`order` & `payment`)
+
+**Tujuan:** Menghubungkan keranjang belanja dengan *checkout* yang *atomic* (anti-*overselling*) dan pembayaran *popup* Midtrans Snap mode Sandbox.
+
+### Frontend (`frontend/src/features/cart` & `frontend/src/features/checkout`)
+- [ ] Implementasikan Zustand cart store (`persist`) berbasis kombinasi unik `product_id` + `product_variant_id` (ukuran sepatu).
+- [ ] Buat `CartDrawer` (dengan animasi **Motion Primitives** dan ikon **Phosphor Icons**) untuk ubah jumlah (`+` / `-`), hapus item, dan hitung subtotal *real-time*.
+- [ ] Validasi ulang stok varian ukuran saat membuka halaman keranjang / *checkout*.
+- [ ] Muat Midtrans `snap.js` (Sandbox) secara aman dan hubungkan tombol bayar ke `window.snap.pay(snapToken, callbacks)`.
+
+### Backend (`backend/internal/modules/order` & `backend/internal/modules/payment`)
+- [ ] Implementasikan `POST /api/v1/checkout` di modul `order` dengan **Database Transaction** dan *row-level locking* (`SELECT ... FOR UPDATE`) pada `product_variants`.
+- [ ] Pastikan total harga dan subtotal dihitung 100% di sisi backend dari data database otoritatif.
+- [ ] Buat record `orders` dan `order_items` berstatus `PENDING`, lalu panggil `PaymentGateway` (Midtrans Snap Sandbox) untuk memperoleh `snap_token` dan `redirect_url`.
+- [ ] Simpan `snap_token` & `snap_redirect_url` pada data `order` dan kembalikan ke frontend.
+
+---
+
+## Fase 5: Webhook Midtrans Idempoten, Rekonsiliasi Stok & Riwayat Pesanan
+
+**Tujuan:** Memastikan status pembayaran Midtrans Sandbox tersinkronisasi otomatis ke database dan stok ukuran terjaga konsisten pada semua skenario pembayaran.
+
+- [ ] Siapkan *tunnel* lokal (Cloudflare Tunnel / `cloudflared`) untuk mengarahkan *notification URL* Midtrans Sandbox ke endpoint Gin lokal.
+- [ ] Implementasikan `POST /api/v1/payments/midtrans/notification` di modul `payment`.
+- [ ] Validasi `signature_key` (`SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)`) sebelum memproses notifikasi.
+- [ ] Buat pemrosesan *webhook* bersifat **idempoten** dalam transaksi database:
+  - [ ] Status `settlement` / `capture` (accept) $\rightarrow$ ubah order menjadi `PAID`, catat `payment_type` dan `paid_at`.
+  - [ ] Status `expire` / `cancel` / `deny` $\rightarrow$ ubah order menjadi `EXPIRED` / `CANCELLED` / `FAILED` dan kembalikan stok ukuran ke `product_variants`.
+- [ ] Implementasikan `GET /api/v1/orders` dan `GET /api/v1/orders/:order_number` (dengan validasi kepemilikan `user_id` member).
+- [ ] Buat halaman riwayat & detail pesanan (`/account/orders`) di frontend beserta opsi lanjut bayar untuk order berstatus `PENDING`.
+
+---
+
+## Fase 6: Pengujian Menyeluruh, Hardening Keamanan OWASP & Optimasi Performa
+
+**Tujuan:** Memverifikasi ketahanan sistem terhadap *race condition*, celah keamanan OWASP, serta memastikan performa *loading* halaman dan API sesuai target PRD.
+
+- [ ] Tulis *unit test* (`testify` / mock) untuk logika *service* di `catalog`, `member`, `order`, dan `payment`.
+- [ ] Tulis *integration / concurrency test* (`go test -race`) untuk mensimulasikan beberapa *checkout* bersamaan pada varian ukuran dengan stok terbatas (anti-*overselling*).
+- [ ] Uji skenario *webhook* Midtrans duplikat (memastikan *idempotency* berjalan tanpa mengubah status/stok ganda).
+- [ ] Audit keamanan berbasis **OWASP Top 10** (cek *broken access control*, *SQL injection*, *XSS*, eksposur *secret*, *CORS*, *rate limit*, dan sanitasi *log* `zerolog`).
+- [ ] Audit performa halaman Next.js (*Server Components*, `next/image`, ukuran *bundle*, *re-render*) dan latensi endpoint katalog dengan Redis *cache hit* (`< 50ms` di lokal).
+- [ ] Pastikan seluruh *check* di `.github/workflows/ci.yml` dan `.github/workflows/cd.yml` lulus tanpa peringatan/error.
+
+---
+
+## Fase 7: Tahap 1.5 / Pasca-MVP (Pengembangan Lanjutan)
+
+**Tujuan:** Menambahkan kapabilitas pengelolaan toko dan peningkatan pengalaman pengguna setelah alur inti MVP stabil.
+
+- [ ] Tambahkan *role-based access control* (`admin`) pada endpoint manajemen kategori, produk, dan varian ukuran sepatu.
+- [ ] Buat endpoint & antarmuka unggah gambar produk sepatu ke MinIO dengan validasi tipe/ukuran file.
+- [ ] Tambahkan fitur *wishlist* member atau notifikasi status pesanan lanjutan.
+- [ ] Siapkan alur *deployment* otomatis ke server *staging*/produksi dari *image* di `ghcr.io` melalui `cd.yml`.
