@@ -1,0 +1,16 @@
+export { CatalogExplorer } from "./components/catalog-explorer";
+export { FilterSidebar } from "./components/filter-sidebar";
+export { ProductCard } from "./components/product-card";
+export { ProductDetailView } from "./components/product-detail-view";
+export { ProductGallery } from "./components/product-gallery";
+export { SizePicker } from "./components/size-picker";
+export { parseCatalogFilters } from "./filters";
+export { catalogKeys, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
+export { fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+export type {
+  CatalogFilters,
+  Category,
+  ProductDetail,
+  ProductListItem,
+  ProductPage,
+} from "./types";

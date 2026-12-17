@@ -6,7 +6,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <SiteHeader />
-      {children}
+      <div id="site-content">{children}</div>
     </div>
   );
 }

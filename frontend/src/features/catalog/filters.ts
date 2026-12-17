@@ -1,0 +1,98 @@
+import type { CatalogFilters, ProductSort } from "./types";
+
+export const DEFAULT_CATALOG_FILTERS: CatalogFilters = {
+  page: 1,
+  pageSize: 20,
+  q: "",
+  category: "",
+  size: "",
+  minPrice: "",
+  maxPrice: "",
+  inStock: false,
+  sort: "newest",
+};
+
+export const SHOE_SIZES = ["38", "39", "40", "41", "42", "43", "44", "45"] as const;
+
+export const SORT_OPTIONS: { value: ProductSort; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+];
+
+type SearchParamsLike = Record<string, string | string[] | undefined>;
+
+function firstValue(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? "";
+  }
+  return value ?? "";
+}
+
+function parseSort(raw: string): ProductSort {
+  if (raw === "price_asc" || raw === "price_desc" || raw === "newest") {
+    return raw;
+  }
+  return "newest";
+}
+
+export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
+  const page = Number.parseInt(firstValue(params.page), 10);
+  const pageSize = Number.parseInt(firstValue(params.page_size), 10);
+  const inStockRaw = firstValue(params.in_stock).toLowerCase();
+
+  return {
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
+    q: firstValue(params.q).trim(),
+    category: firstValue(params.category).trim(),
+    size: firstValue(params.size).trim(),
+    minPrice: firstValue(params.min_price).trim(),
+    maxPrice: firstValue(params.max_price).trim(),
+    inStock: inStockRaw === "1" || inStockRaw === "true" || inStockRaw === "yes",
+    sort: parseSort(firstValue(params.sort)),
+  };
+}
+
+export function catalogFiltersToSearchParams(filters: CatalogFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.size) params.set("size", filters.size);
+  if (filters.minPrice) params.set("min_price", filters.minPrice);
+  if (filters.maxPrice) params.set("max_price", filters.maxPrice);
+  if (filters.inStock) params.set("in_stock", "true");
+  if (filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.pageSize !== 20) params.set("page_size", String(filters.pageSize));
+  return params;
+}
+
+export function catalogFiltersToQuery(filters: CatalogFilters): Record<string, string | number | boolean> {
+  const query: Record<string, string | number | boolean> = {
+    page: filters.page,
+    page_size: filters.pageSize,
+    sort: filters.sort,
+  };
+  if (filters.q) query.q = filters.q;
+  if (filters.category) query.category = filters.category;
+  if (filters.size) query.size = filters.size;
+  if (filters.minPrice) query.min_price = filters.minPrice;
+  if (filters.maxPrice) query.max_price = filters.maxPrice;
+  if (filters.inStock) query.in_stock = true;
+  return query;
+}
+
+export function filtersEqual(a: CatalogFilters, b: CatalogFilters): boolean {
+  return (
+    a.page === b.page &&
+    a.pageSize === b.pageSize &&
+    a.q === b.q &&
+    a.category === b.category &&
+    a.size === b.size &&
+    a.minPrice === b.minPrice &&
+    a.maxPrice === b.maxPrice &&
+    a.inStock === b.inStock &&
+    a.sort === b.sort
+  );
+}

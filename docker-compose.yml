@@ -114,6 +114,8 @@ services:
       - .env
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
+      # Server Components fetch inside the Compose network (browser still uses NEXT_PUBLIC_*).
+      API_INTERNAL_BASE_URL: ${API_INTERNAL_BASE_URL:-http://backend:8080/api/v1}
       NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: ${NEXT_PUBLIC_MIDTRANS_CLIENT_KEY:-SB-Mid-client-changeme}
       NEXT_PUBLIC_MIDTRANS_SNAP_URL: ${NEXT_PUBLIC_MIDTRANS_SNAP_URL:-https://app.sandbox.midtrans.com/snap/snap.js}
       WATCHPACK_POLLING: "true"

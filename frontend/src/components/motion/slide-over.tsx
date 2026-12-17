@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 type SlideOverProps = {
   open: boolean;
@@ -14,6 +14,19 @@ type SlideOverProps = {
 export function SlideOver({ open, onClose, children, title }: SlideOverProps) {
   const reduceMotion = useReducedMotion();
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open ? (
@@ -25,18 +38,18 @@ export function SlideOver({ open, onClose, children, title }: SlideOverProps) {
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.15 }}
             onClick={onClose}
           />
           <motion.aside
             role="dialog"
             aria-modal="true"
             aria-label={title ?? "Panel"}
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-[var(--sv-surface)] text-[var(--sv-ink)] shadow-2xl"
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-white text-[var(--sv-ink)] shadow-xl"
             initial={reduceMotion ? false : { x: "100%" }}
             animate={{ x: 0 }}
             exit={reduceMotion ? undefined : { x: "100%" }}
-            transition={{ type: "tween", duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ type: "tween", duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           >
             {children}
           </motion.aside>
