@@ -7,7 +7,4 @@ bin
 .git
 .gitignore
 .air.toml.bak
-docs/docs.go
-docs/swagger.json
-docs/swagger.yaml
 **/.gitkeep
