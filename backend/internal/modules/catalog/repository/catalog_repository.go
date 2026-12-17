@@ -113,7 +113,7 @@ func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProd
 	}
 
 	whereSQL := strings.Join(where, " AND ")
-	orderSQL := "p.created_at DESC"
+	var orderSQL string
 	switch query.Sort {
 	case "price_asc":
 		orderSQL = "min_price ASC, p.created_at DESC"
