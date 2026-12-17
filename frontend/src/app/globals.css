@@ -1,21 +1,101 @@
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+  SneakVault design tokens
+  -----------------------
+  Visual craft follows AntiSlopUI (https://github.com/Vanszs/AntiSlopUI):
+  brand-first hierarchy, expressive type, no purple-on-white cliché,
+  no Inter/Roboto defaults, compositor-friendly motion elsewhere.
+  Component primitives come from shadcn/ui (base-nova) — the same foundation
+  Origin UI extends for ecommerce patterns (size picker, cart drawer, etc.).
+*/
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --sv-ink: #10131a;
+  --sv-ink-soft: #1c2430;
+  --sv-surface: #f2f4f7;
+  --sv-muted: #667084;
+  --sv-accent: #d6ff3f;
+  --sv-grid: rgba(16, 19, 26, 0.06);
 }
 
-@media (prefers-color-scheme: dark) {
+@layer base {
+  .theme {
+    --font-heading: var(--font-display);
+    --font-sans: var(--font-body);
+  }
+
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: var(--sv-surface);
+    --foreground: var(--sv-ink);
+    --card: #ffffff;
+    --card-foreground: var(--sv-ink);
+    --popover: #ffffff;
+    --popover-foreground: var(--sv-ink);
+    --primary: var(--sv-ink);
+    --primary-foreground: #f7f8fa;
+    --secondary: #e4e8ee;
+    --secondary-foreground: var(--sv-ink);
+    --muted: #e8ecf1;
+    --muted-foreground: var(--sv-muted);
+    --accent: var(--sv-accent);
+    --accent-foreground: var(--sv-ink);
+    --destructive: #c62828;
+    --border: rgba(16, 19, 26, 0.12);
+    --input: rgba(16, 19, 26, 0.14);
+    --ring: var(--sv-accent);
+    --chart-1: var(--sv-ink);
+    --chart-2: var(--sv-muted);
+    --chart-3: #3d4a5c;
+    --chart-4: #8a93a3;
+    --chart-5: var(--sv-accent);
+    --radius: 0.5rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: var(--sv-ink);
+    --sidebar-primary: var(--sv-ink);
+    --sidebar-primary-foreground: #f7f8fa;
+    --sidebar-accent: var(--sv-accent);
+    --sidebar-accent-foreground: var(--sv-ink);
+    --sidebar-border: rgba(16, 19, 26, 0.1);
+    --sidebar-ring: var(--sv-accent);
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    color: var(--foreground);
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(214, 255, 63, 0.18), transparent 55%),
+      linear-gradient(160deg, #eef1f5 0%, #f7f8fa 45%, #e8edf3 100%);
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: "";
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--sv-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--sv-grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(circle at center, black 35%, transparent 80%);
+    opacity: 0.7;
+    z-index: -1;
+  }
+
+  html {
+    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+::selection {
+  background: var(--sv-accent);
+  color: var(--sv-ink);
 }

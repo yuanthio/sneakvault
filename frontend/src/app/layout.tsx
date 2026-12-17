@@ -1,15 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Figtree, Syne } from "next/font/google";
+
+import { AppProviders } from "@/components/providers/app-providers";
+import { cn } from "@/lib/utils";
+
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// AntiSlopUI: avoid Inter/Geist/Roboto defaults — expressive display + readable body.
+const syne = Syne({
   subsets: ["latin"],
+  variable: "--font-display",
+  weight: ["600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const figtree = Figtree({
   subsets: ["latin"],
+  variable: "--font-body",
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -23,11 +30,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+    <html lang="en" className={cn(syne.variable, figtree.variable, "theme")}>
+      <body className="font-[family-name:var(--font-body)] antialiased">
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
