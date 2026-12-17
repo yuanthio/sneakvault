@@ -17,28 +17,96 @@ const docTemplate = `{
     "paths": {
         "/health": {
             "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "system"
-                ],
+                "produces": ["application/json"],
+                "tags": ["system"],
                 "summary": "Dependency health check",
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}},
+                    "503": {"description": "Service Unavailable", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/auth/register": {
+            "post": {
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Register a new member",
+                "parameters": [{
+                    "description": "Registration payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "201": {"description": "Created", "schema": {"type": "object", "additionalProperties": true}},
+                    "400": {"description": "Validation error", "schema": {"type": "object", "additionalProperties": true}},
+                    "409": {"description": "Conflict", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Login member",
+                "parameters": [{
+                    "description": "Login payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}},
+                    "401": {"description": "Unauthorized", "schema": {"type": "object", "additionalProperties": true}},
+                    "429": {"description": "Rate limited", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Logout member and blacklist tokens",
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}},
+                    "401": {"description": "Unauthorized", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/addresses": {
+            "get": {
+                "security": [{"BearerAuth": []}],
+                "produces": ["application/json"],
+                "tags": ["addresses"],
+                "summary": "List member shipping addresses",
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}},
+                    "401": {"description": "Unauthorized", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            },
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["addresses"],
+                "summary": "Create a shipping address",
+                "parameters": [{
+                    "description": "Address payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "201": {"description": "Created", "schema": {"type": "object", "additionalProperties": true}},
+                    "400": {"description": "Validation error", "schema": {"type": "object", "additionalProperties": true}},
+                    "401": {"description": "Unauthorized", "schema": {"type": "object", "additionalProperties": true}}
                 }
             }
         }
@@ -54,12 +122,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.1.0",
+	Version:          "0.2.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "SneakVault API",
-	Description:      "Footwear e-commerce API (Phase 1 foundation).",
+	Description:      "Footwear e-commerce API (Phase 2 member auth & addresses).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

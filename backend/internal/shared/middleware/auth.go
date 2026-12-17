@@ -22,6 +22,7 @@ const (
 type AccessClaims struct {
 	UserID string `json:"uid"`
 	Role   string `json:"role"`
+	Type   string `json:"typ"`
 	jwt.RegisteredClaims
 }
 
@@ -49,7 +50,7 @@ func JWTAuth(secret string, blacklist redis.TokenBlacklist) gin.HandlerFunc {
 			return
 		}
 
-		if claims.ID == "" || claims.UserID == "" {
+		if claims.ID == "" || claims.UserID == "" || (claims.Type != "" && claims.Type != TokenTypeAccess) {
 			response.FailMessage(c, 401, "unauthorized", "invalid token claims")
 			c.Abort()
 			return
@@ -81,6 +82,7 @@ func IssueAccessToken(secret string, userID, role string, ttl time.Duration) (to
 	claims := AccessClaims{
 		UserID: userID,
 		Role:   role,
+		Type:   TokenTypeAccess,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        jti,
 			Subject:   userID,

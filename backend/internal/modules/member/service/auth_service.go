@@ -1,0 +1,174 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/yuanthio/sneakvault/backend/internal/modules/member/dto"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/middleware"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+const bcryptCost = 12
+
+// AuthService handles registration, login, and logout.
+type AuthService struct {
+	users     repository.UserRepository
+	blacklist redis.TokenBlacklist
+	jwt       config.JWTConfig
+	log       zerolog.Logger
+}
+
+func NewAuthService(
+	users repository.UserRepository,
+	blacklist redis.TokenBlacklist,
+	jwtCfg config.JWTConfig,
+	log zerolog.Logger,
+) *AuthService {
+	return &AuthService{
+		users:     users,
+		blacklist: blacklist,
+		jwt:       jwtCfg,
+		log:       log,
+	}
+}
+
+func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) (*dto.AuthTokensResponse, error) {
+	name := strings.TrimSpace(req.Name)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if name == "" || email == "" {
+		return nil, apperrors.Validation("name and email are required")
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcryptCost)
+	if err != nil {
+		return nil, apperrors.Internal("failed to hash password", err)
+	}
+
+	user := &entity.User{
+		ID:           uuid.New(),
+		Name:         name,
+		Email:        email,
+		PasswordHash: string(hash),
+		Role:         entity.RoleMember,
+	}
+	if err := s.users.Create(ctx, user); err != nil {
+		return nil, err
+	}
+
+	tokens, err := s.issueTokens(user)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info().Str("user_id", user.ID.String()).Msg("member registered")
+	return tokens, nil
+}
+
+func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthTokensResponse, error) {
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	user, err := s.users.FindByEmail(ctx, email)
+	if err != nil {
+		if appErr, ok := apperrors.AsAppError(err); ok && appErr.Kind == apperrors.KindNotFound {
+			s.log.Warn().Str("email", email).Msg("login failed: unknown email")
+			return nil, apperrors.Unauthorized("invalid email or password")
+		}
+		return nil, err
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+		s.log.Warn().Str("user_id", user.ID.String()).Msg("login failed: bad password")
+		return nil, apperrors.Unauthorized("invalid email or password")
+	}
+
+	tokens, err := s.issueTokens(user)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info().Str("user_id", user.ID.String()).Msg("member logged in")
+	return tokens, nil
+}
+
+func (s *AuthService) Logout(ctx context.Context, accessToken string, refreshToken string) error {
+	if accessToken == "" {
+		return apperrors.Unauthorized("missing access token")
+	}
+
+	claims := &middleware.AccessClaims{}
+	token, err := jwt.ParseWithClaims(accessToken, claims, func(token *jwt.Token) (interface{}, error) {
+		if token.Method != jwt.SigningMethodHS256 {
+			return nil, jwt.ErrSignatureInvalid
+		}
+		return []byte(s.jwt.Secret), nil
+	})
+	if err != nil || !token.Valid || claims.ID == "" {
+		return apperrors.Unauthorized("invalid or expired token")
+	}
+	if claims.Type != "" && claims.Type != middleware.TokenTypeAccess {
+		return apperrors.Unauthorized("invalid access token")
+	}
+
+	if err := s.blacklist.Blacklist(ctx, claims.ID, middleware.RemainingTTL(claims.ExpiresAt)); err != nil {
+		return apperrors.Internal("failed to blacklist access token", err)
+	}
+
+	if refreshToken != "" {
+		refreshClaims, err := middleware.ParseRefreshToken(s.jwt.Secret, refreshToken)
+		if err == nil && refreshClaims.ID != "" {
+			if blErr := s.blacklist.Blacklist(ctx, refreshClaims.ID, middleware.RemainingTTL(refreshClaims.ExpiresAt)); blErr != nil {
+				return apperrors.Internal("failed to blacklist refresh token", blErr)
+			}
+		}
+	}
+
+	s.log.Info().Str("user_id", claims.UserID).Msg("member logged out")
+	return nil
+}
+
+func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, error) {
+	accessToken, _, accessExp, err := middleware.IssueAccessToken(
+		s.jwt.Secret,
+		user.ID.String(),
+		user.Role,
+		s.jwt.AccessTTL,
+	)
+	if err != nil {
+		return nil, apperrors.Internal("failed to issue access token", err)
+	}
+
+	refreshToken, _, _, err := middleware.IssueRefreshToken(
+		s.jwt.Secret,
+		user.ID.String(),
+		s.jwt.RefreshTTL,
+	)
+	if err != nil {
+		return nil, apperrors.Internal("failed to issue refresh token", err)
+	}
+
+	expiresIn := int64(time.Until(accessExp).Seconds())
+	if expiresIn < 0 {
+		expiresIn = 0
+	}
+
+	return &dto.AuthTokensResponse{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    expiresIn,
+		User: dto.UserResponse{
+			ID:    user.ID.String(),
+			Name:  user.Name,
+			Email: user.Email,
+			Role:  user.Role,
+		},
+	}, nil
+}

@@ -14,6 +14,9 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	_ "github.com/yuanthio/sneakvault/backend/docs"
+	memberhandler "github.com/yuanthio/sneakvault/backend/internal/modules/member/handler"
+	memberrepo "github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
+	memberservice "github.com/yuanthio/sneakvault/backend/internal/modules/member/service"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
@@ -25,8 +28,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.1.0
-// @description Footwear e-commerce API (Phase 1 foundation).
+// @version 0.2.0
+// @description Footwear e-commerce API (Phase 2 member auth & addresses).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -70,6 +73,13 @@ func main() {
 	paymentGateway := midtrans.New(cfg.Midtrans)
 	_ = paymentGateway // composition root keeps the adapter ready for order/payment modules
 
+	userRepo := memberrepo.NewUserRepository(pg)
+	addressRepo := memberrepo.NewAddressRepository(pg)
+	authService := memberservice.NewAuthService(userRepo, rdb, cfg.JWT, log)
+	addressService := memberservice.NewAddressService(addressRepo, pg)
+	authHandler := memberhandler.NewAuthHandler(authService)
+	addressHandler := memberhandler.NewAddressHandler(addressService)
+
 	if !cfg.IsLocal() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -85,17 +95,13 @@ func main() {
 	})
 
 	v1 := router.Group("/api/v1")
-	// Light rate limit proves Redis limiter wiring without waiting for auth routes.
 	v1.GET(
 		"/health",
 		middleware.RateLimit(rdb, "health", 120, time.Minute),
 		healthHandler(pg, rdb, objectStore),
 	)
 
-	// Member-only routes (auth/addresses/orders) attach here from Phase 2 onward.
-	protected := v1.Group("/")
-	protected.Use(middleware.JWTAuth(cfg.JWT.Secret, rdb))
-	_ = protected
+	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -154,7 +160,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.1.0-phase1",
+			"version": "0.2.0-phase2",
 			"checks":  checks,
 		}
 		if !healthy {

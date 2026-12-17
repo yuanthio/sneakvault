@@ -1,0 +1,119 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+// UserRepository persists member accounts.
+type UserRepository interface {
+	Create(ctx context.Context, user *entity.User) error
+	FindByEmail(ctx context.Context, email string) (*entity.User, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+}
+
+type userRepository struct {
+	store *postgres.Store
+}
+
+func NewUserRepository(store *postgres.Store) UserRepository {
+	return &userRepository{store: store}
+}
+
+func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
+	const q = `
+		INSERT INTO users (id, name, email, password_hash, role, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`
+	now := time.Now().UTC()
+	if user.ID == uuid.Nil {
+		user.ID = uuid.New()
+	}
+	if user.Role == "" {
+		user.Role = entity.RoleMember
+	}
+	user.CreatedAt = now
+	user.UpdatedAt = now
+
+	_, err := r.store.QuerierFromContext(ctx).Exec(
+		ctx,
+		q,
+		user.ID,
+		user.Name,
+		strings.ToLower(strings.TrimSpace(user.Email)),
+		user.PasswordHash,
+		user.Role,
+		user.CreatedAt,
+		user.UpdatedAt,
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return apperrors.Conflict("email already registered")
+		}
+		return apperrors.Internal("failed to create user", err)
+	}
+	return nil
+}
+
+func (r *userRepository) FindByEmail(ctx context.Context, email string) (*entity.User, error) {
+	const q = `
+		SELECT id, name, email, password_hash, role, created_at, updated_at
+		FROM users
+		WHERE email = $1
+		LIMIT 1
+	`
+	row := r.store.QuerierFromContext(ctx).QueryRow(ctx, q, strings.ToLower(strings.TrimSpace(email)))
+	user, err := scanUser(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperrors.NotFound("user not found")
+		}
+		return nil, apperrors.Internal("failed to find user by email", err)
+	}
+	return user, nil
+}
+
+func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+	const q = `
+		SELECT id, name, email, password_hash, role, created_at, updated_at
+		FROM users
+		WHERE id = $1
+		LIMIT 1
+	`
+	row := r.store.QuerierFromContext(ctx).QueryRow(ctx, q, id)
+	user, err := scanUser(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperrors.NotFound("user not found")
+		}
+		return nil, apperrors.Internal("failed to find user by id", err)
+	}
+	return user, nil
+}
+
+func scanUser(row pgx.Row) (*entity.User, error) {
+	var user entity.User
+	if err := row.Scan(
+		&user.ID,
+		&user.Name,
+		&user.Email,
+		&user.PasswordHash,
+		&user.Role,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	); err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
