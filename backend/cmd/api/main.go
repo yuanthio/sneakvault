@@ -1,47 +1,167 @@
 package main
 
 import (
-	"encoding/json"
-	"log"
+	"context"
 	"net/http"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+
+	_ "github.com/yuanthio/sneakvault/backend/docs"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
+	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/logging"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/middleware"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
+// @title SneakVault API
+// @version 0.1.0
+// @description Footwear e-commerce API (Phase 1 foundation).
+// @BasePath /api/v1
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
 func main() {
-	port := os.Getenv("APP_PORT")
-	if port == "" {
-		port = "8080"
+	cfg, err := config.Load()
+	if err != nil {
+		panic(err)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":  "ok",
-			"service": "sneakvault-backend",
-		})
-	})
-	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":  "ok",
-			"version": "0.0.0-phase0",
-		})
+	log := logging.New(cfg.App.Env)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	migrationsPath := os.Getenv("MIGRATIONS_PATH")
+	if migrationsPath == "" {
+		migrationsPath = filepath.Join("migrations")
+	}
+	if err := postgres.RunMigrations(cfg.Postgres.DSN, migrationsPath); err != nil {
+		log.Fatal().Err(err).Msg("database migration failed")
+	}
+	log.Info().Msg("database migrations applied")
+
+	pg, err := postgres.New(ctx, cfg.Postgres.DSN)
+	if err != nil {
+		log.Fatal().Err(err).Msg("postgres connection failed")
+	}
+	defer pg.Close()
+
+	rdb, err := redis.New(ctx, cfg.Redis)
+	if err != nil {
+		log.Fatal().Err(err).Msg("redis connection failed")
+	}
+	defer func() { _ = rdb.Close() }()
+
+	objectStore, err := minioplatform.New(ctx, cfg.MinIO)
+	if err != nil {
+		log.Fatal().Err(err).Msg("object storage connection failed")
+	}
+
+	paymentGateway := midtrans.New(cfg.Midtrans)
+	_ = paymentGateway // composition root keeps the adapter ready for order/payment modules
+
+	if !cfg.IsLocal() {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.Use(middleware.RequestID())
+	router.Use(middleware.RequestLogger(log))
+	router.Use(middleware.CORS(cfg.CORS.AllowedOrigins))
+
+	router.GET("/healthz", func(c *gin.Context) {
+		response.OK(c, gin.H{"status": "ok", "service": "sneakvault-backend"})
 	})
 
+	v1 := router.Group("/api/v1")
+	// Light rate limit proves Redis limiter wiring without waiting for auth routes.
+	v1.GET(
+		"/health",
+		middleware.RateLimit(rdb, "health", 120, time.Minute),
+		healthHandler(pg, rdb, objectStore),
+	)
+
+	// Member-only routes (auth/addresses/orders) attach here from Phase 2 onward.
+	protected := v1.Group("/")
+	protected.Use(middleware.JWTAuth(cfg.JWT.Secret, rdb))
+	_ = protected
+
+	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+
 	server := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
+		Addr:              ":" + cfg.App.Port,
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	log.Printf("sneakvault backend listening on %s", server.Addr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("server failed: %v", err)
+	go func() {
+		log.Info().Str("addr", server.Addr).Msg("sneakvault backend listening")
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatal().Err(err).Msg("server failed")
+		}
+	}()
+
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Error().Err(err).Msg("graceful shutdown failed")
 	}
 }
 
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+// healthHandler godoc
+// @Summary Dependency health check
+// @Tags system
+// @Produce json
+// @Success 200 {object} map[string]interface{}
+// @Failure 503 {object} map[string]interface{}
+// @Router /health [get]
+func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.ObjectStorage) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+		defer cancel()
+
+		checks := gin.H{
+			"postgres": "ok",
+			"redis":    "ok",
+			"silo":     "ok",
+		}
+		healthy := true
+
+		if err := pg.HealthCheck(ctx); err != nil {
+			checks["postgres"] = "error"
+			healthy = false
+		}
+		if err := rdb.HealthCheck(ctx); err != nil {
+			checks["redis"] = "error"
+			healthy = false
+		}
+		if err := store.HealthCheck(ctx); err != nil {
+			checks["silo"] = "error"
+			healthy = false
+		}
+
+		payload := gin.H{
+			"status":  "ok",
+			"version": "0.1.0-phase1",
+			"checks":  checks,
+		}
+		if !healthy {
+			payload["status"] = "degraded"
+			c.JSON(http.StatusServiceUnavailable, response.Body{Success: false, Data: payload})
+			return
+		}
+		response.OK(c, payload)
+	}
 }
