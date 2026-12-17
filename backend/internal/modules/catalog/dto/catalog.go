@@ -1,0 +1,77 @@
+package dto
+
+// CategoryResponse is the public category payload.
+type CategoryResponse struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
+}
+
+// ProductListItemResponse is a catalog card payload.
+type ProductListItemResponse struct {
+	ID           string `json:"id"`
+	CategoryID   string `json:"category_id"`
+	CategorySlug string `json:"category_slug"`
+	CategoryName string `json:"category_name"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug"`
+	Brand        string `json:"brand"`
+	BasePrice    int64  `json:"base_price"`
+	MinPrice     int64  `json:"min_price"`
+	MaxPrice     int64  `json:"max_price"`
+	TotalStock   int    `json:"total_stock"`
+	PrimaryImage string `json:"primary_image"`
+	CreatedAt    string `json:"created_at"`
+}
+
+// ProductImageResponse is a gallery image payload.
+type ProductImageResponse struct {
+	ID        string `json:"id"`
+	ImageURL  string `json:"image_url"`
+	IsPrimary bool   `json:"is_primary"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// ProductVariantResponse is a size/stock row for the detail page.
+type ProductVariantResponse struct {
+	ID        string `json:"id"`
+	Size      string `json:"size"`
+	SKU       string `json:"sku"`
+	Price     int64  `json:"price"`
+	Stock     int    `json:"stock"`
+	Available bool   `json:"available"`
+}
+
+// ProductDetailResponse is the full product detail payload.
+type ProductDetailResponse struct {
+	ID           string                   `json:"id"`
+	CategoryID   string                   `json:"category_id"`
+	CategorySlug string                   `json:"category_slug"`
+	CategoryName string                   `json:"category_name"`
+	Name         string                   `json:"name"`
+	Slug         string                   `json:"slug"`
+	Brand        string                   `json:"brand"`
+	Description  string                   `json:"description"`
+	BasePrice    int64                    `json:"base_price"`
+	MinPrice     int64                    `json:"min_price"`
+	MaxPrice     int64                    `json:"max_price"`
+	TotalStock   int                      `json:"total_stock"`
+	Images       []ProductImageResponse   `json:"images"`
+	Variants     []ProductVariantResponse `json:"variants"`
+	CreatedAt    string                   `json:"created_at"`
+	UpdatedAt    string                   `json:"updated_at"`
+}
+
+// ListProductsQuery holds validated list filters from the query string.
+type ListProductsQuery struct {
+	Page     int
+	PageSize int
+	Search   string
+	Category string // slug or UUID
+	Size     string
+	MinPrice *int64
+	MaxPrice *int64
+	InStock  *bool
+	Sort     string // newest | price_asc | price_desc
+}

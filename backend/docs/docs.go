@@ -109,6 +109,55 @@ const docTemplate = `{
                     "401": {"description": "Unauthorized", "schema": {"type": "object", "additionalProperties": true}}
                 }
             }
+        },
+        "/categories": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "List footwear categories",
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/products": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "List catalog products with filters",
+                "parameters": [
+                    {"type": "integer", "description": "Page number", "name": "page", "in": "query"},
+                    {"type": "integer", "description": "Page size", "name": "page_size", "in": "query"},
+                    {"type": "string", "description": "Search name or brand", "name": "q", "in": "query"},
+                    {"type": "string", "description": "Category slug or UUID", "name": "category", "in": "query"},
+                    {"type": "string", "description": "Shoe size filter", "name": "size", "in": "query"},
+                    {"type": "integer", "description": "Minimum effective price", "name": "min_price", "in": "query"},
+                    {"type": "integer", "description": "Maximum effective price", "name": "max_price", "in": "query"},
+                    {"type": "boolean", "description": "Only products with stock", "name": "in_stock", "in": "query"},
+                    {"type": "string", "description": "newest|price_asc|price_desc", "name": "sort", "in": "query"}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
+        },
+        "/products/{slug}": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "Get product detail by slug",
+                "parameters": [{
+                    "type": "string",
+                    "description": "Product slug",
+                    "name": "slug",
+                    "in": "path",
+                    "required": true
+                }],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "additionalProperties": true}},
+                    "404": {"description": "Not Found", "schema": {"type": "object", "additionalProperties": true}}
+                }
+            }
         }
     },
     "securityDefinitions": {
@@ -122,12 +171,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.2.0",
+	Version:          "0.3.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "SneakVault API",
-	Description:      "Footwear e-commerce API (Phase 2 member auth & addresses).",
+	Description:      "Footwear e-commerce API (Phase 3 catalog with Redis cache).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

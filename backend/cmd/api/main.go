@@ -14,6 +14,9 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	_ "github.com/yuanthio/sneakvault/backend/docs"
+	cataloghandler "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/handler"
+	catalogrepo "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/repository"
+	catalogservice "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/service"
 	memberhandler "github.com/yuanthio/sneakvault/backend/internal/modules/member/handler"
 	memberrepo "github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
 	memberservice "github.com/yuanthio/sneakvault/backend/internal/modules/member/service"
@@ -28,8 +31,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.2.0
-// @description Footwear e-commerce API (Phase 2 member auth & addresses).
+// @version 0.3.0
+// @description Footwear e-commerce API (Phase 3 catalog with Redis cache).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -80,6 +83,10 @@ func main() {
 	authHandler := memberhandler.NewAuthHandler(authService)
 	addressHandler := memberhandler.NewAddressHandler(addressService)
 
+	catalogRepository := catalogrepo.NewCatalogRepository(pg)
+	catalogService := catalogservice.NewCatalogService(catalogRepository, rdb, log)
+	catalogHTTPHandler := cataloghandler.NewCatalogHandler(catalogService)
+
 	if !cfg.IsLocal() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -102,6 +109,7 @@ func main() {
 	)
 
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb)
+	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -160,7 +168,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.2.0-phase2",
+			"version": "0.3.0-phase3",
 			"checks":  checks,
 		}
 		if !healthy {

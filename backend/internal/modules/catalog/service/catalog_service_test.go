@@ -1,0 +1,201 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/dto"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+type memoryCache struct {
+	data map[string]string
+}
+
+func newMemoryCache() *memoryCache {
+	return &memoryCache{data: make(map[string]string)}
+}
+
+func (c *memoryCache) Get(_ context.Context, key string) (string, error) {
+	value, ok := c.data[key]
+	if !ok {
+		return "", redis.ErrCacheMiss
+	}
+	return value, nil
+}
+
+func (c *memoryCache) Set(_ context.Context, key string, value string, _ time.Duration) error {
+	c.data[key] = value
+	return nil
+}
+
+func (c *memoryCache) Delete(_ context.Context, keys ...string) error {
+	for _, key := range keys {
+		delete(c.data, key)
+	}
+	return nil
+}
+
+type memoryCatalogRepo struct {
+	categories []entity.Category
+	products   []entity.ProductListItem
+	details    map[string]*entity.ProductDetail
+	variants   map[uuid.UUID]*entity.ProductVariant
+}
+
+func (r *memoryCatalogRepo) ListCategories(context.Context) ([]entity.Category, error) {
+	return append([]entity.Category{}, r.categories...), nil
+}
+
+func (r *memoryCatalogRepo) ListProducts(_ context.Context, _ dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
+	return append([]entity.ProductListItem{}, r.products...), int64(len(r.products)), nil
+}
+
+func (r *memoryCatalogRepo) GetProductBySlug(_ context.Context, slug string) (*entity.ProductDetail, error) {
+	detail, ok := r.details[slug]
+	if !ok {
+		return nil, apperrors.NotFound("product not found")
+	}
+	clone := *detail
+	return &clone, nil
+}
+
+func (r *memoryCatalogRepo) GetVariantByID(_ context.Context, variantID uuid.UUID) (*entity.ProductVariant, error) {
+	variant, ok := r.variants[variantID]
+	if !ok {
+		return nil, apperrors.NotFound("variant not found")
+	}
+	clone := *variant
+	return &clone, nil
+}
+
+func (r *memoryCatalogRepo) GetVariantSellable(context.Context, uuid.UUID) (*contracts.SellableVariant, error) {
+	return nil, apperrors.NotFound("variant not found")
+}
+
+func (r *memoryCatalogRepo) ReserveStock(_ context.Context, variantID uuid.UUID, quantity int) error {
+	variant, ok := r.variants[variantID]
+	if !ok {
+		return apperrors.NotFound("variant not found")
+	}
+	if variant.Stock < quantity {
+		return apperrors.Conflict("insufficient stock for selected size")
+	}
+	variant.Stock -= quantity
+	return nil
+}
+
+func (r *memoryCatalogRepo) ReleaseStock(_ context.Context, variantID uuid.UUID, quantity int) error {
+	variant, ok := r.variants[variantID]
+	if !ok {
+		return apperrors.NotFound("variant not found")
+	}
+	variant.Stock += quantity
+	return nil
+}
+
+func TestListCategoriesUsesCache(t *testing.T) {
+	categoryID := uuid.New()
+	repo := &memoryCatalogRepo{
+		categories: []entity.Category{{
+			ID:   categoryID,
+			Name: "Running",
+			Slug: "running",
+		}},
+	}
+	cache := newMemoryCache()
+	svc := NewCatalogService(repo, cache, zerolog.Nop())
+
+	first, err := svc.ListCategories(context.Background())
+	if err != nil {
+		t.Fatalf("list categories: %v", err)
+	}
+	if len(first) != 1 || first[0].Slug != "running" {
+		t.Fatalf("unexpected categories: %+v", first)
+	}
+	if _, ok := cache.data[categoriesCacheKey]; !ok {
+		t.Fatal("expected categories cache to be populated")
+	}
+
+	repo.categories = nil
+	second, err := svc.ListCategories(context.Background())
+	if err != nil {
+		t.Fatalf("cached list categories: %v", err)
+	}
+	if len(second) != 1 {
+		t.Fatal("expected cached categories to be returned")
+	}
+}
+
+func TestReserveStockInvalidatesCache(t *testing.T) {
+	variantID := uuid.New()
+	repo := &memoryCatalogRepo{
+		variants: map[uuid.UUID]*entity.ProductVariant{
+			variantID: {ID: variantID, Stock: 3},
+		},
+	}
+	cache := newMemoryCache()
+	cache.data[categoriesCacheKey] = "[]"
+	cache.data[productsFirstPageKey] = "{}"
+	svc := NewCatalogService(repo, cache, zerolog.Nop())
+
+	if err := svc.ReserveStock(context.Background(), variantID, 1); err != nil {
+		t.Fatalf("reserve stock: %v", err)
+	}
+	if repo.variants[variantID].Stock != 2 {
+		t.Fatalf("expected stock 2, got %d", repo.variants[variantID].Stock)
+	}
+	if len(cache.data) != 0 {
+		t.Fatal("expected catalog cache to be invalidated")
+	}
+}
+
+func TestProductDetailMapping(t *testing.T) {
+	productID := uuid.New()
+	override := int64(1_450_000)
+	repo := &memoryCatalogRepo{
+		details: map[string]*entity.ProductDetail{
+			"vault-runner": {
+				Product: entity.Product{
+					ID:        productID,
+					Name:      "Vault Runner",
+					Slug:      "vault-runner",
+					Brand:     "SneakVault",
+					BasePrice: 1_299_000,
+				},
+				Category: entity.Category{ID: uuid.New(), Name: "Running", Slug: "running"},
+				Variants: []entity.ProductVariant{
+					{ID: uuid.New(), Size: "42", SKU: "VR-42", Stock: 4},
+					{ID: uuid.New(), Size: "43", SKU: "VR-43", PriceOverride: &override, Stock: 0},
+				},
+				Images: []entity.ProductImage{
+					{ID: uuid.New(), ImageURL: "https://example.com/a.jpg", IsPrimary: true},
+				},
+				MinPrice:   1_299_000,
+				MaxPrice:   1_450_000,
+				TotalStock: 4,
+			},
+		},
+	}
+	svc := NewCatalogService(repo, newMemoryCache(), zerolog.Nop())
+	detail, err := svc.GetProductBySlug(context.Background(), "vault-runner")
+	if err != nil {
+		t.Fatalf("get product: %v", err)
+	}
+	if len(detail.Variants) != 2 {
+		t.Fatalf("expected 2 variants, got %d", len(detail.Variants))
+	}
+	if detail.Variants[0].Available != true || detail.Variants[1].Available != false {
+		t.Fatalf("unexpected availability flags: %+v", detail.Variants)
+	}
+	if detail.Variants[1].Price != override {
+		t.Fatalf("expected override price, got %d", detail.Variants[1].Price)
+	}
+}

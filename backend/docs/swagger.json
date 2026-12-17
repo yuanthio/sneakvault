@@ -1,36 +1,210 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Footwear e-commerce API (Phase 1 foundation).",
+        "description": "Footwear e-commerce API (Phase 3 catalog with Redis cache).",
         "title": "SneakVault API",
         "contact": {},
-        "version": "0.1.0"
+        "version": "0.3.0"
     },
     "basePath": "/api/v1",
     "paths": {
         "/health": {
             "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "system"
-                ],
+                "produces": ["application/json"],
+                "tags": ["system"],
                 "summary": "Dependency health check",
                 "responses": {
                     "200": {
                         "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
+                        "schema": {"type": "object", "additionalProperties": true}
                     },
                     "503": {
                         "description": "Service Unavailable",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/auth/register": {
+            "post": {
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Register a new member",
+                "parameters": [{
+                    "description": "Registration payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Login member",
+                "parameters": [{
+                    "description": "Login payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "429": {
+                        "description": "Rate limited",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["auth"],
+                "summary": "Logout member and blacklist tokens",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/addresses": {
+            "get": {
+                "security": [{"BearerAuth": []}],
+                "produces": ["application/json"],
+                "tags": ["addresses"],
+                "summary": "List member shipping addresses",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            },
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["addresses"],
+                "summary": "Create a shipping address",
+                "parameters": [{
+                    "description": "Address payload",
+                    "name": "body",
+                    "in": "body",
+                    "required": true,
+                    "schema": {"type": "object"}
+                }],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "400": {
+                        "description": "Validation error",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/categories": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "List footwear categories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/products": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "List catalog products with filters",
+                "parameters": [
+                    {"type": "integer", "description": "Page number", "name": "page", "in": "query"},
+                    {"type": "integer", "description": "Page size", "name": "page_size", "in": "query"},
+                    {"type": "string", "description": "Search name or brand", "name": "q", "in": "query"},
+                    {"type": "string", "description": "Category slug or UUID", "name": "category", "in": "query"},
+                    {"type": "string", "description": "Shoe size filter", "name": "size", "in": "query"},
+                    {"type": "integer", "description": "Minimum effective price", "name": "min_price", "in": "query"},
+                    {"type": "integer", "description": "Maximum effective price", "name": "max_price", "in": "query"},
+                    {"type": "boolean", "description": "Only products with stock", "name": "in_stock", "in": "query"},
+                    {"type": "string", "description": "newest|price_asc|price_desc", "name": "sort", "in": "query"}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    }
+                }
+            }
+        },
+        "/products/{slug}": {
+            "get": {
+                "produces": ["application/json"],
+                "tags": ["catalog"],
+                "summary": "Get product detail by slug",
+                "parameters": [{
+                    "type": "string",
+                    "description": "Product slug",
+                    "name": "slug",
+                    "in": "path",
+                    "required": true
+                }],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {"type": "object", "additionalProperties": true}
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {"type": "object", "additionalProperties": true}
                     }
                 }
             }
