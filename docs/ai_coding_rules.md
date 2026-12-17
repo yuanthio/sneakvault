@@ -1,7 +1,7 @@
 # AI Coding Rules — SneakVault
 ## Pedoman Wajib AI untuk Pengembangan, Refactoring & Review Kode
 
-Dokumen ini adalah **aturan operasional wajib** bagi AI (*code assistant / coding agent*) setiap kali membantu mengembangkan, mengubah, menganalisis, atau mengulas kode pada repositori monorepo **SneakVault** (`frontend/` Next.js + TypeScript, `backend/` Golang + Gin Clean Modular, Docker Compose, Redis, PostgreSQL, MinIO, Midtrans Sandbox, dan GitHub Actions).
+Dokumen ini adalah **aturan operasional wajib** bagi AI (*code assistant / coding agent*) setiap kali membantu mengembangkan, mengubah, menganalisis, atau mengulas kode pada repositori monorepo **SneakVault** (`frontend/` Next.js + TypeScript, `backend/` Golang + Gin Clean Modular, Docker Compose, Redis, PostgreSQL, object storage S3-compatible via **Silo** / service Compose `silo` + env `MINIO_*` / SDK `minio-go`, Midtrans Sandbox, dan GitHub Actions).
 
 ---
 
@@ -49,7 +49,7 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
    - Terapkan prinsip *least privilege* pada peran `member` vs `admin` dan jangan pernah mengandalkan pengecekan akses hanya di frontend Next.js.
 2. **A02 — Cryptographic Failures & Manajemen Rahasia:**
    - *Hash password* menggunakan `bcrypt` dengan *cost* yang aman; jangan pernah menyimpan *password* dalam *plaintext* atau memakai algoritma lemah seperti MD5/SHA1 untuk *password*.
-   - Simpan `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, kredensial PostgreSQL, Redis, dan MinIO di *environment variables* (`.env`), **jangan pernah** menuliskan *secret* di kode sumber atau mengekspos *server secret* ke *client bundle* Next.js (`NEXT_PUBLIC_` hanya untuk nilai publik seperti *Midtrans Client Key* Sandbox).
+   - Simpan `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, kredensial PostgreSQL, Redis, dan object storage (`MINIO_*` untuk Silo) di *environment variables* (`.env`), **jangan pernah** menuliskan *secret* di kode sumber atau mengekspos *server secret* ke *client bundle* Next.js (`NEXT_PUBLIC_` hanya untuk nilai publik seperti *Midtrans Client Key* Sandbox).
    - Validasi `signature_key` (`SHA512`) pada setiap notifikasi *webhook* Midtrans sebelum mengubah status transaksi.
 3. **A03 — Injection (SQL, Command, XSS):**
    - Gunakan *parameterized query* / *prepared statement* / ORM *bind parameter*—**dilarang keras** merangkai input pengguna secara langsung ke string SQL.
@@ -72,7 +72,7 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
 9. **A09 — Security Logging & Monitoring Failures:**
    - Catat *log* terstruktur (`zerolog`) untuk kejadian penting (gagal *login*, percobaan *checkout* gagal/stok habis, *webhook* Midtrans masuk/valid/tidak valid), tetapi **dilarang keras** mencatat *password*, *JWT token*, *Server Key*, atau data sensitif penuh ke *log*.
 10. **A10 — Server-Side Request Forgery (SSRF) & File Upload Safety:**
-    - Jika ada pengambilan URL eksternal atau unggahan gambar produk sepatu ke MinIO, validasi tipe MIME/ekstensi file, batasi ukuran file, dan cegah akses ke alamat internal/metadata yang tidak semestinya.
+    - Jika ada pengambilan URL eksternal atau unggahan gambar produk sepatu ke object storage (Silo / API MinIO), validasi tipe MIME/ekstensi file, batasi ukuran file, dan cegah akses ke alamat internal/metadata yang tidak semestinya.
 
 ---
 
@@ -81,7 +81,7 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
 ### 4.1 Performa Frontend (Next.js App Router + TypeScript)
 - **Utamakan Server Components untuk Data Awal:** Render halaman katalog, kategori, dan detail produk sepatu menggunakan *Server Components* / *server fetching* yang tepat agar *first load* cepat, HTML awal informatif, dan SEO produk sepatu kuat. Batasi `'use client'` hanya pada komponen interaktif (seperti *SizePicker*, *CartDrawer*, *FilterSidebar*, form *checkout*, dan *Motion Primitives* wrapper).
 - **Optimasi Gambar & Bundle:**
-  - Gunakan `next/image` dengan ukuran/rasio yang sesuai untuk foto produk dari MinIO agar tidak terjadi *layout shift* (CLS) maupun unduhan gambar raksasa.
+  - Gunakan `next/image` dengan ukuran/rasio yang sesuai untuk foto produk dari object storage S3-compatible (Silo) agar tidak terjadi *layout shift* (CLS) maupun unduhan gambar raksasa.
   - Hindari mengimpor seluruh *icon pack* secara tidak efisien; gunakan impor terarah dari `@phosphor-icons/react`.
   - Jaga animasi **Motion Primitives** tetap ringan (utamakan properti *compositor-friendly* seperti `transform` dan `opacity`, serta hormati `prefers-reduced-motion`).
 - **Cegah Re-Render & Request Berlebihan:**
@@ -92,7 +92,7 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
 ### 4.2 Performa Backend (Golang + Gin), PostgreSQL & Redis
 - **Hindari N+1 Query & Tarik Kolom Berlebih:** Ambil data produk beserta varian ukuran/gambar secara efisien, gunakan *pagination* pada daftar katalog/pesanan, dan pastikan kolom yang sering difilter/dicari (`slug`, `category_id`, `product_id`, `size`, `order_number`, `user_id`) memiliki indeks yang tepat di PostgreSQL.
 - **Manfaatkan Redis Secara Tepat:** Gunakan *cache* Redis dengan `TTL` terukur untuk data baca yang sering diakses seperti kategori dan halaman katalog, serta lakukan *cache invalidation* saat data/stok berubah. Hindari menyimpan data sensitif atau *state* besar yang tidak perlu.
-- **Context & Timeout:** Selalu teruskan `context.Context` (`r.Request.Context()`) ke *service*, *repository*, Redis, MinIO, dan panggilan Midtrans, serta pasang *timeout* agar *goroutine* dan koneksi tidak menggantung.
+- **Context & Timeout:** Selalu teruskan `context.Context` (`r.Request.Context()`) ke *service*, *repository*, Redis, object storage (adapter `platform/minio` → Silo), dan panggilan Midtrans, serta pasang *timeout* agar *goroutine* dan koneksi tidak menggantung.
 
 ---
 

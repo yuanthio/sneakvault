@@ -6,12 +6,12 @@
 ## 1. Informasi Dokumen & Ringkasan Eksekutif
 
 - **Nama Proyek:** SneakVault (Footwear E-Commerce Platform)
-- **Versi Dokumen:** 1.5 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready)
-- **Target Lingkungan Awal:** Lokal menggunakan Docker Compose (PostgreSQL, Redis, MinIO, Nginx opsional), siap naik ke server produksi melalui pipeline CI/CD GitHub Actions.
+- **Versi Dokumen:** 1.6 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready; object storage runtime = Silo)
+- **Target Lingkungan Awal:** Lokal menggunakan Docker Compose (PostgreSQL, Redis, object storage S3-compatible via **Silo**, Nginx opsional), siap naik ke server produksi melalui pipeline CI/CD GitHub Actions.
 - **Tujuan Utama:** Membangun aplikasi toko *online* sepatu dengan performa cepat, pengelolaan stok akurat hingga level varian ukuran sepatu, autentikasi member yang aman, serta integrasi pembayaran *end-to-end* menggunakan **Midtrans Snap (Sandbox)**.
 - **Prinsip Arsitektur & Stack:**
   - **100% Free & Open-Source (Self-Hosted):** Tanpa ketergantungan layanan berbayar.
-  - **Clean Architecture & Feature-Based Modularity:** Pemisahan tegas antara *domain entity* murni, *use case / service*, *delivery (HTTP/Gin)*, dan *infrastructure (PostgreSQL, Redis, MinIO, Midtrans)* yang dikelompokkan berdasarkan *bounded context* fitur.
+  - **Clean Architecture & Feature-Based Modularity:** Pemisahan tegas antara *domain entity* murni, *use case / service*, *delivery (HTTP/Gin)*, dan *infrastructure (PostgreSQL, Redis, object storage S3/MinIO-API, Midtrans)* yang dikelompokkan berdasarkan *bounded context* fitur.
   - **Anti-AI-Slop Visual Craft:** Menjaga desain antarmuka tetap terarah, konsisten, dan berkarakter melalui acuan **AntiSlopUI** (`https://github.com/Vanszs/AntiSlopUI`) alih-alih pola UI generik/klise.
 
 ---
@@ -22,7 +22,7 @@
 | :--- | :--- | :--- |
 | **Guest (Pengunjung)** | Pengguna yang belum *login*. | Melihat katalog, memfilter kategori/ukuran/harga, melihat detail sepatu & sisa stok ukuran, menambah item ke keranjang lokal, melakukan registrasi/login. |
 | **Member (Pembeli)** | Pengguna terdaftar yang telah *login*. | Semua hak akses Guest, mengelola profil & alamat pengiriman, melakukan *checkout* dengan Midtrans Snap, memantau status pembayaran, dan melihat riwayat pesanan. |
-| **Admin (Tahap 1.5 / Opsional)** | Pengelola toko. | Mengelola kategori, menambah/mengubah produk sepatu, mengatur stok per varian ukuran, mengunggah foto ke MinIO, dan memantau seluruh transaksi. |
+| **Admin (Tahap 1.5 / Opsional)** | Pengelola toko. | Mengelola kategori, menambah/mengubah produk sepatu, mengatur stok per varian ukuran, mengunggah foto ke object storage S3-compatible (Silo), dan memantau seluruh transaksi. |
 
 ---
 
@@ -43,13 +43,13 @@
 - **Web Framework:** Gin (`github.com/gin-gonic/gin`) — *routing* cepat dengan konsumsi memori rendah.
 - **Database & Migrasi:** PostgreSQL 16 + GORM (atau `sqlc` + `pgx`) + `golang-migrate` — mendukung transaksi ACID dan *row-level locking* untuk mencegah *overselling* stok ukuran.
 - **Cache & Rate Limiter:** Redis 7 (`github.com/redis/go-redis/v9`) — *caching* katalog/kategori sepatu, *rate limiting* endpoint sensitif, dan *blacklist* token saat *logout*.
-- **Object Storage Lokal:** MinIO (`github.com/minio/minio-go/v7`) — penyimpanan foto sepatu lokal yang kompatibel dengan protokol S3 secara gratis.
+- **Object Storage Lokal:** **Silo** (Compose service `silo`, image `pgsty/silo`, API kompatibel S3/MinIO) + SDK Go `github.com/minio/minio-go/v7` — penyimpanan foto sepatu self-hosted gratis. *Catatan:* image resmi `minio/minio` / `quay.io/minio/minio` sudah tidak dipublish gratis (Oktober 2025). Nama service Compose = `silo` (runtime); variabel env tetap `MINIO_*` karena kontrak koneksi mengikuti API/SDK MinIO-compatible.
 - **Payment Gateway SDK:** Midtrans Go SDK (`github.com/midtrans/midtrans-go`) — pembuatan transaksi Snap dan verifikasi *webhook* notifikasi.
 - **Keamanan & Validasi:** `golang-jwt/jwt/v5`, `golang.org/x/crypto/bcrypt`, `go-playground/validator/v10`, `gin-contrib/cors`.
 - **Dokumentasi & Logging:** Swaggo (`swaggo/gin-swagger`) untuk dokumentasi REST API interaktif dan `rs/zerolog` untuk *structured JSON logging*.
 
 ### 3.3 DevOps, Local Environment & CI/CD
-- **Containerization:** Docker + Docker Compose — orkestrasi lokal untuk `frontend`, `backend`, `postgres`, `redis`, `minio`, dan `nginx`.
+- **Containerization:** Docker + Docker Compose — orkestrasi lokal untuk `frontend`, `backend`, `postgres`, `redis`, `silo`, dan `nginx`.
 - **Hot Reload Lokal:** `air` (untuk Go) dan Next.js Fast Refresh.
 - **Webhook Tunneling Lokal:** Cloudflare Tunnel (`cloudflared` gratis) — mengekspos endpoint *webhook* Gin lokal agar dapat menerima callback dari Midtrans Sandbox.
 - **Testing:** `stretchr/testify` (unit & integration test Go), Vitest + Playwright (frontend).
@@ -66,7 +66,7 @@
   - Filter berdasarkan kategori, ukuran sepatu (misal EU `38`–`45`), rentang harga minimum–maksimum, dan ketersediaan stok.
   - Pengurutan produk (*Terbaru*, *Harga Terendah*, *Harga Tertinggi*).
 - **Halaman Detail Produk (`/products/[slug]`):**
-  - Galeri gambar sepatu dari MinIO yang dioptimasi oleh `next/image` dengan transisi galeri dari **Motion Primitives**.
+  - Galeri gambar sepatu dari object storage S3-compatible (Silo) yang dioptimasi oleh `next/image` dengan transisi galeri dari **Motion Primitives**.
   - Pemilih varian ukuran interaktif berbasis **Origin UI + shadcn/ui** dengan acuan gaya dari **AntiSlopUI**: menampilkan setiap ukuran beserta status stoknya; ukuran dengan `stock == 0` dinonaktifkan (*disabled*).
   - Validasi jumlah pembelian agar tidak melebihi stok ukuran yang tersedia.
 - **Optimasi Redis:** Respons daftar kategori dan halaman pertama katalog disimpan melalui abstraksi `CacheStore` (**Redis**, `TTL` 5 menit) dan otomatis dihapus (*cache invalidation*) ketika ada perubahan data produk/stok.
@@ -143,7 +143,7 @@
    - Kode bisnis dipecah menjadi modul independen (`catalog`, `member`, `order`, `payment`).
    - Komunikasi lintas modul dilakukan melalui kontrak *interface* yang jelas (misalnya modul `order` memanggil kontrak `StockReserver` milik `catalog` dan `PaymentGateway` milik `payment`) sehingga mudah di-*mock* saat *unit testing* dan siap diekstrak menjadi *microservice* jika suatu saat dibutuhkan.
 3. **Infrastruktur Terisolasi (`internal/platform/`):**
-   - Implementasi konkret koneksi PostgreSQL, Redis, MinIO, dan Midtrans SDK dibungkus dalam *adapter* di `platform/` sehingga pergantian vendor/driver tidak mengubah kode logika bisnis di `modules/`.
+   - Implementasi konkret koneksi PostgreSQL, Redis, object storage S3/MinIO-API (Silo), dan Midtrans SDK dibungkus dalam *adapter* di `platform/` sehingga pergantian vendor/driver tidak mengubah kode logika bisnis di `modules/`.
 
 ### 7.2 Diagram Alur Arsitektur Lokal (Docker Network)
 
@@ -159,10 +159,10 @@
                         └───┬───────────────┬───────────────┬───┘
                             │               │               │
              ┌──────────────▼──┐         ┌──▼───────────┐ ┌─▼─────────────┐
-             │    Frontend     │         │   Backend    │ │     MinIO     │
-             │ Next.js + TS    │◄───────►│ Golang + Gin │ │ (Object S3)   │
-             │   (Port 3000)   │ REST/   │ (Clean Mod.) │ │  (Port 9000)  │
-             └─────────────────┘ JSON    └──┬─────┬───┬─┘ └───────────────┘
+             │    Frontend     │         │   Backend    │ │  Silo (svc:silo) │
+             │ Next.js + TS    │◄───────►│ Golang + Gin │ │  S3/MinIO API    │
+             │   (Port 3000)   │ REST/   │ (Clean Mod.) │ │   (Port 9000)    │
+             └─────────────────┘ JSON    └──┬─────┬───┬─┘ └──────────────────┘
                                             │     │   │
                         ┌───────────────────┘     │   └───────────────────┐
                         ▼                         ▼                       ▼
@@ -190,7 +190,7 @@ sneakvault/
 │   │   │   ├── config/             # Load & validasi .env
 │   │   │   ├── postgres/           # Koneksi DB & implementasi TransactionManager
 │   │   │   ├── redis/              # Client Redis & adapter CacheStore / RateLimiter
-│   │   │   ├── minio/              # Client S3 lokal & adapter ObjectStorage
+│   │   │   ├── minio/              # Adapter ObjectStorage (minio-go → Silo S3 API)
 │   │   │   └── midtrans/           # Adapter SDK Midtrans Snap & verifier webhook
 │   │   ├── shared/                 # Utilitas & middleware lintas modul
 │   │   │   ├── errors/             # Domain error standar & HTTP status mapper
@@ -250,7 +250,7 @@ sneakvault/
 │       └── default.conf            # Konfigurasi reverse proxy lokal (opsional)
 ├── .env.example                    # Template environment variables
 ├── .gitignore
-├── docker-compose.yml              # Orkestrasi lokal (frontend, backend, postgres, redis, minio)
+├── docker-compose.yml              # Orkestrasi lokal (frontend, backend, postgres, redis, silo)
 └── PRD.md                          # Dokumen spesifikasi produk
 ```
 
@@ -260,8 +260,8 @@ Semua layanan berjalan dalam satu jaringan internal `sneakvault-net`:
 2. **`backend`**: Golang Gin + Air (`localhost:8080`, Swagger UI di `/swagger/index.html`)
 3. **`postgres`**: PostgreSQL 16 Alpine (`localhost:5432`, volume persisten `postgres_data`)
 4. **`redis`**: Redis 7 Alpine (`localhost:6379`)
-5. **`minio`**: MinIO Object Storage (`localhost:9000` API, `localhost:9001` Web Console, volume persisten `minio_data`)
-6. **`nginx` (Opsional)**: Reverse proxy tunggal di `localhost:80` (`/`, `/api`, `/storage`)
+5. **`silo`**: Object storage S3-compatible (image **`pgsty/silo`**; `localhost:9000` API, `localhost:9001` Web Console, volume persisten `silo_data`; env koneksi app tetap `MINIO_*`)
+6. **`nginx` (Opsional)**: Reverse proxy tunggal di `localhost:80` (`/`, `/api`, `/s3`)
 
 ---
 
@@ -291,6 +291,6 @@ Berjalan otomatis ketika kode di-*merge* ke branch `main`:
 
 - **Anti-Overselling:** Simulasi 10 permintaan *checkout* bersamaan untuk varian ukuran sepatu dengan stok tersisa 1 hanya boleh meloloskan 1 transaksi, sementara 9 lainnya menerima respons stok habis (`409 Conflict`).
 - **Testabilitas Tinggi:** Seluruh *use case* bisnis di `internal/modules/*/service` dapat diuji secara terisolasi (*unit test*) tanpa harus menyalakan database PostgreSQL atau menembak API Midtrans sungguhan.
-- **Keamanan Kredensial:** `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, dan kredensial database/MinIO dikelola melalui file `.env` (diabaikan di `.gitignore`) dan tidak pernah terekspos ke *client bundle* Next.js.
+- **Keamanan Kredensial:** `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, dan kredensial database/object storage (`MINIO_*`) dikelola melalui file `.env` (diabaikan di `.gitignore`) dan tidak pernah terekspos ke *client bundle* Next.js.
 - **Performa Katalog & UI:** Endpoint `GET /api/v1/products` dan `GET /api/v1/categories` yang terkena *cache hit* Redis merespons di bawah `50ms` di lingkungan lokal, sementara animasi **Motion Primitives** tetap menjaga *frame rate* mulus tanpa membebani *initial bundle* dan mengikuti acuan **AntiSlopUI** agar UI tetap bersih serta tidak berlebihan.
 - **Kemudahan Onboarding:** Seluruh stack lokal dapat dinyalakan dari nol hanya dengan menyalin `.env.example` ke `.env` dan menjalankan `docker compose up -d`.

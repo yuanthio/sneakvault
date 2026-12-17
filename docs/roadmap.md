@@ -25,8 +25,8 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menyiapkan struktur folder monorepo (`frontend/` dan `backend/`), layanan infrastruktur lokal gratis via Docker Compose, serta pipeline awal GitHub Actions.
 
 - [x] Buat struktur folder monorepo (`backend/`, `frontend/`, `deploy/nginx/`, `.github/workflows/`) sesuai `PRD.md` dan `AI_CODING_RULES.md`.
-- [x] Buat `.gitignore` dan `.env.example` di root proyek (mencakup konfigurasi PostgreSQL, Redis, MinIO, JWT, dan Midtrans Sandbox).
-- [x] Susun `docker-compose.yml` untuk jaringan `sneakvault-net` dengan layanan `postgres` (16), `redis` (7), `minio` (S3 lokal), `backend` (Go + Air), dan `frontend` (Next.js).
+- [x] Buat `.gitignore` dan `.env.example` di root proyek (mencakup konfigurasi PostgreSQL, Redis, object storage/`MINIO_*`, JWT, dan Midtrans Sandbox).
+- [x] Susun `docker-compose.yml` untuk jaringan `sneakvault-net` dengan layanan `postgres` (16), `redis` (7), `silo` (image **`pgsty/silo`**, API S3/MinIO-compatible; env app tetap `MINIO_*`), `backend` (Go + Air), dan `frontend` (Next.js).
 - [x] Konfigurasikan `deploy/nginx/default.conf` (opsional) sebagai reverse proxy lokal (`/`, `/api`, `/s3`).
 - [x] Siapkan `backend/Dockerfile` dan `frontend/Dockerfile` (multi-stage build) serta verifikasi *build* lokal.
 - [x] Buat `.github/workflows/ci.yml` dengan *path filtering* untuk `backend/**` dan `frontend/**`.
@@ -40,20 +40,20 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Membangun lapisan infrastruktur & *shared* di Golang + Gin serta menyiapkan komponen UI, animasi, ikon, dan pedoman anti-slop di Next.js.
 
 ### Backend (`backend/internal/platform` & `backend/internal/shared`)
-- [ ] Implementasikan `platform/config` untuk memuat & memvalidasi *environment variables* saat *startup*.
-- [ ] Implementasikan `platform/postgres` (koneksi DB, *health check*, dan abstraksi `TransactionManager`).
-- [ ] Implementasikan `platform/redis` (koneksi Redis dan adapter `CacheStore` serta `RateLimiter`).
-- [ ] Implementasikan `platform/minio` (koneksi S3 lokal, pembuatan *bucket* otomatis, dan adapter `ObjectStorage`).
-- [ ] Implementasikan `platform/midtrans` (adapter Midtrans Snap Sandbox dan *signature verifier*).
-- [ ] Implementasikan `shared/errors`, `shared/response` (format JSON standar & *pagination*), serta `shared/middleware` (*CORS*, *zerolog* terstruktur tanpa membocorkan rahasia, *rate limit* Redis, dan *JWT auth*).
-- [ ] Buat skrip migrasi awal (`golang-migrate`) untuk tabel `users`, `addresses`, `categories`, `products`, `product_images`, `product_variants`, `orders`, dan `order_items`.
-- [ ] Setup Swaggo (`swag init`) dan pastikan endpoint `/swagger/index.html` dapat diakses di lokal.
+- [x] Implementasikan `platform/config` untuk memuat & memvalidasi *environment variables* saat *startup*.
+- [x] Implementasikan `platform/postgres` (koneksi DB, *health check*, dan abstraksi `TransactionManager`).
+- [x] Implementasikan `platform/redis` (koneksi Redis dan adapter `CacheStore` serta `RateLimiter`).
+- [x] Implementasikan `platform/minio` (koneksi ke Silo via API S3/MinIO, pembuatan *bucket* otomatis, dan adapter `ObjectStorage` memakai `minio-go`).
+- [x] Implementasikan `platform/midtrans` (adapter Midtrans Snap Sandbox dan *signature verifier*).
+- [x] Implementasikan `shared/errors`, `shared/response` (format JSON standar & *pagination*), serta `shared/middleware` (*CORS*, *zerolog* terstruktur tanpa membocorkan rahasia, *rate limit* Redis, dan *JWT auth*).
+- [x] Buat skrip migrasi awal (`golang-migrate`) untuk tabel `users`, `addresses`, `categories`, `products`, `product_images`, `product_variants`, `orders`, dan `order_items`.
+- [x] Setup Swaggo (`swag init`) dan pastikan endpoint `/swagger/index.html` dapat diakses di lokal.
 
 ### Frontend (`frontend/src`)
-- [ ] Inisialisasi Next.js (App Router) + TypeScript, Tailwind CSS, TanStack Query, Zustand, React Hook Form, dan Zod.
-- [ ] Pasang **Origin UI + shadcn/ui**, **Motion Primitives**, dan **Phosphor Icons** (`@phosphor-icons/react`), serta terapkan acuan visual **AntiSlopUI**.
-- [ ] Buat komponen `components/motion/` yang ringan dan menghormati `prefers-reduced-motion`.
-- [ ] Siapkan Axios instance dengan *interceptor* token autentikasi dan helper pemformatan mata uang/error.
+- [x] Inisialisasi Next.js (App Router) + TypeScript, Tailwind CSS, TanStack Query, Zustand, React Hook Form, dan Zod.
+- [x] Pasang **shadcn/ui** (CLI + `button`/`input`/`label`/`badge`; fondasi kompatibel **Origin UI**), **Motion Primitives**, dan **Phosphor Icons** (`@phosphor-icons/react`), serta terapkan acuan visual **AntiSlopUI** (lihat `frontend/docs/UI_KIT.md`).
+- [x] Buat komponen `components/motion/` yang ringan dan menghormati `prefers-reduced-motion`.
+- [x] Siapkan Axios instance dengan *interceptor* token autentikasi dan helper pemformatan mata uang/error.
 
 ---
 
@@ -145,6 +145,6 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menambahkan kapabilitas pengelolaan toko dan peningkatan pengalaman pengguna setelah alur inti MVP stabil.
 
 - [ ] Tambahkan *role-based access control* (`admin`) pada endpoint manajemen kategori, produk, dan varian ukuran sepatu.
-- [ ] Buat endpoint & antarmuka unggah gambar produk sepatu ke MinIO dengan validasi tipe/ukuran file.
+- [ ] Buat endpoint & antarmuka unggah gambar produk sepatu ke object storage S3-compatible (service Compose `silo`) dengan validasi tipe/ukuran file.
 - [ ] Tambahkan fitur *wishlist* member atau notifikasi status pesanan lanjutan.
 - [ ] Siapkan alur *deployment* otomatis ke server *staging*/produksi dari *image* di `ghcr.io` melalui `cd.yml`.
