@@ -80,17 +80,17 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menyajikan katalog sepatu lengkap dengan filter ukuran/kategori/harga, halaman detail produk dengan *size picker* berbasis stok, dan *caching* Redis.
 
 ### Backend (`backend/internal/modules/catalog`)
-- [ ] Buat `entity/` murni (`Category`, `Product`, `ProductImage`, `ProductVariant`) tanpa dependensi ORM/Gin/Redis.
-- [ ] Implementasikan `GET /api/v1/categories` dengan *cache* Redis (`TTL` 5 menit) dan *cache invalidation* saat data berubah.
-- [ ] Implementasikan `GET /api/v1/products` dengan *pagination*, pencarian nama/merek, filter kategori, ukuran sepatu, rentang harga, ketersediaan stok, dan *sorting*.
-- [ ] Implementasikan `GET /api/v1/products/:slug` yang mengembalikan detail produk, gambar, serta daftar varian ukuran & sisa stoknya.
-- [ ] Sediakan kontrak `StockReserver` / `VariantReader` yang bersih agar dapat digunakan oleh modul `order` secara aman.
+- [x] Buat `entity/` murni (`Category`, `Product`, `ProductImage`, `ProductVariant`) tanpa dependensi ORM/Gin/Redis.
+- [x] Implementasikan `GET /api/v1/categories` dengan *cache* Redis (`TTL` 5 menit) dan *cache invalidation* saat data berubah.
+- [x] Implementasikan `GET /api/v1/products` dengan *pagination*, pencarian nama/merek, filter kategori, ukuran sepatu, rentang harga, ketersediaan stok, dan *sorting*.
+- [x] Implementasikan `GET /api/v1/products/:slug` yang mengembalikan detail produk, gambar, serta daftar varian ukuran & sisa stoknya.
+- [x] Sediakan kontrak `StockReserver` / `VariantReader` yang bersih agar dapat digunakan oleh modul `order` secara aman.
 
 ### Frontend (`frontend/src/features/catalog`)
-- [ ] Buat halaman katalog utama (`/`) dan halaman kategori (`/categories/[slug]`) dengan *Server Components* untuk SEO & *first load* cepat.
-- [ ] Buat komponen `FilterSidebar`, `ProductCard`, dan galeri produk (`next/image` + **Motion Primitives**) mengikuti pedoman **AntiSlopUI**.
-- [ ] Buat halaman detail produk (`/products/[slug]`) dengan `SizePicker` yang menonaktifkan ukuran berstok `0` dan membatasi jumlah sesuai sisa stok.
-- [ ] Integrasikan TanStack Query untuk *filter*, *search*, *pagination*, dan *cache/refetch* data katalog.
+- [x] Buat halaman katalog utama (`/`) dan halaman kategori (`/categories/[slug]`) dengan *Server Components* untuk SEO & *first load* cepat.
+- [x] Buat komponen `FilterSidebar`, `ProductCard`, dan galeri produk (`next/image` + **Motion Primitives**) mengikuti pedoman **AntiSlopUI**.
+- [x] Buat halaman detail produk (`/products/[slug]`) dengan `SizePicker` yang menonaktifkan ukuran berstok `0` dan membatasi jumlah sesuai sisa stok.
+- [x] Integrasikan TanStack Query untuk *filter*, *search*, *pagination*, dan *cache/refetch* data katalog.
 
 ---
 
