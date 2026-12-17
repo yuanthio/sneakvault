@@ -1,23 +1,15 @@
 import type { Metadata } from "next";
-import { Figtree, Syne } from "next/font/google";
+
+import "@fontsource/figtree/400.css";
+import "@fontsource/figtree/500.css";
+import "@fontsource/figtree/600.css";
+import "@fontsource/syne/600.css";
+import "@fontsource/syne/700.css";
+import "@fontsource/syne/800.css";
 
 import { AppProviders } from "@/components/providers/app-providers";
-import { cn } from "@/lib/utils";
 
 import "./globals.css";
-
-// AntiSlopUI: avoid Inter/Geist/Roboto defaults — expressive display + readable body.
-const syne = Syne({
-  subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["600", "700", "800"],
-});
-
-const figtree = Figtree({
-  subsets: ["latin"],
-  variable: "--font-body",
-  weight: ["400", "500", "600"],
-});
 
 export const metadata: Metadata = {
   title: "SneakVault",
@@ -30,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn(syne.variable, figtree.variable, "theme")}>
+    <html lang="en" className="theme">
       <body className="font-[family-name:var(--font-body)] antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
