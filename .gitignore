@@ -39,12 +39,10 @@ Desktop.ini
 # Docker / local volumes (if mounted as bind)
 postgres_data/
 redis_data/
+silo_data/
 minio_data/
 
 # Generated / tooling
-backend/docs/docs.go
-backend/docs/swagger.json
-backend/docs/swagger.yaml
 *.air.toml.bak
 
 # Test & cache
