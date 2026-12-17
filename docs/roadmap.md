@@ -62,16 +62,16 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menyediakan registrasi, *login*, *logout* aman dengan *blacklist* Redis, dan pengelolaan alamat pengiriman member.
 
 ### Backend (`backend/internal/modules/member`)
-- [ ] Buat `entity/`, `dto/`, `repository/`, `service/`, dan `handler/` untuk modul `member`.
-- [ ] Implementasikan `POST /api/v1/auth/register` dengan *hash password* menggunakan `bcrypt` dan validasi input.
-- [ ] Implementasikan `POST /api/v1/auth/login` yang mengembalikan JWT token (dengan *rate limiting* Redis).
-- [ ] Implementasikan `POST /api/v1/auth/logout` yang mencatat token ke Redis *blacklist* sampai masa berlakunya habis.
-- [ ] Implementasikan `GET /api/v1/addresses` dan `POST /api/v1/addresses` dengan pengecekan kepemilikan `user_id`.
+- [x] Buat `entity/`, `dto/`, `repository/`, `service/`, dan `handler/` untuk modul `member`.
+- [x] Implementasikan `POST /api/v1/auth/register` dengan *hash password* menggunakan `bcrypt` dan validasi input.
+- [x] Implementasikan `POST /api/v1/auth/login` yang mengembalikan JWT token (dengan *rate limiting* Redis).
+- [x] Implementasikan `POST /api/v1/auth/logout` yang mencatat token ke Redis *blacklist* sampai masa berlakunya habis.
+- [x] Implementasikan `GET /api/v1/addresses` dan `POST /api/v1/addresses` dengan pengecekan kepemilikan `user_id`.
 
 ### Frontend (`frontend/src/features/auth`)
-- [ ] Buat halaman & form registrasi dan *login* menggunakan React Hook Form + Zod + komponen Origin UI/shadcn.
-- [ ] Implementasikan *auth state/guard* dan alur *logout* yang membersihkan sesi klien & memanggil endpoint *logout*.
-- [ ] Buat antarmuka manajemen alamat pengiriman member (tambah, pilih alamat utama, dan tampilkan di halaman *checkout*).
+- [x] Buat halaman & form registrasi dan *login* menggunakan React Hook Form + Zod + komponen Origin UI/shadcn.
+- [x] Implementasikan *auth state/guard* dan alur *logout* yang membersihkan sesi klien & memanggil endpoint *logout*.
+- [x] Buat antarmuka manajemen alamat pengiriman member (tambah, pilih alamat utama, dan tampilkan di halaman *checkout*).
 
 ---
 
