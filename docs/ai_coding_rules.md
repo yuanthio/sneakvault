@@ -98,9 +98,10 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
 
 ## 5. Aturan Pengujian (Testing) & Alur CI/CD Monorepo
 
-1. **Tulis Test untuk Logika Kritis:** Setiap perubahan pada logika bisnis inti (validasi/pengurangan/pengembalian stok ukuran, kalkulasi total order, validasi *signature* & *idempotency webhook* Midtrans) harus disertai *unit test* atau *integration test* yang relevan.
-2. **Patuhi Path Filtering & Pipeline GitHub Actions:** Pastikan perubahan di `backend/` lulus `golangci-lint`, `go test -race ./...`, dan `docker build`; perubahan di `frontend/` lulus `lint`, `tsc --noEmit`, `next build`, dan `docker build`.
-3. **Jaga Kompatibilitas Docker Compose:** Jika menambah *environment variable* baru, perbarui `.env.example` dan konfigurasi `docker-compose.yml` agar lingkungan lokal tetap dapat dijalankan dari awal tanpa kendala.
+1. **Continuous Unit Test Gate (PRD §8):** Setiap fase/modul yang selesai wajib membawa *unit test* relevan sebelum dianggap *done*. Backend: `go test -race ./...` dengan fake/mock pada *interface* di `service/` (tanpa DB/Midtrans sungguhan untuk unit). Frontend: Vitest (`npm run test`) untuk schema Zod, filter/parser, formatter, dan store murni.
+2. **Tulis Test untuk Logika Kritis:** Perubahan pada stok ukuran, kalkulasi total order, *signature*/idempotency webhook Midtrans, serta validasi form/cart wajib disertai unit test (dan integration/concurrency di Fase 6).
+3. **Patuhi Path Filtering & Pipeline GitHub Actions:** Perubahan di `backend/` lulus `golangci-lint`, `go test -race ./...`, dan `docker build`; perubahan di `frontend/` lulus `lint`, `tsc --noEmit`, `npm run test`, `next build`, dan `docker build`.
+4. **Jaga Kompatibilitas Docker Compose:** Jika menambah *environment variable* baru, perbarui `.env.example` dan konfigurasi `docker-compose.yml` agar lingkungan lokal tetap dapat dijalankan dari awal tanpa kendala.
 
 ---
 

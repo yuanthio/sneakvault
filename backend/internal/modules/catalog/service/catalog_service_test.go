@@ -157,6 +157,67 @@ func TestReserveStockInvalidatesCache(t *testing.T) {
 	}
 }
 
+func TestParseOptionalQueryHelpers(t *testing.T) {
+	t.Parallel()
+
+	if v, err := ParseOptionalInt64(""); err != nil || v != nil {
+		t.Fatalf("empty int64: got %v %v", v, err)
+	}
+	got, err := ParseOptionalInt64("1500000")
+	if err != nil || got == nil || *got != 1_500_000 {
+		t.Fatalf("parse int64: got %v %v", got, err)
+	}
+	if _, err := ParseOptionalInt64("nope"); err == nil {
+		t.Fatal("expected invalid int error")
+	}
+
+	if v, err := ParseOptionalBool(""); err != nil || v != nil {
+		t.Fatalf("empty bool: got %v %v", v, err)
+	}
+	tru, err := ParseOptionalBool("true")
+	if err != nil || tru == nil || !*tru {
+		t.Fatalf("parse true: got %v %v", tru, err)
+	}
+	if _, err := ParseOptionalBool("maybe"); err == nil {
+		t.Fatal("expected invalid bool error")
+	}
+}
+
+func TestListProductsCachesDefaultFirstPage(t *testing.T) {
+	t.Parallel()
+
+	repo := &memoryCatalogRepo{
+		products: []entity.ProductListItem{{
+			ID:   uuid.New(),
+			Name: "Vault Runner Pro",
+			Slug: "vault-runner-pro",
+		}},
+	}
+	cache := newMemoryCache()
+	svc := NewCatalogService(repo, cache, zerolog.Nop())
+
+	query := dto.ListProductsQuery{Page: 1, PageSize: 20, Sort: "newest"}
+	first, meta, err := svc.ListProducts(context.Background(), query)
+	if err != nil {
+		t.Fatalf("list products: %v", err)
+	}
+	if len(first) != 1 || meta.TotalItems != 1 {
+		t.Fatalf("unexpected first page: items=%d meta=%+v", len(first), meta)
+	}
+	if _, ok := cache.data[productsFirstPageKey]; !ok {
+		t.Fatal("expected first page cache to be populated")
+	}
+
+	repo.products = nil
+	second, _, err := svc.ListProducts(context.Background(), query)
+	if err != nil {
+		t.Fatalf("cached list products: %v", err)
+	}
+	if len(second) != 1 {
+		t.Fatal("expected cached products to be returned")
+	}
+}
+
 func TestProductDetailMapping(t *testing.T) {
 	productID := uuid.New()
 	override := int64(1_450_000)

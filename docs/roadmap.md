@@ -5,6 +5,8 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 
 > **Cara memakai ceklist:** Ubah `- [ ]` menjadi `- [x]` setiap kali sebuah tugas selesai dikerjakan dan diverifikasi.
 
+> **Definition of Done (per fase fitur):** selain checklist UI/API, modul yang selesai **wajib** punya *unit test* relevan (backend `service`/adapter kritis; frontend schema/filter/store/util) dan lulus CI (`go test -race ./...`, `npm run test`). Lihat PRD §8.
+
 ---
 
 ## Ringkasan Fase
@@ -13,6 +15,7 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - **Fase 1:** Fondasi Backend Clean Modular (`platform`, `shared`, Migrasi DB) & Frontend UI Kit
 - **Fase 2:** Modul Member (`member` — Auth JWT, Redis Blacklist & Alamat Pengiriman)
 - **Fase 3:** Modul Katalog (`catalog` — Kategori, Produk, Varian Ukuran & Cache Redis)
+- **Fase 3.5:** Fondasi Unit Test Berkelanjutan (Backend + Frontend Vitest + CI Gate)
 - **Fase 4:** Keranjang Belanja (`cart`) & Alur Checkout + Midtrans Snap Sandbox (`order` & `payment`)
 - **Fase 5:** Webhook Midtrans Idempoten, Rekonsiliasi Stok & Riwayat Pesanan Member
 - **Fase 6:** Pengujian Menyeluruh, Hardening Keamanan OWASP & Optimasi Performa
@@ -67,11 +70,14 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Implementasikan `POST /api/v1/auth/login` yang mengembalikan JWT token (dengan *rate limiting* Redis).
 - [x] Implementasikan `POST /api/v1/auth/logout` yang mencatat token ke Redis *blacklist* sampai masa berlakunya habis.
 - [x] Implementasikan `GET /api/v1/addresses` dan `POST /api/v1/addresses` dengan pengecekan kepemilikan `user_id`.
+- [x] Unit test `AuthService` (register/login/logout) dengan fake repository & blacklist.
+- [x] Unit test `AddressService` (create/list + default ownership rules) dengan fake repository & transaction manager.
 
 ### Frontend (`frontend/src/features/auth`)
 - [x] Buat halaman & form registrasi dan *login* menggunakan React Hook Form + Zod + komponen Origin UI/shadcn.
 - [x] Implementasikan *auth state/guard* dan alur *logout* yang membersihkan sesi klien & memanggil endpoint *logout*.
 - [x] Buat antarmuka manajemen alamat pengiriman member (tambah, pilih alamat utama, dan tampilkan di halaman *checkout*).
+- [x] Unit test Zod schemas auth/alamat (`login` / `register` / `address`).
 
 ---
 
@@ -85,12 +91,26 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Implementasikan `GET /api/v1/products` dengan *pagination*, pencarian nama/merek, filter kategori, ukuran sepatu, rentang harga, ketersediaan stok, dan *sorting*.
 - [x] Implementasikan `GET /api/v1/products/:slug` yang mengembalikan detail produk, gambar, serta daftar varian ukuran & sisa stoknya.
 - [x] Sediakan kontrak `StockReserver` / `VariantReader` yang bersih agar dapat digunakan oleh modul `order` secara aman.
+- [x] Unit test `CatalogService` (cache hit/miss, invalidation stok, mapping detail/varian) + entity `EffectivePrice`.
 
 ### Frontend (`frontend/src/features/catalog`)
 - [x] Buat halaman katalog utama (`/`) dan halaman kategori (`/categories/[slug]`) dengan *Server Components* untuk SEO & *first load* cepat.
 - [x] Buat komponen `FilterSidebar`, `ProductCard`, dan galeri produk (`next/image` + **Motion Primitives**) mengikuti pedoman **AntiSlopUI**.
 - [x] Buat halaman detail produk (`/products/[slug]`) dengan `SizePicker` yang menonaktifkan ukuran berstok `0` dan membatasi jumlah sesuai sisa stok.
 - [x] Integrasikan TanStack Query untuk *filter*, *search*, *pagination*, dan *cache/refetch* data katalog.
+- [x] Unit test parser/filter katalog dan helper format mata uang/ukuran.
+
+---
+
+## Fase 3.5: Fondasi Unit Test Berkelanjutan (Backend + Frontend + CI)
+
+**Tujuan:** Menetapkan standar pengujian industri agar setiap fase berikutnya bisa diverifikasi otomatis segera setelah selesai.
+
+- [x] Dokumentasikan piramida pengujian, DoD per fase, dan gate CI di `docs/prd.md` §8 serta catatan DoD di roadmap ini.
+- [x] Pastikan unit test backend existing (`member`, `catalog`, Midtrans signature) hijau dengan `go test -race ./...`.
+- [x] Pasang **Vitest** di frontend (`npm run test`) untuk schema/filter/format murni.
+- [x] Tambahkan langkah `npm run test` pada pipeline CI frontend.
+- [ ] Mulai Fase 4+: setiap PR `order`/`payment`/`cart` wajib menambah unit test modul terkait sebelum checklist fase dicentang.
 
 ---
 
@@ -103,12 +123,14 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [ ] Buat `CartDrawer` (dengan animasi **Motion Primitives** dan ikon **Phosphor Icons**) untuk ubah jumlah (`+` / `-`), hapus item, dan hitung subtotal *real-time*.
 - [ ] Validasi ulang stok varian ukuran saat membuka halaman keranjang / *checkout*.
 - [ ] Muat Midtrans `snap.js` (Sandbox) secara aman dan hubungkan tombol bayar ke `window.snap.pay(snapToken, callbacks)`.
+- [ ] Unit test cart store (add/update/remove/subtotal + clamp qty) dengan Vitest.
 
 ### Backend (`backend/internal/modules/order` & `backend/internal/modules/payment`)
 - [ ] Implementasikan `POST /api/v1/checkout` di modul `order` dengan **Database Transaction** dan *row-level locking* (`SELECT ... FOR UPDATE`) pada `product_variants`.
 - [ ] Pastikan total harga dan subtotal dihitung 100% di sisi backend dari data database otoritatif.
 - [ ] Buat record `orders` dan `order_items` berstatus `PENDING`, lalu panggil `PaymentGateway` (Midtrans Snap Sandbox) untuk memperoleh `snap_token` dan `redirect_url`.
 - [ ] Simpan `snap_token` & `snap_redirect_url` pada data `order` dan kembalikan ke frontend.
+- [ ] Unit test `order`/`payment` service (kalkulasi total, stok tidak cukup, mock `PaymentGateway`) sebelum checklist Fase 4 dicentang.
 
 ---
 
@@ -129,9 +151,9 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 
 ## Fase 6: Pengujian Menyeluruh, Hardening Keamanan OWASP & Optimasi Performa
 
-**Tujuan:** Memverifikasi ketahanan sistem terhadap *race condition*, celah keamanan OWASP, serta memastikan performa *loading* halaman dan API sesuai target PRD.
+**Tujuan:** Melengkapi piramida pengujian dengan *integration/concurrency*, audit OWASP, dan optimasi performa. *Unit test* modul seharusnya sudah ada sejak Fase 2–5 (lihat Fase 3.5 & PRD §8).
 
-- [ ] Tulis *unit test* (`testify` / mock) untuk logika *service* di `catalog`, `member`, `order`, dan `payment`.
+- [ ] Lengkapi cakupan unit test yang masih tipis pada `order`/`payment`/`cart` (regresi sebelum harden).
 - [ ] Tulis *integration / concurrency test* (`go test -race`) untuk mensimulasikan beberapa *checkout* bersamaan pada varian ukuran dengan stok terbatas (anti-*overselling*).
 - [ ] Uji skenario *webhook* Midtrans duplikat (memastikan *idempotency* berjalan tanpa mengubah status/stok ganda).
 - [ ] Audit keamanan berbasis **OWASP Top 10** (cek *broken access control*, *SQL injection*, *XSS*, eksposur *secret*, *CORS*, *rate limit*, dan sanitasi *log* `zerolog`).

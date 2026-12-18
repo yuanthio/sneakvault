@@ -10,10 +10,14 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 
+COPY docker-entrypoint.dev.sh /usr/local/bin/docker-entrypoint.dev.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.dev.sh
+
 COPY . .
 
 EXPOSE 3000
 
+ENTRYPOINT ["docker-entrypoint.dev.sh"]
 CMD ["npm", "run", "dev", "--", "-H", "0.0.0.0", "-p", "3000"]
 
 # -----------------------------------------------------------------------------

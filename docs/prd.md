@@ -6,7 +6,7 @@
 ## 1. Informasi Dokumen & Ringkasan Eksekutif
 
 - **Nama Proyek:** SneakVault (Footwear E-Commerce Platform)
-- **Versi Dokumen:** 1.6 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready; object storage runtime = Silo)
+- **Versi Dokumen:** 1.7 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready; object storage runtime = Silo; continuous unit-test gate)
 - **Target Lingkungan Awal:** Lokal menggunakan Docker Compose (PostgreSQL, Redis, object storage S3-compatible via **Silo**, Nginx opsional), siap naik ke server produksi melalui pipeline CI/CD GitHub Actions.
 - **Tujuan Utama:** Membangun aplikasi toko *online* sepatu dengan performa cepat, pengelolaan stok akurat hingga level varian ukuran sepatu, autentikasi member yang aman, serta integrasi pembayaran *end-to-end* menggunakan **Midtrans Snap (Sandbox)**.
 - **Prinsip Arsitektur & Stack:**
@@ -265,21 +265,53 @@ Semua layanan berjalan dalam satu jaringan internal `sneakvault-net`:
 
 ---
 
-## 8. Alur CI/CD (GitHub Actions)
+## 8. Strategi Pengujian (Standar Industri — Continuous per Fase)
 
-### 8.1 Continuous Integration (`.github/workflows/ci.yml`)
+Pengujian bersifat **berkelanjutan**: setiap fase yang menyelesaikan modul wajib membawa *unit test* yang relevan sebelum fase dianggap selesai. Fase 6 menambah *integration / concurrency / security audit*, bukan menggantikan *unit test* yang harus sudah ada sejak modul diimplementasikan.
+
+### 8.1 Piramide Pengujian
+| Lapisan | Tujuan | Tools | Kapan wajib |
+| :--- | :--- | :--- | :--- |
+| **Unit** | Isolasi logika bisnis/validasi tanpa DB/network sungguhan | Backend: `testing` + *table-driven* + mock/fakes pada *interface*; Frontend: **Vitest** untuk schema/filter/formatter/store murni | Setiap merge modul fitur (Fase 2+) |
+| **Integration** | Kontrak antar-layer, Redis/Postgres, webhook Midtrans | `go test` dengan *service container* / test DB; skenario API terbatas | Fase 5–6 |
+| **Concurrency / Race** | Anti-*overselling* stok ukuran | `go test -race` pada checkout bersamaan | Fase 6 (kriteria NFR) |
+| **Static / Build** | Kualitas & kompatibilitas | `golangci-lint`, `tsc --noEmit`, `next lint`, `next build`, Docker build | Setiap CI path |
+
+### 8.2 Aturan Backend (`backend/`)
+1. **Target utama unit test:** `internal/modules/*/service` dan adapter kritis di `platform/` (contoh: verifikasi *signature* Midtrans).
+2. **Dependency Rule di test:** *service* diuji dengan *fake/mock* pada kontrak (`Repository`, `CacheStore`, `TokenBlacklist`, `PaymentGateway`, `TransactionManager`) — **dilarang** menyalakan PostgreSQL/Redis/Midtrans Sandbox untuk unit test.
+3. **Gaya standar Go:** *table-driven tests*, nama `TestXxx`, file `*_test.go` sejajar paket yang diuji; gunakan `t.Helper()` pada helper assert.
+4. **Definition of Done modul:** endpoint bisnis baru tidak boleh digabung tanpa unit test untuk *happy path* + minimal 1 *failure path* (validasi, konflik, not found, atau stok tidak cukup).
+
+### 8.3 Aturan Frontend (`frontend/`)
+1. **Runner:** **Vitest** (kompatibel Vite/Next ecosystem) dengan alias `@/*` yang sama seperti `tsconfig`.
+2. **Prioritas unit test:** logika murni — Zod schemas (`features/*/schemas`), *query/filter parsers*, helper format (`lib/format`), reducer/store cart (Fase 4), util Midtrans client (Fase 4+).
+3. **Komponen UI:** unit test komponen interaktif kritis opsional via Testing Library; jangan mengunci CI pada *snapshot* visual generik. Prefer assert perilaku (validasi form, disable size stok 0, qty clamp).
+4. **Script wajib:** `npm run test` (= `vitest run`) harus hijau di lokal & CI sebelum merge perubahan `frontend/**`.
+
+### 8.4 Gate CI & Lokal
+- **Lokal backend:** `cd backend && go test -race ./...`
+- **Lokal frontend:** `cd frontend && npm run test`
+- **CI** menjalankan kedua perintah di atas sesuai *path filter*, selain lint/typecheck/build/Docker.
+
+---
+
+## 9. Alur CI/CD (GitHub Actions)
+
+### 9.1 Continuous Integration (`.github/workflows/ci.yml`)
 Berjalan otomatis pada setiap `push` dan `pull_request` dengan **path filtering** agar eksekusi cepat:
 - **Backend Pipeline (berjalan saat ada perubahan di `backend/**` atau workflow):**
-  1. Menjalankan *service container* `postgres:16` dan `redis:7`.
+  1. Menjalankan *service container* `postgres:16` dan `redis:7` (siap untuk integration test bertahap).
   2. Menjalankan `golangci-lint` untuk pengecekan standar kode Go dan aturan impor antar-layer.
-  3. Menjalankan migrasi database dan `go test -v -race ./...` (unit test `service/` dengan mock interface serta integration test *concurrency* stok ukuran dan simulasi *webhook* Midtrans).
+  3. Menjalankan `go test -v -race ./...` (unit test *service*/adapter dengan fake/mock; nanti ditambah integration/concurrency).
   4. Memverifikasi `docker build` untuk `backend/Dockerfile`.
 - **Frontend Pipeline (berjalan saat ada perubahan di `frontend/**` atau workflow):**
   1. Menjalankan `npm ci`, `npm run lint`, dan `npx tsc --noEmit`.
-  2. Menjalankan `npm run build` untuk memastikan tidak ada kegagalan kompilasi Next.js.
-  3. Memverifikasi `docker build` untuk `frontend/Dockerfile`.
+  2. Menjalankan `npm run test` (Vitest unit tests).
+  3. Menjalankan `npm run build` untuk memastikan tidak ada kegagalan kompilasi Next.js.
+  4. Memverifikasi `docker build` untuk `frontend/Dockerfile`.
 
-### 8.2 Continuous Delivery (`.github/workflows/cd.yml`)
+### 9.2 Continuous Delivery (`.github/workflows/cd.yml`)
 Berjalan otomatis ketika kode di-*merge* ke branch `main`:
 1. Melakukan *build* *image* produksi untuk `backend` dan `frontend`.
 2. Melakukan *push* *image* ke **GitHub Container Registry (`ghcr.io`)** menggunakan `GITHUB_TOKEN` bawaan.
@@ -287,10 +319,11 @@ Berjalan otomatis ketika kode di-*merge* ke branch `main`:
 
 ---
 
-## 9. Non-Functional Requirements & Kriteria Keberhasilan
+## 10. Non-Functional Requirements & Kriteria Keberhasilan
 
 - **Anti-Overselling:** Simulasi 10 permintaan *checkout* bersamaan untuk varian ukuran sepatu dengan stok tersisa 1 hanya boleh meloloskan 1 transaksi, sementara 9 lainnya menerima respons stok habis (`409 Conflict`).
-- **Testabilitas Tinggi:** Seluruh *use case* bisnis di `internal/modules/*/service` dapat diuji secara terisolasi (*unit test*) tanpa harus menyalakan database PostgreSQL atau menembak API Midtrans sungguhan.
+- **Testabilitas Tinggi:** Seluruh *use case* bisnis di `internal/modules/*/service` dapat diuji secara terisolasi (*unit test*) tanpa harus menyalakan database PostgreSQL atau menembak API Midtrans sungguhan; logika murni frontend (schema/filter/store) diuji dengan Vitest.
+- **Continuous Test Gate:** Setiap fase fitur yang selesai harus lulus unit test modul terkait di CI sebelum dianggap *done*.
 - **Keamanan Kredensial:** `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, dan kredensial database/object storage (`MINIO_*`) dikelola melalui file `.env` (diabaikan di `.gitignore`) dan tidak pernah terekspos ke *client bundle* Next.js.
 - **Performa Katalog & UI:** Endpoint `GET /api/v1/products` dan `GET /api/v1/categories` yang terkena *cache hit* Redis merespons di bawah `50ms` di lingkungan lokal, sementara animasi **Motion Primitives** tetap menjaga *frame rate* mulus tanpa membebani *initial bundle* dan mengikuti acuan **AntiSlopUI** agar UI tetap bersih serta tidak berlebihan.
 - **Kemudahan Onboarding:** Seluruh stack lokal dapat dinyalakan dari nol hanya dengan menyalin `.env.example` ke `.env` dan menjalankan `docker compose up -d`.
