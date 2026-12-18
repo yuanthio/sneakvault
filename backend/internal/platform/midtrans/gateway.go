@@ -80,7 +80,10 @@ func New(cfg config.MidtransConfig) *Gateway {
 }
 
 func (g *Gateway) CreateSnapTransaction(ctx context.Context, req SnapRequest) (*SnapResult, error) {
-	_ = ctx // midtrans-go Snap request uses its own HTTP client; keep ctx for future timeouts.
+	// midtrans-go uses its own HTTP client; honor cancellation before the call.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	if req.OrderID == "" || req.GrossAmount <= 0 {
 		return nil, fmt.Errorf("order id and positive gross amount are required")

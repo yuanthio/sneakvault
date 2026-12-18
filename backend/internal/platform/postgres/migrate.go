@@ -3,6 +3,7 @@ package postgres
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
@@ -10,8 +11,10 @@ import (
 )
 
 // RunMigrations applies all pending SQL migrations from migrationsPath.
+// Prefer a relative path (e.g. "migrations") so file:// URLs stay portable on Windows.
 func RunMigrations(dsn string, migrationsPath string) error {
-	m, err := migrate.New("file://"+migrationsPath, dsn)
+	source := "file://" + filepath.ToSlash(filepath.Clean(migrationsPath))
+	m, err := migrate.New(source, dsn)
 	if err != nil {
 		return fmt.Errorf("init migrate: %w", err)
 	}

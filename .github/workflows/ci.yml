@@ -89,7 +89,7 @@ jobs:
           working-directory: backend
           args: --timeout=5m
 
-      - name: Run tests
+      - name: Run unit + integration tests
         env:
           APP_ENV: test
           POSTGRES_HOST: localhost
@@ -100,6 +100,8 @@ jobs:
           REDIS_HOST: localhost
           REDIS_PORT: 6379
           JWT_SECRET: ci-test-jwt-secret-change-me-32chars
+          MIGRATIONS_PATH: migrations
+        # Includes tests/integration (anti-overselling concurrency + webhook idempotency + Redis cache hit).
         run: go test -v -race ./...
 
       - name: Set up Docker Buildx

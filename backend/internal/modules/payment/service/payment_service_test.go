@@ -265,6 +265,106 @@ func TestHandleMidtransNotificationRejectsGrossMismatch(t *testing.T) {
 	}
 }
 
+func TestHandleMidtransNotificationCaptureAndChallenge(t *testing.T) {
+	t.Parallel()
+
+	t.Run("capture_accept_marks_paid", func(t *testing.T) {
+		t.Parallel()
+		orders, _, orderNumber := seedPendingOrder(88_000)
+		svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+		err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+			OrderID: orderNumber, StatusCode: "200", GrossAmount: "88000",
+			SignatureKey: "ok", TransactionStatus: "capture", FraudStatus: "accept", PaymentType: "credit_card",
+		})
+		if err != nil {
+			t.Fatalf("capture: %v", err)
+		}
+		if orders.byNumber[orderNumber].Status != entity.StatusPaid {
+			t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+		}
+	})
+
+	t.Run("capture_challenge_ignored", func(t *testing.T) {
+		t.Parallel()
+		orders, _, orderNumber := seedPendingOrder(88_000)
+		svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+		err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+			OrderID: orderNumber, StatusCode: "201", GrossAmount: "88000",
+			SignatureKey: "ok", TransactionStatus: "capture", FraudStatus: "challenge",
+		})
+		if err != nil {
+			t.Fatalf("challenge: %v", err)
+		}
+		if orders.byNumber[orderNumber].Status != entity.StatusPending {
+			t.Fatalf("status=%s want PENDING", orders.byNumber[orderNumber].Status)
+		}
+	})
+}
+
+func TestHandleMidtransNotificationIgnoresExpireAfterPaid(t *testing.T) {
+	t.Parallel()
+	orders, variantID, orderNumber := seedPendingOrder(200_000)
+	stock := &memoryStock{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+	if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000",
+		SignatureKey: "ok", TransactionStatus: "settlement", PaymentType: "qris",
+	}); err != nil {
+		t.Fatalf("settlement: %v", err)
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "202", GrossAmount: "200000",
+		SignatureKey: "ok", TransactionStatus: "expire",
+	}); err != nil {
+		t.Fatalf("expire after paid: %v", err)
+	}
+	if orders.byNumber[orderNumber].Status != entity.StatusPaid {
+		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+	if stock.released[variantID] != 0 {
+		t.Fatalf("must not release stock after paid, got %d", stock.released[variantID])
+	}
+}
+
+func TestHandleMidtransNotificationDuplicateCancelIdempotent(t *testing.T) {
+	t.Parallel()
+	orders, variantID, orderNumber := seedPendingOrder(99_000)
+	stock := &memoryStock{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+	note := paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "202", GrossAmount: "99000",
+		SignatureKey: "ok", TransactionStatus: "cancel",
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("duplicate cancel: %v", err)
+	}
+	if stock.released[variantID] != 2 {
+		t.Fatalf("released=%d want 2", stock.released[variantID])
+	}
+	if orders.byNumber[orderNumber].Status != entity.StatusCancelled {
+		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+}
+
+func TestHandleMidtransNotificationPendingStatusIgnored(t *testing.T) {
+	t.Parallel()
+	orders, _, orderNumber := seedPendingOrder(50_000)
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+	if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "201", GrossAmount: "50000",
+		SignatureKey: "ok", TransactionStatus: "pending",
+	}); err != nil {
+		t.Fatalf("pending: %v", err)
+	}
+	if orders.byNumber[orderNumber].Status != entity.StatusPending {
+		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+}
+
 func TestGrossAmountMatches(t *testing.T) {
 	t.Parallel()
 	if !grossAmountMatches("150000.00", 150000) || !grossAmountMatches("150000", 150000) {

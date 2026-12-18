@@ -12,12 +12,14 @@ import (
 func New(appEnv string) zerolog.Logger {
 	zerolog.TimeFieldFormat = time.RFC3339
 
-	var writer io.Writer = os.Stdout
+	var writer io.Writer = RedactingWriter{W: os.Stdout}
 	if appEnv == "local" || appEnv == "development" || appEnv == "dev" {
-		writer = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}
+		writer = RedactingWriter{W: zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}}
 	}
 
-	return zerolog.New(writer).With().
+	return zerolog.New(writer).
+		Hook(ScrubHook{}).
+		With().
 		Timestamp().
 		Str("service", "sneakvault-backend").
 		Str("env", appEnv).

@@ -469,6 +469,45 @@ func TestCheckoutRejectsInactiveProduct(t *testing.T) {
 	}
 }
 
+func TestCheckoutRejectsEmptyItemsAndForeignAddress(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Runner", "42", 100_000, 5, true)
+
+	svc := NewOrderService(
+		newMemoryOrderRepo(),
+		stubAddressReader{err: apperrors.Forbidden("address does not belong to user")},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	_, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     nil,
+	})
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindValidation {
+		t.Fatalf("expected validation for empty items, got %#v", err)
+	}
+
+	_, err = svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     []dto.CheckoutItemRequest{{ProductVariantID: variantID, Quantity: 1}},
+	})
+	appErr, ok = apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindForbidden {
+		t.Fatalf("expected forbidden address, got %#v", err)
+	}
+}
+
 func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 	t.Parallel()
 

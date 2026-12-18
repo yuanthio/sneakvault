@@ -153,12 +153,14 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 
 **Tujuan:** Melengkapi piramida pengujian dengan *integration/concurrency*, audit OWASP, dan optimasi performa. *Unit test* modul seharusnya sudah ada sejak Fase 2–5 (lihat Fase 3.5 & PRD §8).
 
-- [ ] Lengkapi cakupan unit test yang masih tipis pada `order`/`payment`/`cart` (regresi sebelum harden).
-- [ ] Tulis *integration / concurrency test* (`go test -race`) untuk mensimulasikan beberapa *checkout* bersamaan pada varian ukuran dengan stok terbatas (anti-*overselling*).
-- [ ] Uji skenario *webhook* Midtrans duplikat (memastikan *idempotency* berjalan tanpa mengubah status/stok ganda).
-- [ ] Audit keamanan berbasis **OWASP Top 10** (cek *broken access control*, *SQL injection*, *XSS*, eksposur *secret*, *CORS*, *rate limit*, dan sanitasi *log* `zerolog`).
-- [ ] Audit performa halaman Next.js (*Server Components*, `next/image`, ukuran *bundle*, *re-render*) dan latensi endpoint katalog dengan Redis *cache hit* (`< 50ms` di lokal).
-- [ ] Pastikan seluruh *check* di `.github/workflows/ci.yml` dan `.github/workflows/cd.yml` lulus tanpa peringatan/error.
+- [x] Lengkapi cakupan unit test yang masih tipis pada `order`/`payment`/`cart` (regresi sebelum harden).
+- [x] Tulis *integration / concurrency test* (`go test -race`) untuk mensimulasikan beberapa *checkout* bersamaan pada varian ukuran dengan stok terbatas (anti-*overselling*).
+- [x] Uji skenario *webhook* Midtrans duplikat (memastikan *idempotency* berjalan tanpa mengubah status/stok ganda).
+- [x] Audit keamanan berbasis **OWASP Top 10** (cek *broken access control*, *SQL injection*, *XSS*, eksposur *secret*, *CORS*, *rate limit*, dan sanitasi *log* `zerolog`).
+- [x] Audit performa halaman Next.js (*Server Components*, `next/image`, ukuran *bundle*, *re-render*) dan latensi endpoint katalog dengan Redis *cache hit* (`< 50ms` di lokal).
+- [x] Pastikan seluruh *check* di `.github/workflows/ci.yml` dan `.github/workflows/cd.yml` lulus tanpa peringatan/error.
+
+**Catatan hardening Fase 6:** JWT ownership + parameterized SQL + CORS allow-list tetap menjadi baseline; ditambah rate limit pada `/orders`, redaksi log secret (`RedactingWriter`), context cancel check sebelum Snap, assert HTTP 409 untuk konflik stok, gate integration concurrency/webhook + Redis cache hit categories/products `<50ms` di CI (`POSTGRES_*` / `REDIS_*`), serta guard FE (Server Component pages katalog, `next/image`, larangan `dangerouslySetInnerHTML`).
 
 ---
 

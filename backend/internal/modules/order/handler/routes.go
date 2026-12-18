@@ -25,7 +25,15 @@ func RegisterRoutes(
 			middleware.RateLimit(limiter, "checkout", 20, time.Minute),
 			orderHandler.Checkout,
 		)
-		secured.GET("/orders", orderHandler.List)
-		secured.GET("/orders/:order_number", orderHandler.Get)
+		secured.GET(
+			"/orders",
+			middleware.RateLimit(limiter, "orders-list", 60, time.Minute),
+			orderHandler.List,
+		)
+		secured.GET(
+			"/orders/:order_number",
+			middleware.RateLimit(limiter, "orders-detail", 60, time.Minute),
+			orderHandler.Get,
+		)
 	}
 }

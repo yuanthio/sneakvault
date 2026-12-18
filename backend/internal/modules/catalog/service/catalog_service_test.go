@@ -125,12 +125,18 @@ func TestListCategoriesUsesCache(t *testing.T) {
 	}
 
 	repo.categories = nil
+	start := time.Now()
 	second, err := svc.ListCategories(context.Background())
+	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("cached list categories: %v", err)
 	}
 	if len(second) != 1 {
 		t.Fatal("expected cached categories to be returned")
+	}
+	// NFR: Redis cache hits should stay well under 50ms locally; in-memory path is a floor check.
+	if elapsed > 50*time.Millisecond {
+		t.Fatalf("cache hit took %s, want < 50ms", elapsed)
 	}
 }
 
