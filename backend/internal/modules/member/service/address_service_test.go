@@ -25,6 +25,16 @@ func (r *memoryAddressRepo) ListByUserID(_ context.Context, userID uuid.UUID) ([
 	return out, nil
 }
 
+func (r *memoryAddressRepo) GetByIDAndUserID(_ context.Context, addressID, userID uuid.UUID) (*entity.Address, error) {
+	for i := range r.items[userID] {
+		if r.items[userID][i].ID == addressID {
+			addr := r.items[userID][i]
+			return &addr, nil
+		}
+	}
+	return nil, apperrors.NotFound("shipping address not found")
+}
+
 func (r *memoryAddressRepo) Create(_ context.Context, address *entity.Address) error {
 	r.items[address.UserID] = append(r.items[address.UserID], *address)
 	return nil

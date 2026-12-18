@@ -110,7 +110,7 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Pastikan unit test backend existing (`member`, `catalog`, Midtrans signature) hijau dengan `go test -race ./...`.
 - [x] Pasang **Vitest** di frontend (`npm run test`) untuk schema/filter/format murni.
 - [x] Tambahkan langkah `npm run test` pada pipeline CI frontend.
-- [ ] Mulai Fase 4+: setiap PR `order`/`payment`/`cart` wajib menambah unit test modul terkait sebelum checklist fase dicentang.
+- [x] Mulai Fase 4+: setiap PR `order`/`payment`/`cart` wajib menambah unit test modul terkait sebelum checklist fase dicentang.
 
 ---
 
@@ -119,18 +119,18 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menghubungkan keranjang belanja dengan *checkout* yang *atomic* (anti-*overselling*) dan pembayaran *popup* Midtrans Snap mode Sandbox.
 
 ### Frontend (`frontend/src/features/cart` & `frontend/src/features/checkout`)
-- [ ] Implementasikan Zustand cart store (`persist`) berbasis kombinasi unik `product_id` + `product_variant_id` (ukuran sepatu).
-- [ ] Buat `CartDrawer` (dengan animasi **Motion Primitives** dan ikon **Phosphor Icons**) untuk ubah jumlah (`+` / `-`), hapus item, dan hitung subtotal *real-time*.
-- [ ] Validasi ulang stok varian ukuran saat membuka halaman keranjang / *checkout*.
-- [ ] Muat Midtrans `snap.js` (Sandbox) secara aman dan hubungkan tombol bayar ke `window.snap.pay(snapToken, callbacks)`.
-- [ ] Unit test cart store (add/update/remove/subtotal + clamp qty) dengan Vitest.
+- [x] Implementasikan Zustand cart store (`persist`) berbasis kombinasi unik `product_id` + `product_variant_id` (ukuran sepatu).
+- [x] Buat `CartDrawer` (dengan animasi **Motion Primitives** dan ikon **Phosphor Icons**) untuk ubah jumlah (`+` / `-`), hapus item, dan hitung subtotal *real-time*.
+- [x] Validasi ulang stok varian ukuran saat membuka halaman keranjang / *checkout*.
+- [x] Muat Midtrans `snap.js` (Sandbox) secara aman dan hubungkan tombol bayar ke `window.snap.pay(snapToken, callbacks)`.
+- [x] Unit test cart store (add/update/remove/subtotal + clamp qty) dengan Vitest.
 
 ### Backend (`backend/internal/modules/order` & `backend/internal/modules/payment`)
-- [ ] Implementasikan `POST /api/v1/checkout` di modul `order` dengan **Database Transaction** dan *row-level locking* (`SELECT ... FOR UPDATE`) pada `product_variants`.
-- [ ] Pastikan total harga dan subtotal dihitung 100% di sisi backend dari data database otoritatif.
-- [ ] Buat record `orders` dan `order_items` berstatus `PENDING`, lalu panggil `PaymentGateway` (Midtrans Snap Sandbox) untuk memperoleh `snap_token` dan `redirect_url`.
-- [ ] Simpan `snap_token` & `snap_redirect_url` pada data `order` dan kembalikan ke frontend.
-- [ ] Unit test `order`/`payment` service (kalkulasi total, stok tidak cukup, mock `PaymentGateway`) sebelum checklist Fase 4 dicentang.
+- [x] Implementasikan `POST /api/v1/checkout` di modul `order` dengan **Database Transaction** dan *row-level locking* (`SELECT ... FOR UPDATE`) pada `product_variants`.
+- [x] Pastikan total harga dan subtotal dihitung 100% di sisi backend dari data database otoritatif.
+- [x] Buat record `orders` dan `order_items` berstatus `PENDING`, lalu panggil `PaymentGateway` (Midtrans Snap Sandbox) untuk memperoleh `snap_token` dan `redirect_url`.
+- [x] Simpan `snap_token` & `snap_redirect_url` pada data `order` dan kembalikan ke frontend.
+- [x] Unit test `order`/`payment` service (kalkulasi total, stok tidak cukup, mock `PaymentGateway`) sebelum checklist Fase 4 dicentang.
 
 ---
 

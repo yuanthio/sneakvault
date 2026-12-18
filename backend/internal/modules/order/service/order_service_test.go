@@ -1,0 +1,442 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+
+	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	catalogentity "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
+	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+type memoryOrderRepo struct {
+	orders           map[uuid.UUID]*entity.Order
+	failSnapUpdate   bool
+}
+
+func newMemoryOrderRepo() *memoryOrderRepo {
+	return &memoryOrderRepo{orders: make(map[uuid.UUID]*entity.Order)}
+}
+
+func (r *memoryOrderRepo) Create(_ context.Context, order *entity.Order) error {
+	if order.ID == uuid.Nil {
+		order.ID = uuid.New()
+	}
+	for i := range order.Items {
+		if order.Items[i].ID == uuid.Nil {
+			order.Items[i].ID = uuid.New()
+		}
+		order.Items[i].OrderID = order.ID
+	}
+	clone := *order
+	clone.Items = append([]entity.OrderItem(nil), order.Items...)
+	r.orders[order.ID] = &clone
+	return nil
+}
+
+func (r *memoryOrderRepo) UpdateSnapDetails(_ context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error {
+	if r.failSnapUpdate {
+		return apperrors.Internal("failed to update snap details", errors.New("db write failed"))
+	}
+	order, ok := r.orders[orderID]
+	if !ok {
+		return apperrors.NotFound("order not found")
+	}
+	order.SnapToken = snapToken
+	order.SnapRedirectURL = snapRedirectURL
+	return nil
+}
+
+func (r *memoryOrderRepo) UpdateStatus(_ context.Context, orderID uuid.UUID, status entity.Status) error {
+	order, ok := r.orders[orderID]
+	if !ok {
+		return apperrors.NotFound("order not found")
+	}
+	order.Status = status
+	return nil
+}
+
+func (r *memoryOrderRepo) GetByID(_ context.Context, orderID uuid.UUID) (*entity.Order, error) {
+	order, ok := r.orders[orderID]
+	if !ok {
+		return nil, apperrors.NotFound("order not found")
+	}
+	clone := *order
+	clone.Items = append([]entity.OrderItem(nil), order.Items...)
+	return &clone, nil
+}
+
+func (r *memoryOrderRepo) GetByOrderNumber(_ context.Context, orderNumber string) (*entity.Order, error) {
+	for _, order := range r.orders {
+		if order.OrderNumber == orderNumber {
+			clone := *order
+			clone.Items = append([]entity.OrderItem(nil), order.Items...)
+			return &clone, nil
+		}
+	}
+	return nil, apperrors.NotFound("order not found")
+}
+
+type stubAddressReader struct {
+	address *memberentity.Address
+	err     error
+}
+
+func (s stubAddressReader) GetByIDAndUserID(_ context.Context, _, _ uuid.UUID) (*memberentity.Address, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.address, nil
+}
+
+type stubUserReader struct {
+	user *memberentity.User
+	err  error
+}
+
+func (s stubUserReader) FindByID(_ context.Context, _ uuid.UUID) (*memberentity.User, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.user, nil
+}
+
+type memoryCatalog struct {
+	variants map[uuid.UUID]*catalogcontracts.SellableVariant
+	stock    map[uuid.UUID]int
+}
+
+func newMemoryCatalog() *memoryCatalog {
+	return &memoryCatalog{
+		variants: make(map[uuid.UUID]*catalogcontracts.SellableVariant),
+		stock:    make(map[uuid.UUID]int),
+	}
+}
+
+func (m *memoryCatalog) add(variantID uuid.UUID, name, size string, price int64, stock int, active bool) {
+	m.variants[variantID] = &catalogcontracts.SellableVariant{
+		Variant: catalogentity.ProductVariant{
+			ID:        variantID,
+			ProductID: uuid.New(),
+			Size:      size,
+			Stock:     stock,
+		},
+		ProductID:   uuid.New(),
+		ProductName: name,
+		ProductSlug: "slug",
+		Brand:       "Brand",
+		UnitPrice:   price,
+		IsActive:    active,
+	}
+	m.stock[variantID] = stock
+}
+
+func (m *memoryCatalog) GetVariantByID(_ context.Context, variantID uuid.UUID) (*catalogentity.ProductVariant, error) {
+	v, ok := m.variants[variantID]
+	if !ok {
+		return nil, apperrors.NotFound("variant not found")
+	}
+	clone := v.Variant
+	return &clone, nil
+}
+
+func (m *memoryCatalog) GetVariantSellable(_ context.Context, variantID uuid.UUID) (*catalogcontracts.SellableVariant, error) {
+	v, ok := m.variants[variantID]
+	if !ok {
+		return nil, apperrors.NotFound("variant not found")
+	}
+	clone := *v
+	clone.Variant.Stock = m.stock[variantID]
+	return &clone, nil
+}
+
+func (m *memoryCatalog) ReserveStock(_ context.Context, variantID uuid.UUID, quantity int) error {
+	stock, ok := m.stock[variantID]
+	if !ok {
+		return apperrors.NotFound("variant not found")
+	}
+	if stock < quantity {
+		return apperrors.Conflict("insufficient stock for selected size")
+	}
+	m.stock[variantID] = stock - quantity
+	return nil
+}
+
+func (m *memoryCatalog) ReleaseStock(_ context.Context, variantID uuid.UUID, quantity int) error {
+	if _, ok := m.stock[variantID]; !ok {
+		return apperrors.NotFound("variant not found")
+	}
+	m.stock[variantID] += quantity
+	return nil
+}
+
+type passthroughTX struct{}
+
+func (passthroughTX) WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+type stubSnap struct {
+	result *midtrans.SnapResult
+	err    error
+	calls  int
+}
+
+func (s *stubSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
+	s.calls++
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.result, nil
+}
+
+func TestCheckoutCalculatesTotalFromCatalogPrices(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantA := uuid.New()
+	variantB := uuid.New()
+
+	catalog := newMemoryCatalog()
+	catalog.add(variantA, "Air Max", "42", 1_000_000, 5, true)
+	catalog.add(variantB, "Air Max", "43", 1_200_000, 3, true)
+
+	orders := newMemoryOrderRepo()
+	snap := &stubSnap{result: &midtrans.SnapResult{Token: "snap-token", RedirectURL: "https://snap.test/pay"}}
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{address: &memberentity.Address{
+			ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812",
+			StreetAddress: "Jl 1", City: "Jakarta", PostalCode: "10110",
+		}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		snap,
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	resp, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items: []dto.CheckoutItemRequest{
+			{ProductVariantID: variantA, Quantity: 2},
+			{ProductVariantID: variantB, Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+
+	wantTotal := int64(2*1_000_000 + 1_200_000)
+	if resp.TotalAmount != wantTotal {
+		t.Fatalf("total=%d want=%d", resp.TotalAmount, wantTotal)
+	}
+	if resp.SnapToken != "snap-token" {
+		t.Fatalf("snap token=%q", resp.SnapToken)
+	}
+	if catalog.stock[variantA] != 3 || catalog.stock[variantB] != 2 {
+		t.Fatalf("stock not reserved: A=%d B=%d", catalog.stock[variantA], catalog.stock[variantB])
+	}
+	if snap.calls != 1 {
+		t.Fatalf("expected one snap call, got %d", snap.calls)
+	}
+}
+
+func TestCheckoutRejectsInsufficientStock(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Air Max", "42", 500_000, 1, true)
+
+	svc := NewOrderService(
+		newMemoryOrderRepo(),
+		stubAddressReader{address: &memberentity.Address{ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl", City: "Jkt", PostalCode: "10110"}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	_, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     []dto.CheckoutItemRequest{{ProductVariantID: variantID, Quantity: 2}},
+	})
+	if err == nil {
+		t.Fatal("expected insufficient stock error")
+	}
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindConflict {
+		t.Fatalf("expected conflict, got %#v", err)
+	}
+	if catalog.stock[variantID] != 1 {
+		t.Fatalf("stock should remain unchanged on failure, got %d", catalog.stock[variantID])
+	}
+}
+
+func TestCheckoutIgnoresClientPriceAndMergesDuplicateVariants(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Samba", "40", 900_000, 10, true)
+
+	orders := newMemoryOrderRepo()
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{address: &memberentity.Address{ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl", City: "Jkt", PostalCode: "10110"}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	resp, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items: []dto.CheckoutItemRequest{
+			{ProductVariantID: variantID, Quantity: 1},
+			{ProductVariantID: variantID, Quantity: 2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if resp.TotalAmount != 2_700_000 {
+		t.Fatalf("merged total=%d", resp.TotalAmount)
+	}
+	if len(resp.Items) != 1 || resp.Items[0].Quantity != 3 {
+		t.Fatalf("expected merged qty 3, got %#v", resp.Items)
+	}
+	if catalog.stock[variantID] != 7 {
+		t.Fatalf("stock=%d want 7", catalog.stock[variantID])
+	}
+}
+
+func TestCheckoutCompensatesWhenSnapFails(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Gazelle", "41", 800_000, 4, true)
+	orders := newMemoryOrderRepo()
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{address: &memberentity.Address{ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl", City: "Jkt", PostalCode: "10110"}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{err: errors.New("midtrans down")},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	_, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     []dto.CheckoutItemRequest{{ProductVariantID: variantID, Quantity: 2}},
+	})
+	if err == nil {
+		t.Fatal("expected snap failure")
+	}
+	if catalog.stock[variantID] != 4 {
+		t.Fatalf("stock should be restored, got %d", catalog.stock[variantID])
+	}
+	for _, order := range orders.orders {
+		if order.Status != entity.StatusFailed {
+			t.Fatalf("expected FAILED status, got %s", order.Status)
+		}
+	}
+}
+
+func TestCheckoutCompensatesWhenSnapPersistFails(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Campus", "42", 700_000, 5, true)
+	orders := newMemoryOrderRepo()
+	orders.failSnapUpdate = true
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{address: &memberentity.Address{ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl", City: "Jkt", PostalCode: "10110"}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{result: &midtrans.SnapResult{Token: "tok", RedirectURL: "https://snap.test"}},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	_, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     []dto.CheckoutItemRequest{{ProductVariantID: variantID, Quantity: 1}},
+	})
+	if err == nil {
+		t.Fatal("expected snap persist failure")
+	}
+	if catalog.stock[variantID] != 5 {
+		t.Fatalf("stock should be restored, got %d", catalog.stock[variantID])
+	}
+	for _, order := range orders.orders {
+		if order.Status != entity.StatusFailed {
+			t.Fatalf("expected FAILED status, got %s", order.Status)
+		}
+	}
+}
+
+func TestCheckoutRejectsInactiveProduct(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	addressID := uuid.New()
+	variantID := uuid.New()
+	catalog := newMemoryCatalog()
+	catalog.add(variantID, "Retired", "42", 100_000, 5, false)
+
+	svc := NewOrderService(
+		newMemoryOrderRepo(),
+		stubAddressReader{address: &memberentity.Address{ID: addressID, UserID: userID, RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl", City: "Jkt", PostalCode: "10110"}},
+		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
+		catalog,
+		catalog,
+		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	_, err := svc.Checkout(context.Background(), userID, dto.CheckoutRequest{
+		AddressID: addressID,
+		Items:     []dto.CheckoutItemRequest{{ProductVariantID: variantID, Quantity: 1}},
+	})
+	if err == nil {
+		t.Fatal("expected inactive product conflict")
+	}
+}

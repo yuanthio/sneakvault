@@ -72,7 +72,17 @@ export function ProductDetailView({ initialProduct }: ProductDetailViewProps) {
             </p>
           </div>
 
-          <SizePicker variants={product.variants} productName={product.name} />
+          <SizePicker
+            productId={product.id}
+            productSlug={product.slug}
+            productName={product.name}
+            imageUrl={
+              product.images.find((image) => image.is_primary)?.image_url ??
+              product.images[0]?.image_url ??
+              ""
+            }
+            variants={product.variants}
+          />
         </FadeIn>
       </div>
     </main>

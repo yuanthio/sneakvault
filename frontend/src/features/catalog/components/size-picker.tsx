@@ -4,16 +4,28 @@ import { Minus, Plus } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useCartStore } from "@/features/cart";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
 import type { ProductVariant } from "../types";
 
 type SizePickerProps = {
-  variants: ProductVariant[];
+  productId: string;
+  productSlug: string;
   productName: string;
+  imageUrl?: string;
+  variants: ProductVariant[];
 };
 
-export function SizePicker({ variants, productName }: SizePickerProps) {
+export function SizePicker({
+  productId,
+  productSlug,
+  productName,
+  imageUrl = "",
+  variants,
+}: SizePickerProps) {
+  const addItem = useCartStore((state) => state.addItem);
+  const openDrawer = useCartStore((state) => state.openDrawer);
   const sorted = useMemo(
     () => [...variants].sort((a, b) => Number(a.size) - Number(b.size)),
     [variants],
@@ -21,6 +33,7 @@ export function SizePicker({ variants, productName }: SizePickerProps) {
   const firstAvailable = sorted.find((variant) => variant.available);
   const [selectedId, setSelectedId] = useState(firstAvailable?.id ?? "");
   const [quantity, setQuantity] = useState(1);
+  const [addedLabel, setAddedLabel] = useState<string | null>(null);
 
   const selected = sorted.find((variant) => variant.id === selectedId) ?? null;
   const maxQty = selected?.stock ?? 0;
@@ -31,6 +44,7 @@ export function SizePicker({ variants, productName }: SizePickerProps) {
     }
     setSelectedId(variant.id);
     setQuantity(1);
+    setAddedLabel(null);
   };
 
   const clampQuantity = (next: number) => {
@@ -38,6 +52,26 @@ export function SizePicker({ variants, productName }: SizePickerProps) {
       return 1;
     }
     return Math.min(Math.max(1, next), maxQty);
+  };
+
+  const onAddToCart = () => {
+    if (!selected?.available) {
+      return;
+    }
+    addItem({
+      product_id: productId,
+      product_variant_id: selected.id,
+      product_name: productName,
+      product_slug: productSlug,
+      size: selected.size,
+      sku: selected.sku,
+      unit_price: selected.price,
+      quantity,
+      stock: selected.stock,
+      image_url: imageUrl,
+    });
+    setAddedLabel(`${formatShoeSize(selected.size)} · qty ${quantity} added`);
+    openDrawer();
   };
 
   return (
@@ -120,14 +154,16 @@ export function SizePicker({ variants, productName }: SizePickerProps) {
               {formatIDR(selected?.price ?? 0)}
             </p>
           </div>
-          <Button type="button" size="lg" disabled={!selected?.available}>
+          <Button type="button" size="lg" disabled={!selected?.available} onClick={onAddToCart}>
             Add to cart
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          {selected?.available
-            ? `${productName} · EU ${selected.size} ready · qty capped at stock.`
-            : "Choose an in-stock size to continue."}
+          {addedLabel
+            ? addedLabel
+            : selected?.available
+              ? `${productName} · EU ${selected.size} ready · qty capped at stock.`
+              : "Choose an in-stock size to continue."}
         </p>
       </div>
     </div>

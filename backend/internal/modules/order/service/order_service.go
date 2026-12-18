@@ -1,0 +1,267 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+
+	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+// AddressReader loads a shipping address owned by the checkout member.
+type AddressReader interface {
+	GetByIDAndUserID(ctx context.Context, addressID, userID uuid.UUID) (*memberentity.Address, error)
+}
+
+// UserReader loads member profile fields for Midtrans customer details.
+type UserReader interface {
+	FindByID(ctx context.Context, id uuid.UUID) (*memberentity.User, error)
+}
+
+// SnapPayment creates Midtrans Snap tokens for PENDING orders.
+type SnapPayment interface {
+	CreateSnapTransaction(ctx context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error)
+}
+
+// OrderService orchestrates atomic checkout: lock stock, persist PENDING order, create Snap.
+type OrderService struct {
+	orders    repository.OrderRepository
+	addresses AddressReader
+	users     UserReader
+	variants  catalogcontracts.VariantReader
+	stock     catalogcontracts.StockReserver
+	payments  SnapPayment
+	tx        postgres.TransactionManager
+	log       zerolog.Logger
+}
+
+func NewOrderService(
+	orders repository.OrderRepository,
+	addresses AddressReader,
+	users UserReader,
+	variants catalogcontracts.VariantReader,
+	stock catalogcontracts.StockReserver,
+	payments SnapPayment,
+	tx postgres.TransactionManager,
+	log zerolog.Logger,
+) *OrderService {
+	return &OrderService{
+		orders:    orders,
+		addresses: addresses,
+		users:     users,
+		variants:  variants,
+		stock:     stock,
+		payments:  payments,
+		tx:        tx,
+		log:       log,
+	}
+}
+
+// Checkout validates ownership, reserves size stock under row locks, and returns a Snap token.
+func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.CheckoutRequest) (*dto.CheckoutResponse, error) {
+	merged, err := mergeCheckoutItems(req.Items)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	var created *entity.Order
+
+	err = s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+		address, err := s.addresses.GetByIDAndUserID(txCtx, req.AddressID, userID)
+		if err != nil {
+			return err
+		}
+
+		lines := make([]entity.OrderItem, 0, len(merged))
+		var total int64
+
+		for _, item := range merged {
+			sellable, err := s.variants.GetVariantSellable(txCtx, item.ProductVariantID)
+			if err != nil {
+				return err
+			}
+			if !sellable.IsActive {
+				return apperrors.Conflict("product is not available for purchase")
+			}
+			if sellable.UnitPrice < 0 {
+				return apperrors.Internal("invalid unit price from catalog", nil)
+			}
+
+			// FOR UPDATE + decrement happens inside ReserveStock.
+			if err := s.stock.ReserveStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
+				return err
+			}
+
+			subtotal := entity.LineSubtotal(sellable.UnitPrice, item.Quantity)
+			total += subtotal
+			lines = append(lines, entity.OrderItem{
+				ProductVariantID:    item.ProductVariantID,
+				ProductNameSnapshot: sellable.ProductName,
+				SizeSnapshot:        sellable.Variant.Size,
+				UnitPrice:           sellable.UnitPrice,
+				Quantity:            item.Quantity,
+				Subtotal:            subtotal,
+			})
+		}
+
+		if total <= 0 {
+			return apperrors.Validation("order total must be greater than zero")
+		}
+
+		order := &entity.Order{
+			OrderNumber: generateOrderNumber(),
+			UserID:      userID,
+			ShippingAddressSnapshot: entity.ShippingAddressSnapshot{
+				RecipientName: address.RecipientName,
+				Phone:         address.Phone,
+				StreetAddress: address.StreetAddress,
+				City:          address.City,
+				PostalCode:    address.PostalCode,
+			},
+			TotalAmount: total,
+			Status:      entity.StatusPending,
+			Items:       lines,
+		}
+		if err := s.orders.Create(txCtx, order); err != nil {
+			return err
+		}
+		created = order
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	snapItems := make([]midtrans.SnapItem, 0, len(created.Items))
+	for _, item := range created.Items {
+		snapItems = append(snapItems, midtrans.SnapItem{
+			ID:       item.ProductVariantID.String(),
+			Name:     truncateSnapName(fmt.Sprintf("%s EU %s", item.ProductNameSnapshot, item.SizeSnapshot)),
+			Price:    item.UnitPrice,
+			Quantity: int32(item.Quantity),
+		})
+	}
+
+	snap, err := s.payments.CreateSnapTransaction(ctx, midtrans.SnapRequest{
+		OrderID:     created.OrderNumber,
+		GrossAmount: created.TotalAmount,
+		Customer: midtrans.SnapCustomer{
+			FirstName: user.Name,
+			Email:     user.Email,
+			Phone:     created.ShippingAddressSnapshot.Phone,
+		},
+		Items: snapItems,
+	})
+	if err != nil {
+		s.log.Error().Err(err).Str("order_number", created.OrderNumber).Msg("midtrans snap create failed after stock reservation")
+		if compErr := s.compensateFailedSnap(ctx, created); compErr != nil {
+			s.log.Error().Err(compErr).Str("order_number", created.OrderNumber).Msg("failed to compensate stock after snap error")
+		}
+		return nil, err
+	}
+
+	if err := s.orders.UpdateSnapDetails(ctx, created.ID, snap.Token, snap.RedirectURL); err != nil {
+		// Snap already charged Midtrans order_id; release stock so the member is not left with a stuck PENDING hold.
+		s.log.Error().Err(err).Str("order_number", created.OrderNumber).Msg("failed to persist snap token")
+		if compErr := s.compensateFailedSnap(ctx, created); compErr != nil {
+			s.log.Error().Err(compErr).Str("order_number", created.OrderNumber).Msg("failed to compensate stock after snap persist error")
+		}
+		return nil, err
+	}
+	created.SnapToken = snap.Token
+	created.SnapRedirectURL = snap.RedirectURL
+
+	return toCheckoutResponse(created), nil
+}
+
+func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.Order) error {
+	return s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+		for _, item := range order.Items {
+			if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
+				return err
+			}
+		}
+		return s.orders.UpdateStatus(txCtx, order.ID, entity.StatusFailed)
+	})
+}
+
+func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequest, error) {
+	if len(items) == 0 {
+		return nil, apperrors.Validation("checkout items are required")
+	}
+
+	merged := make(map[uuid.UUID]int, len(items))
+	orderKeys := make([]uuid.UUID, 0, len(items))
+	for _, item := range items {
+		if item.ProductVariantID == uuid.Nil {
+			return nil, apperrors.Validation("product_variant_id is required")
+		}
+		if item.Quantity < 1 {
+			return nil, apperrors.Validation("quantity must be at least 1")
+		}
+		if _, exists := merged[item.ProductVariantID]; !exists {
+			orderKeys = append(orderKeys, item.ProductVariantID)
+		}
+		merged[item.ProductVariantID] += item.Quantity
+	}
+
+	out := make([]dto.CheckoutItemRequest, 0, len(orderKeys))
+	for _, id := range orderKeys {
+		out = append(out, dto.CheckoutItemRequest{
+			ProductVariantID: id,
+			Quantity:         merged[id],
+		})
+	}
+	return out, nil
+}
+
+func generateOrderNumber() string {
+	return fmt.Sprintf("SV-%s-%s", time.Now().UTC().Format("20060102150405"), strings.ToUpper(uuid.New().String()[:8]))
+}
+
+func truncateSnapName(name string) string {
+	const maxLen = 50
+	name = strings.TrimSpace(name)
+	if len(name) <= maxLen {
+		return name
+	}
+	return name[:maxLen]
+}
+
+func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
+	items := make([]dto.CheckoutItemResponse, 0, len(order.Items))
+	for _, item := range order.Items {
+		items = append(items, dto.CheckoutItemResponse{
+			ProductVariantID:    item.ProductVariantID,
+			ProductNameSnapshot: item.ProductNameSnapshot,
+			SizeSnapshot:        item.SizeSnapshot,
+			UnitPrice:           item.UnitPrice,
+			Quantity:            item.Quantity,
+			Subtotal:            item.Subtotal,
+		})
+	}
+	return &dto.CheckoutResponse{
+		OrderNumber:     order.OrderNumber,
+		Status:          string(order.Status),
+		TotalAmount:     order.TotalAmount,
+		SnapToken:       order.SnapToken,
+		SnapRedirectURL: order.SnapRedirectURL,
+		Items:           items,
+	}
+}

@@ -1,0 +1,244 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
+	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+)
+
+// OrderRepository persists orders and line items.
+type OrderRepository interface {
+	Create(ctx context.Context, order *entity.Order) error
+	UpdateSnapDetails(ctx context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error
+	UpdateStatus(ctx context.Context, orderID uuid.UUID, status entity.Status) error
+	GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error)
+	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
+}
+
+type orderRepository struct {
+	store *postgres.Store
+}
+
+func NewOrderRepository(store *postgres.Store) OrderRepository {
+	return &orderRepository{store: store}
+}
+
+func (r *orderRepository) Create(ctx context.Context, order *entity.Order) error {
+	if order == nil {
+		return apperrors.Validation("order is required")
+	}
+	if len(order.Items) == 0 {
+		return apperrors.Validation("order items are required")
+	}
+
+	now := time.Now().UTC()
+	if order.ID == uuid.Nil {
+		order.ID = uuid.New()
+	}
+	if order.Status == "" {
+		order.Status = entity.StatusPending
+	}
+	order.CreatedAt = now
+	order.UpdatedAt = now
+
+	snapshot, err := json.Marshal(order.ShippingAddressSnapshot)
+	if err != nil {
+		return apperrors.Internal("failed to marshal shipping address snapshot", err)
+	}
+
+	const insertOrder = `
+		INSERT INTO orders (
+			id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			snap_token, snap_redirect_url, payment_type, paid_at, created_at, updated_at
+		) VALUES (
+			$1, $2, $3, $4::jsonb, $5, $6,
+			NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), $10, $11, $12
+		)
+	`
+	q := r.store.QuerierFromContext(ctx)
+	if _, err := q.Exec(
+		ctx,
+		insertOrder,
+		order.ID,
+		order.OrderNumber,
+		order.UserID,
+		snapshot,
+		order.TotalAmount,
+		string(order.Status),
+		order.SnapToken,
+		order.SnapRedirectURL,
+		order.PaymentType,
+		order.PaidAt,
+		order.CreatedAt,
+		order.UpdatedAt,
+	); err != nil {
+		return apperrors.Internal("failed to create order", err)
+	}
+
+	const insertItem = `
+		INSERT INTO order_items (
+			id, order_id, product_variant_id, product_name_snapshot, size_snapshot,
+			unit_price, quantity, subtotal
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`
+	for i := range order.Items {
+		item := &order.Items[i]
+		if item.ID == uuid.Nil {
+			item.ID = uuid.New()
+		}
+		item.OrderID = order.ID
+		if _, err := q.Exec(
+			ctx,
+			insertItem,
+			item.ID,
+			item.OrderID,
+			item.ProductVariantID,
+			item.ProductNameSnapshot,
+			item.SizeSnapshot,
+			item.UnitPrice,
+			item.Quantity,
+			item.Subtotal,
+		); err != nil {
+			return apperrors.Internal("failed to create order item", err)
+		}
+	}
+	return nil
+}
+
+func (r *orderRepository) UpdateSnapDetails(ctx context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error {
+	const q = `
+		UPDATE orders
+		SET snap_token = $2, snap_redirect_url = $3, updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, snapToken, snapRedirectURL)
+	if err != nil {
+		return apperrors.Internal("failed to update snap details", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("order not found")
+	}
+	return nil
+}
+
+func (r *orderRepository) UpdateStatus(ctx context.Context, orderID uuid.UUID, status entity.Status) error {
+	const q = `
+		UPDATE orders
+		SET status = $2, updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, string(status))
+	if err != nil {
+		return apperrors.Internal("failed to update order status", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("order not found")
+	}
+	return nil
+}
+
+func (r *orderRepository) GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error) {
+	return r.getOne(ctx, `
+		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+			paid_at, created_at, updated_at
+		FROM orders
+		WHERE id = $1
+		LIMIT 1
+	`, orderID)
+}
+
+func (r *orderRepository) GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error) {
+	return r.getOne(ctx, `
+		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+			paid_at, created_at, updated_at
+		FROM orders
+		WHERE order_number = $1
+		LIMIT 1
+	`, orderNumber)
+}
+
+func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*entity.Order, error) {
+	var (
+		order    entity.Order
+		snapshot []byte
+		status   string
+	)
+	err := r.store.QuerierFromContext(ctx).QueryRow(ctx, query, arg).Scan(
+		&order.ID,
+		&order.OrderNumber,
+		&order.UserID,
+		&snapshot,
+		&order.TotalAmount,
+		&status,
+		&order.SnapToken,
+		&order.SnapRedirectURL,
+		&order.PaymentType,
+		&order.PaidAt,
+		&order.CreatedAt,
+		&order.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperrors.NotFound("order not found")
+		}
+		return nil, apperrors.Internal("failed to get order", err)
+	}
+	order.Status = entity.Status(status)
+	if err := json.Unmarshal(snapshot, &order.ShippingAddressSnapshot); err != nil {
+		return nil, apperrors.Internal("failed to unmarshal shipping address snapshot", err)
+	}
+
+	items, err := r.listItems(ctx, order.ID)
+	if err != nil {
+		return nil, err
+	}
+	order.Items = items
+	return &order, nil
+}
+
+func (r *orderRepository) listItems(ctx context.Context, orderID uuid.UUID) ([]entity.OrderItem, error) {
+	const q = `
+		SELECT id, order_id, product_variant_id, product_name_snapshot, size_snapshot,
+			unit_price, quantity, subtotal
+		FROM order_items
+		WHERE order_id = $1
+		ORDER BY product_name_snapshot ASC, size_snapshot ASC
+	`
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, orderID)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list order items", err)
+	}
+	defer rows.Close()
+
+	items := make([]entity.OrderItem, 0)
+	for rows.Next() {
+		var item entity.OrderItem
+		if err := rows.Scan(
+			&item.ID,
+			&item.OrderID,
+			&item.ProductVariantID,
+			&item.ProductNameSnapshot,
+			&item.SizeSnapshot,
+			&item.UnitPrice,
+			&item.Quantity,
+			&item.Subtotal,
+		); err != nil {
+			return nil, apperrors.Internal("failed to scan order item", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed while iterating order items", err)
+	}
+	return items, nil
+}

@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
@@ -14,6 +16,7 @@ import (
 // AddressRepository persists shipping addresses.
 type AddressRepository interface {
 	ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.Address, error)
+	GetByIDAndUserID(ctx context.Context, addressID, userID uuid.UUID) (*entity.Address, error)
 	Create(ctx context.Context, address *entity.Address) error
 	CountByUserID(ctx context.Context, userID uuid.UUID) (int, error)
 	ClearDefaultForUser(ctx context.Context, userID uuid.UUID) error
@@ -62,6 +65,34 @@ func (r *addressRepository) ListByUserID(ctx context.Context, userID uuid.UUID) 
 		return nil, apperrors.Internal("failed while iterating addresses", err)
 	}
 	return addresses, nil
+}
+
+func (r *addressRepository) GetByIDAndUserID(ctx context.Context, addressID, userID uuid.UUID) (*entity.Address, error) {
+	const q = `
+		SELECT id, user_id, recipient_name, phone, street_address, city, postal_code, is_default, created_at
+		FROM addresses
+		WHERE id = $1 AND user_id = $2
+		LIMIT 1
+	`
+	var address entity.Address
+	err := r.store.QuerierFromContext(ctx).QueryRow(ctx, q, addressID, userID).Scan(
+		&address.ID,
+		&address.UserID,
+		&address.RecipientName,
+		&address.Phone,
+		&address.StreetAddress,
+		&address.City,
+		&address.PostalCode,
+		&address.IsDefault,
+		&address.CreatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperrors.NotFound("shipping address not found")
+		}
+		return nil, apperrors.Internal("failed to get shipping address", err)
+	}
+	return &address, nil
 }
 
 func (r *addressRepository) Create(ctx context.Context, address *entity.Address) error {

@@ -1,9 +1,100 @@
 basePath: /api/v1
+definitions:
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.CreateAddressRequest:
+    properties:
+      city:
+        maxLength: 100
+        minLength: 2
+        type: string
+      is_default:
+        type: boolean
+      phone:
+        maxLength: 20
+        minLength: 8
+        type: string
+      postal_code:
+        maxLength: 20
+        minLength: 3
+        type: string
+      recipient_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      street_address:
+        maxLength: 255
+        minLength: 5
+        type: string
+    required:
+    - city
+    - phone
+    - postal_code
+    - recipient_name
+    - street_address
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.LogoutRequest:
+    properties:
+      refresh_token:
+        type: string
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.RegisterRequest:
+    properties:
+      email:
+        maxLength: 255
+        type: string
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - email
+    - name
+    - password
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutItemRequest:
+    properties:
+      product_variant_id:
+        type: string
+      quantity:
+        minimum: 1
+        type: integer
+    required:
+    - product_variant_id
+    - quantity
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutRequest:
+    properties:
+      address_id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutItemRequest'
+        minItems: 1
+        type: array
+    required:
+    - address_id
+    - items
+    type: object
 info:
   contact: {}
-  description: Footwear e-commerce API (Phase 3 catalog with Redis cache).
+  description: Footwear e-commerce API (Phase 4 checkout + Midtrans Snap Sandbox).
   title: SneakVault API
-  version: 0.3.0
+  version: 0.4.0
 paths:
   /addresses:
     get:
@@ -34,7 +125,7 @@ paths:
         name: body
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.CreateAddressRequest'
       produces:
       - application/json
       responses:
@@ -44,7 +135,7 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Validation error
+          description: Bad Request
           schema:
             additionalProperties: true
             type: object
@@ -68,7 +159,7 @@ paths:
         name: body
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.LoginRequest'
       produces:
       - application/json
       responses:
@@ -83,7 +174,7 @@ paths:
             additionalProperties: true
             type: object
         "429":
-          description: Rate limited
+          description: Too Many Requests
           schema:
             additionalProperties: true
             type: object
@@ -94,6 +185,12 @@ paths:
     post:
       consumes:
       - application/json
+      parameters:
+      - description: Optional refresh token to revoke
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.LogoutRequest'
       produces:
       - application/json
       responses:
@@ -122,7 +219,7 @@ paths:
         name: body
         required: true
         schema:
-          type: object
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.RegisterRequest'
       produces:
       - application/json
       responses:
@@ -132,7 +229,7 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Validation error
+          description: Bad Request
           schema:
             additionalProperties: true
             type: object
@@ -157,6 +254,45 @@ paths:
       summary: List footwear categories
       tags:
       - catalog
+  /checkout:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Checkout payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Checkout cart and create Midtrans Snap payment
+      tags:
+      - orders
   /health:
     get:
       produces:
