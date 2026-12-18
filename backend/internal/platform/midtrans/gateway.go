@@ -51,8 +51,9 @@ type SignatureVerifier interface {
 
 // Gateway adapts midtrans-go Snap APIs for sandbox/production.
 type Gateway struct {
-	client    snap.Client
-	serverKey string
+	client             snap.Client
+	serverKey          string
+	signatureSecretKey string
 }
 
 // New builds a Snap client from config (sandbox unless IsProduction is true).
@@ -65,9 +66,16 @@ func New(cfg config.MidtransConfig) *Gateway {
 	var client snap.Client
 	client.New(cfg.ServerKey, env)
 
+	signatureSecret := cfg.SignatureSecretKey
+	if signatureSecret == "" {
+		// Pre-Oct-2026 Midtrans: signature used Server Key. Keep as fallback.
+		signatureSecret = cfg.ServerKey
+	}
+
 	return &Gateway{
-		client:    client,
-		serverKey: cfg.ServerKey,
+		client:             client,
+		serverKey:          cfg.ServerKey,
+		signatureSecretKey: signatureSecret,
 	}
 }
 
@@ -115,12 +123,24 @@ func (g *Gateway) CreateSnapTransaction(ctx context.Context, req SnapRequest) (*
 	}, nil
 }
 
-// VerifySignature implements Midtrans SHA512(order_id + status_code + gross_amount + server_key).
+// VerifySignature implements Midtrans
+// SHA512(order_id + status_code + gross_amount + SignatureSecretKey).
+// Also accepts Server Key signatures during key rotation / legacy merchants.
 func (g *Gateway) VerifySignature(orderID, statusCode, grossAmount, signatureKey string) bool {
 	if orderID == "" || statusCode == "" || grossAmount == "" || signatureKey == "" {
 		return false
 	}
-	payload := orderID + statusCode + grossAmount + g.serverKey
+	if matchSignature(orderID, statusCode, grossAmount, g.signatureSecretKey, signatureKey) {
+		return true
+	}
+	if g.serverKey != "" && g.serverKey != g.signatureSecretKey {
+		return matchSignature(orderID, statusCode, grossAmount, g.serverKey, signatureKey)
+	}
+	return false
+}
+
+func matchSignature(orderID, statusCode, grossAmount, secret, signatureKey string) bool {
+	payload := orderID + statusCode + grossAmount + secret
 	sum := sha512.Sum512([]byte(payload))
 	expected := hex.EncodeToString(sum[:])
 	return subtleConstantTimeEquals(expected, signatureKey)

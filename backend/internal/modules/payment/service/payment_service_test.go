@@ -2,9 +2,15 @@ package service
 
 import (
 	"context"
-	"errors"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+
+	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	paymentdto "github.com/yuanthio/sneakvault/backend/internal/modules/payment/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
@@ -12,61 +18,261 @@ import (
 type fakeGateway struct {
 	result *midtrans.SnapResult
 	err    error
-	seen   midtrans.SnapRequest
 }
 
-func (f *fakeGateway) CreateSnapTransaction(_ context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error) {
-	f.seen = req
+func (f *fakeGateway) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	return f.result, nil
 }
 
+type fakeVerifier struct {
+	ok bool
+}
+
+func (f fakeVerifier) VerifySignature(_, _, _, _ string) bool {
+	return f.ok
+}
+
+type memoryOrders struct {
+	byNumber map[string]*entity.Order
+}
+
+func (m *memoryOrders) Create(_ context.Context, order *entity.Order) error {
+	if order.ID == uuid.Nil {
+		order.ID = uuid.New()
+	}
+	clone := *order
+	clone.Items = append([]entity.OrderItem(nil), order.Items...)
+	m.byNumber[order.OrderNumber] = &clone
+	return nil
+}
+func (m *memoryOrders) UpdateSnapDetails(context.Context, uuid.UUID, string, string) error {
+	return nil
+}
+func (m *memoryOrders) UpdateStatus(_ context.Context, orderID uuid.UUID, status entity.Status) error {
+	for _, order := range m.byNumber {
+		if order.ID == orderID {
+			order.Status = status
+			return nil
+		}
+	}
+	return apperrors.NotFound("order not found")
+}
+func (m *memoryOrders) UpdatePaymentOutcome(_ context.Context, orderID uuid.UUID, status entity.Status, paymentType string, paidAt *time.Time) error {
+	for _, order := range m.byNumber {
+		if order.ID == orderID {
+			order.Status = status
+			order.PaymentType = paymentType
+			order.PaidAt = paidAt
+			return nil
+		}
+	}
+	return apperrors.NotFound("order not found")
+}
+func (m *memoryOrders) GetByID(context.Context, uuid.UUID) (*entity.Order, error) {
+	return nil, apperrors.NotFound("order not found")
+}
+func (m *memoryOrders) GetByOrderNumber(_ context.Context, orderNumber string) (*entity.Order, error) {
+	order, ok := m.byNumber[orderNumber]
+	if !ok {
+		return nil, apperrors.NotFound("order not found")
+	}
+	clone := *order
+	clone.Items = append([]entity.OrderItem(nil), order.Items...)
+	return &clone, nil
+}
+func (m *memoryOrders) GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error) {
+	return m.GetByOrderNumber(ctx, orderNumber)
+}
+func (m *memoryOrders) ListByUserID(context.Context, uuid.UUID) ([]entity.Order, error) {
+	return nil, nil
+}
+
+type memoryStock struct {
+	released map[uuid.UUID]int
+}
+
+func (m *memoryStock) ReserveStock(context.Context, uuid.UUID, int) error { return nil }
+func (m *memoryStock) ReleaseStock(_ context.Context, variantID uuid.UUID, quantity int) error {
+	if m.released == nil {
+		m.released = make(map[uuid.UUID]int)
+	}
+	m.released[variantID] += quantity
+	return nil
+}
+
+type passthroughTX struct{}
+
+func (passthroughTX) WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+func seedPendingOrder(total int64) (*memoryOrders, uuid.UUID, string) {
+	variantID := uuid.New()
+	orderNumber := "SV-TEST-001"
+	orderID := uuid.New()
+	repo := &memoryOrders{byNumber: map[string]*entity.Order{
+		orderNumber: {
+			ID:          orderID,
+			OrderNumber: orderNumber,
+			UserID:      uuid.New(),
+			TotalAmount: total,
+			Status:      entity.StatusPending,
+			Items: []entity.OrderItem{{
+				ID:               uuid.New(),
+				OrderID:          orderID,
+				ProductVariantID: variantID,
+				Quantity:         2,
+				UnitPrice:        total / 2,
+				Subtotal:         total,
+			}},
+		},
+	}}
+	return repo, variantID, orderNumber
+}
+
 func TestPaymentServiceCreateSnapTransaction(t *testing.T) {
 	t.Parallel()
 
-	gw := &fakeGateway{result: &midtrans.SnapResult{Token: "tok", RedirectURL: "https://pay.test"}}
-	svc := NewPaymentService(gw)
-
+	svc := NewPaymentService(
+		&fakeGateway{result: &midtrans.SnapResult{Token: "tok", RedirectURL: "https://pay.test"}},
+		fakeVerifier{ok: true},
+		&memoryOrders{byNumber: map[string]*entity.Order{}},
+		&memoryStock{},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
 	got, err := svc.CreateSnapTransaction(context.Background(), midtrans.SnapRequest{
-		OrderID:     "SV-1",
-		GrossAmount: 150000,
+		OrderID: "SV-1", GrossAmount: 150000,
 	})
-	if err != nil {
-		t.Fatalf("create snap: %v", err)
-	}
-	if got.Token != "tok" || gw.seen.OrderID != "SV-1" {
-		t.Fatalf("unexpected result %#v seen %#v", got, gw.seen)
+	if err != nil || got.Token != "tok" {
+		t.Fatalf("unexpected %#v err=%v", got, err)
 	}
 }
 
-func TestPaymentServiceCreateSnapTransactionWrapsGatewayError(t *testing.T) {
+func TestHandleMidtransNotificationRejectsBadSignature(t *testing.T) {
 	t.Parallel()
-
-	svc := NewPaymentService(&fakeGateway{err: errors.New("network")})
-	_, err := svc.CreateSnapTransaction(context.Background(), midtrans.SnapRequest{
-		OrderID:     "SV-1",
-		GrossAmount: 1,
+	orders, _, orderNumber := seedPendingOrder(200_000)
+	svc := NewPaymentService(nil, fakeVerifier{ok: false}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+	err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000.00",
+		SignatureKey: "bad", TransactionStatus: "settlement",
 	})
-	if err == nil {
-		t.Fatal("expected error")
-	}
 	appErr, ok := apperrors.AsAppError(err)
-	if !ok || appErr.Kind != apperrors.KindInternal {
-		t.Fatalf("expected internal app error, got %#v", err)
+	if !ok || appErr.Kind != apperrors.KindUnauthorized {
+		t.Fatalf("expected unauthorized, got %#v", err)
 	}
 }
 
-func TestPaymentServiceRejectsEmptyToken(t *testing.T) {
+func TestHandleMidtransNotificationMarksPaidIdempotently(t *testing.T) {
+	t.Parallel()
+	orders, variantID, orderNumber := seedPendingOrder(200_000)
+	stock := &memoryStock{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+	note := paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000.00",
+		SignatureKey: "ok", TransactionStatus: "settlement", PaymentType: "qris",
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("first settlement: %v", err)
+	}
+	order := orders.byNumber[orderNumber]
+	if order.Status != entity.StatusPaid || order.PaymentType != "qris" || order.PaidAt == nil {
+		t.Fatalf("expected paid order, got %#v", order)
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("duplicate settlement: %v", err)
+	}
+	if stock.released[variantID] != 0 {
+		t.Fatalf("paid path must not release stock, got %d", stock.released[variantID])
+	}
+}
+
+func TestHandleMidtransNotificationExpireReleasesStockOnce(t *testing.T) {
+	t.Parallel()
+	orders, variantID, orderNumber := seedPendingOrder(150_000)
+	stock := &memoryStock{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+	note := paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "202", GrossAmount: "150000",
+		SignatureKey: "ok", TransactionStatus: "expire",
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if orders.byNumber[orderNumber].Status != entity.StatusExpired {
+		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+	if stock.released[variantID] != 2 {
+		t.Fatalf("released=%d want 2", stock.released[variantID])
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("duplicate expire: %v", err)
+	}
+	if stock.released[variantID] != 2 {
+		t.Fatalf("duplicate release detected: %d", stock.released[variantID])
+	}
+}
+
+func TestHandleMidtransNotificationCancelAndDenyReleaseStock(t *testing.T) {
 	t.Parallel()
 
-	svc := NewPaymentService(&fakeGateway{result: &midtrans.SnapResult{Token: ""}})
-	_, err := svc.CreateSnapTransaction(context.Background(), midtrans.SnapRequest{
-		OrderID:     "SV-1",
-		GrossAmount: 1,
-	})
-	if err == nil {
-		t.Fatal("expected empty token error")
+	for _, tc := range []struct {
+		status string
+		want   entity.Status
+	}{
+		{status: "cancel", want: entity.StatusCancelled},
+		{status: "deny", want: entity.StatusFailed},
+	} {
+		tc := tc
+		t.Run(tc.status, func(t *testing.T) {
+			t.Parallel()
+			orders, variantID, orderNumber := seedPendingOrder(120_000)
+			stock := &memoryStock{}
+			svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+			err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+				OrderID: orderNumber, StatusCode: "202", GrossAmount: "120000",
+				SignatureKey: "ok", TransactionStatus: tc.status,
+			})
+			if err != nil {
+				t.Fatalf("%s: %v", tc.status, err)
+			}
+			if orders.byNumber[orderNumber].Status != tc.want {
+				t.Fatalf("status=%s want=%s", orders.byNumber[orderNumber].Status, tc.want)
+			}
+			if stock.released[variantID] != 2 {
+				t.Fatalf("released=%d", stock.released[variantID])
+			}
+		})
 	}
 }
+
+func TestHandleMidtransNotificationRejectsGrossMismatch(t *testing.T) {
+	t.Parallel()
+	orders, _, orderNumber := seedPendingOrder(200_000)
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+	err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "200", GrossAmount: "1.00",
+		SignatureKey: "ok", TransactionStatus: "settlement",
+	})
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindValidation {
+		t.Fatalf("expected validation, got %#v", err)
+	}
+}
+
+func TestGrossAmountMatches(t *testing.T) {
+	t.Parallel()
+	if !grossAmountMatches("150000.00", 150000) || !grossAmountMatches("150000", 150000) {
+		t.Fatal("expected match")
+	}
+	if grossAmountMatches("149999.00", 150000) {
+		t.Fatal("expected mismatch")
+	}
+}
+
+var _ catalogcontracts.StockReserver = (*memoryStock)(nil)

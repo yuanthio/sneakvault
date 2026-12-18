@@ -27,3 +27,16 @@ func TestOrderBelongsTo(t *testing.T) {
 		t.Fatal("ownership check failed")
 	}
 }
+
+func TestOrderTerminalAndReservedStock(t *testing.T) {
+	t.Parallel()
+
+	pending := Order{Status: StatusPending}
+	if pending.IsTerminal() || !pending.HoldsReservedStock() {
+		t.Fatal("pending should hold stock and not be terminal")
+	}
+	paid := Order{Status: StatusPaid}
+	if !paid.IsTerminal() || paid.HoldsReservedStock() {
+		t.Fatal("paid should be terminal without reserved stock")
+	}
+}

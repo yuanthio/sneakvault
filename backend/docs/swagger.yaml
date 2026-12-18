@@ -90,11 +90,38 @@ definitions:
     - address_id
     - items
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_payment_dto.MidtransNotification:
+    properties:
+      fraud_status:
+        type: string
+      gross_amount:
+        type: string
+      order_id:
+        type: string
+      payment_type:
+        type: string
+      signature_key:
+        type: string
+      status_code:
+        type: string
+      transaction_id:
+        type: string
+      transaction_status:
+        type: string
+      transaction_time:
+        type: string
+    required:
+    - gross_amount
+    - order_id
+    - signature_key
+    - status_code
+    - transaction_status
+    type: object
 info:
   contact: {}
-  description: Footwear e-commerce API (Phase 4 checkout + Midtrans Snap Sandbox).
+  description: Footwear e-commerce API (Phase 5 Midtrans webhook + order history).
   title: SneakVault API
-  version: 0.4.0
+  version: 0.5.0
 paths:
   /addresses:
     get:
@@ -311,6 +338,94 @@ paths:
       summary: Dependency health check
       tags:
       - system
+  /orders:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List member orders
+      tags:
+      - orders
+  /orders/{order_number}:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get member order detail
+      tags:
+      - orders
+  /payments/midtrans/notification:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Midtrans notification
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_payment_dto.MidtransNotification'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Midtrans payment notification webhook
+      tags:
+      - payments
   /products:
     get:
       parameters:

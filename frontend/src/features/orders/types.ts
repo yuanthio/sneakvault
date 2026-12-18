@@ -1,0 +1,47 @@
+export type ApiSuccess<T> = {
+  success: boolean;
+  data: T;
+};
+
+export type OrderSummary = {
+  order_number: string;
+  status: string;
+  total_amount: number;
+  payment_type?: string;
+  item_count: number;
+  created_at: string;
+  paid_at?: string | null;
+  can_continue_pay: boolean;
+};
+
+export type OrderItem = {
+  product_variant_id: string;
+  product_name: string;
+  size: string;
+  unit_price: number;
+  quantity: number;
+  subtotal: number;
+};
+
+export type ShippingAddress = {
+  recipient_name: string;
+  phone: string;
+  street_address: string;
+  city: string;
+  postal_code: string;
+};
+
+export type OrderDetail = {
+  order_number: string;
+  status: string;
+  total_amount: number;
+  payment_type?: string;
+  snap_token?: string;
+  snap_redirect_url?: string;
+  shipping_address: ShippingAddress;
+  items: OrderItem[];
+  created_at: string;
+  updated_at: string;
+  paid_at?: string | null;
+  can_continue_pay: boolean;
+};

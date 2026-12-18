@@ -138,14 +138,14 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 
 **Tujuan:** Memastikan status pembayaran Midtrans Sandbox tersinkronisasi otomatis ke database dan stok ukuran terjaga konsisten pada semua skenario pembayaran.
 
-- [ ] Siapkan *tunnel* lokal (Cloudflare Tunnel / `cloudflared`) untuk mengarahkan *notification URL* Midtrans Sandbox ke endpoint Gin lokal.
-- [ ] Implementasikan `POST /api/v1/payments/midtrans/notification` di modul `payment`.
-- [ ] Validasi `signature_key` (`SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)`) sebelum memproses notifikasi.
-- [ ] Buat pemrosesan *webhook* bersifat **idempoten** dalam transaksi database:
-  - [ ] Status `settlement` / `capture` (accept) $\rightarrow$ ubah order menjadi `PAID`, catat `payment_type` dan `paid_at`.
-  - [ ] Status `expire` / `cancel` / `deny` $\rightarrow$ ubah order menjadi `EXPIRED` / `CANCELLED` / `FAILED` dan kembalikan stok ukuran ke `product_variants`.
-- [ ] Implementasikan `GET /api/v1/orders` dan `GET /api/v1/orders/:order_number` (dengan validasi kepemilikan `user_id` member).
-- [ ] Buat halaman riwayat & detail pesanan (`/account/orders`) di frontend beserta opsi lanjut bayar untuk order berstatus `PENDING`.
+- [x] Siapkan *tunnel* lokal (Cloudflare Tunnel / `cloudflared`) untuk mengarahkan *notification URL* Midtrans Sandbox ke endpoint Gin lokal.
+- [x] Implementasikan `POST /api/v1/payments/midtrans/notification` di modul `payment`.
+- [x] Validasi `signature_key` (`SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)`) sebelum memproses notifikasi.
+- [x] Buat pemrosesan *webhook* bersifat **idempoten** dalam transaksi database:
+  - [x] Status `settlement` / `capture` (accept) $\rightarrow$ ubah order menjadi `PAID`, catat `payment_type` dan `paid_at`.
+  - [x] Status `expire` / `cancel` / `deny` $\rightarrow$ ubah order menjadi `EXPIRED` / `CANCELLED` / `FAILED` dan kembalikan stok ukuran ke `product_variants`.
+- [x] Implementasikan `GET /api/v1/orders` dan `GET /api/v1/orders/:order_number` (dengan validasi kepemilikan `user_id` member).
+- [x] Buat halaman riwayat & detail pesanan (`/account/orders`) di frontend beserta opsi lanjut bayar untuk order berstatus `PENDING`.
 
 ---
 

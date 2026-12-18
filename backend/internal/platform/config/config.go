@@ -59,10 +59,11 @@ type JWTConfig struct {
 }
 
 type MidtransConfig struct {
-	IsProduction bool
-	ServerKey    string
-	ClientKey    string
-	MerchantID   string
+	IsProduction        bool
+	ServerKey           string
+	ClientKey           string
+	MerchantID          string
+	SignatureSecretKey  string // SHA512 webhook verify; falls back to ServerKey if empty
 }
 
 type CORSConfig struct {
@@ -148,10 +149,11 @@ func Load() (*Config, error) {
 			RefreshTTL: time.Duration(refreshHours) * time.Hour,
 		},
 		Midtrans: MidtransConfig{
-			IsProduction: getEnvBool("MIDTRANS_IS_PRODUCTION", false),
-			ServerKey:    os.Getenv("MIDTRANS_SERVER_KEY"),
-			ClientKey:    os.Getenv("MIDTRANS_CLIENT_KEY"),
-			MerchantID:   os.Getenv("MIDTRANS_MERCHANT_ID"),
+			IsProduction:       getEnvBool("MIDTRANS_IS_PRODUCTION", false),
+			ServerKey:          os.Getenv("MIDTRANS_SERVER_KEY"),
+			ClientKey:          os.Getenv("MIDTRANS_CLIENT_KEY"),
+			MerchantID:         os.Getenv("MIDTRANS_MERCHANT_ID"),
+			SignatureSecretKey: os.Getenv("MIDTRANS_SIGNATURE_SECRET_KEY"),
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: splitCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),

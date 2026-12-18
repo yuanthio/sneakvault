@@ -19,8 +19,11 @@ type OrderRepository interface {
 	Create(ctx context.Context, order *entity.Order) error
 	UpdateSnapDetails(ctx context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error
 	UpdateStatus(ctx context.Context, orderID uuid.UUID, status entity.Status) error
+	UpdatePaymentOutcome(ctx context.Context, orderID uuid.UUID, status entity.Status, paymentType string, paidAt *time.Time) error
 	GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error)
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
+	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
+	ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.Order, error)
 }
 
 type orderRepository struct {
@@ -145,6 +148,31 @@ func (r *orderRepository) UpdateStatus(ctx context.Context, orderID uuid.UUID, s
 	return nil
 }
 
+func (r *orderRepository) UpdatePaymentOutcome(
+	ctx context.Context,
+	orderID uuid.UUID,
+	status entity.Status,
+	paymentType string,
+	paidAt *time.Time,
+) error {
+	const q = `
+		UPDATE orders
+		SET status = $2,
+			payment_type = NULLIF($3, ''),
+			paid_at = $4,
+			updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, string(status), paymentType, paidAt)
+	if err != nil {
+		return apperrors.Internal("failed to update payment outcome", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("order not found")
+	}
+	return nil
+}
+
 func (r *orderRepository) GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error) {
 	return r.getOne(ctx, `
 		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
@@ -165,6 +193,74 @@ func (r *orderRepository) GetByOrderNumber(ctx context.Context, orderNumber stri
 		WHERE order_number = $1
 		LIMIT 1
 	`, orderNumber)
+}
+
+func (r *orderRepository) GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error) {
+	// Row lock keeps webhook transitions idempotent under concurrent Midtrans retries.
+	return r.getOne(ctx, `
+		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+			paid_at, created_at, updated_at
+		FROM orders
+		WHERE order_number = $1
+		LIMIT 1
+		FOR UPDATE
+	`, orderNumber)
+}
+
+func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.Order, error) {
+	const q = `
+		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+			paid_at, created_at, updated_at
+		FROM orders
+		WHERE user_id = $1
+		ORDER BY created_at DESC
+	`
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, userID)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list orders", err)
+	}
+	defer rows.Close()
+
+	orders := make([]entity.Order, 0)
+	for rows.Next() {
+		var (
+			order    entity.Order
+			snapshot []byte
+			status   string
+		)
+		if err := rows.Scan(
+			&order.ID,
+			&order.OrderNumber,
+			&order.UserID,
+			&snapshot,
+			&order.TotalAmount,
+			&status,
+			&order.SnapToken,
+			&order.SnapRedirectURL,
+			&order.PaymentType,
+			&order.PaidAt,
+			&order.CreatedAt,
+			&order.UpdatedAt,
+		); err != nil {
+			return nil, apperrors.Internal("failed to scan order", err)
+		}
+		order.Status = entity.Status(status)
+		if err := json.Unmarshal(snapshot, &order.ShippingAddressSnapshot); err != nil {
+			return nil, apperrors.Internal("failed to unmarshal shipping address snapshot", err)
+		}
+		items, err := r.listItems(ctx, order.ID)
+		if err != nil {
+			return nil, err
+		}
+		order.Items = items
+		orders = append(orders, order)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed while iterating orders", err)
+	}
+	return orders, nil
 }
 
 func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*entity.Order, error) {

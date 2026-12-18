@@ -60,6 +60,21 @@ func (o Order) BelongsTo(userID uuid.UUID) bool {
 	return o.UserID == userID
 }
 
+// IsTerminal reports whether the order should ignore further payment transitions.
+func (o Order) IsTerminal() bool {
+	switch o.Status {
+	case StatusPaid, StatusExpired, StatusFailed, StatusCancelled:
+		return true
+	default:
+		return false
+	}
+}
+
+// HoldsReservedStock is true while checkout stock is still locked for this order.
+func (o Order) HoldsReservedStock() bool {
+	return o.Status == StatusPending
+}
+
 // LineSubtotal computes unit_price * quantity for a cart line.
 func LineSubtotal(unitPrice int64, quantity int) int64 {
 	return unitPrice * int64(quantity)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -83,6 +84,33 @@ func (r *memoryOrderRepo) GetByOrderNumber(_ context.Context, orderNumber string
 		}
 	}
 	return nil, apperrors.NotFound("order not found")
+}
+
+func (r *memoryOrderRepo) GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error) {
+	return r.GetByOrderNumber(ctx, orderNumber)
+}
+
+func (r *memoryOrderRepo) UpdatePaymentOutcome(_ context.Context, orderID uuid.UUID, status entity.Status, paymentType string, paidAt *time.Time) error {
+	order, ok := r.orders[orderID]
+	if !ok {
+		return apperrors.NotFound("order not found")
+	}
+	order.Status = status
+	order.PaymentType = paymentType
+	order.PaidAt = paidAt
+	return nil
+}
+
+func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID) ([]entity.Order, error) {
+	out := make([]entity.Order, 0)
+	for _, order := range r.orders {
+		if order.UserID == userID {
+			clone := *order
+			clone.Items = append([]entity.OrderItem(nil), order.Items...)
+			out = append(out, clone)
+		}
+	}
+	return out, nil
 }
 
 type stubAddressReader struct {
@@ -438,5 +466,55 @@ func TestCheckoutRejectsInactiveProduct(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected inactive product conflict")
+	}
+}
+
+func TestOrderListAndGetEnforceOwnership(t *testing.T) {
+	t.Parallel()
+
+	owner := uuid.New()
+	other := uuid.New()
+	orders := newMemoryOrderRepo()
+	order := &entity.Order{
+		ID:          uuid.New(),
+		OrderNumber: "SV-OWN-1",
+		UserID:      owner,
+		TotalAmount: 100_000,
+		Status:      entity.StatusPending,
+		SnapToken:   "tok",
+		Items:       []entity.OrderItem{{ProductVariantID: uuid.New(), Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000}},
+	}
+	if err := orders.Create(context.Background(), order); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{},
+		stubUserReader{user: &memberentity.User{ID: owner}},
+		newMemoryCatalog(),
+		newMemoryCatalog(),
+		&stubSnap{},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	list, err := svc.List(context.Background(), owner)
+	if err != nil || len(list) != 1 || !list[0].CanContinuePay {
+		t.Fatalf("list owner: %#v err=%v", list, err)
+	}
+	otherList, err := svc.List(context.Background(), other)
+	if err != nil || len(otherList) != 0 {
+		t.Fatalf("list other should be empty: %#v err=%v", otherList, err)
+	}
+
+	detail, err := svc.Get(context.Background(), owner, "SV-OWN-1")
+	if err != nil || detail.OrderNumber != "SV-OWN-1" || detail.SnapToken == "" {
+		t.Fatalf("get owner: %#v err=%v", detail, err)
+	}
+	_, err = svc.Get(context.Background(), other, "SV-OWN-1")
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindForbidden {
+		t.Fatalf("expected forbidden, got %#v", err)
 	}
 }

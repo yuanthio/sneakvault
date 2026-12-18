@@ -52,3 +52,50 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 	}
 	response.Created(c, result)
 }
+
+// List godoc
+// @Summary List member orders
+// @Tags orders
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Router /orders [get]
+func (h *OrderHandler) List(c *gin.Context) {
+	userID, err := middleware.UserIDFromContext(c)
+	if err != nil {
+		response.FailMessage(c, http.StatusUnauthorized, "unauthorized", "unauthorized")
+		return
+	}
+	items, err := h.orders.List(c.Request.Context(), userID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
+// Get godoc
+// @Summary Get member order detail
+// @Tags orders
+// @Security BearerAuth
+// @Produce json
+// @Param order_number path string true "Order number"
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Router /orders/{order_number} [get]
+func (h *OrderHandler) Get(c *gin.Context) {
+	userID, err := middleware.UserIDFromContext(c)
+	if err != nil {
+		response.FailMessage(c, http.StatusUnauthorized, "unauthorized", "unauthorized")
+		return
+	}
+	detail, err := h.orders.Get(c.Request.Context(), userID, c.Param("order_number"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, detail)
+}

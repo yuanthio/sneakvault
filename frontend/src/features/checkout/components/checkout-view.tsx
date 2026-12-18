@@ -90,20 +90,25 @@ export function CheckoutView() {
         })),
       });
 
+      // Order + stock reservation already exist server-side — clear cart even if Snap is closed/retried from /account/orders.
+      clearCart();
+
       await payWithSnap(result.snap_token, {
         onSuccess: () => {
-          clearCart();
           setPayMessage(`Payment submitted for ${result.order_number}. Status will update via Midtrans.`);
         },
         onPending: () => {
-          clearCart();
           setPayMessage(`Order ${result.order_number} is pending payment confirmation.`);
         },
         onError: () => {
-          setPayError("Midtrans reported a payment error. You can retry checkout.");
+          setPayError("Midtrans reported a payment error. Continue from Orders if the charge is still open.");
         },
         onClose: () => {
-          setPayMessage((current) => current ?? `Snap closed. Order ${result.order_number} stays PENDING until paid or expired.`);
+          setPayMessage(
+            (current) =>
+              current ??
+              `Snap closed. Order ${result.order_number} stays PENDING — pay again from Account → Orders.`,
+          );
         },
       });
     } catch (error) {

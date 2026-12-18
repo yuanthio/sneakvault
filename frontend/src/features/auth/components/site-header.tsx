@@ -83,6 +83,11 @@ export function SiteHeader() {
                     Addresses
                   </Button>
                 </Link>
+                <Link href="/account/orders">
+                  <Button type="button" variant="ghost" size="sm">
+                    Orders
+                  </Button>
+                </Link>
                 <Link href="/checkout">
                   <Button type="button" variant="ghost" size="sm">
                     Checkout

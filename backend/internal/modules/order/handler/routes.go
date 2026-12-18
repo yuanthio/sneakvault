@@ -9,7 +9,7 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/shared/middleware"
 )
 
-// RegisterRoutes mounts authenticated checkout routes on the v1 group.
+// RegisterRoutes mounts authenticated checkout and order history routes.
 func RegisterRoutes(
 	v1 *gin.RouterGroup,
 	orderHandler *OrderHandler,
@@ -17,13 +17,15 @@ func RegisterRoutes(
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
 ) {
-	checkout := v1.Group("")
-	checkout.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	secured := v1.Group("")
+	secured.Use(middleware.JWTAuth(jwtSecret, blacklist))
 	{
-		checkout.POST(
+		secured.POST(
 			"/checkout",
 			middleware.RateLimit(limiter, "checkout", 20, time.Minute),
 			orderHandler.Checkout,
 		)
+		secured.GET("/orders", orderHandler.List)
+		secured.GET("/orders/:order_number", orderHandler.Get)
 	}
 }

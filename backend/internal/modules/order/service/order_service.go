@@ -68,6 +68,36 @@ func NewOrderService(
 	}
 }
 
+// List returns the authenticated member's orders newest-first.
+func (s *OrderService) List(ctx context.Context, userID uuid.UUID) ([]dto.OrderSummary, error) {
+	orders, err := s.orders.ListByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dto.OrderSummary, 0, len(orders))
+	for _, order := range orders {
+		out = append(out, dto.ToOrderSummary(order))
+	}
+	return out, nil
+}
+
+// Get returns one order owned by the member.
+func (s *OrderService) Get(ctx context.Context, userID uuid.UUID, orderNumber string) (*dto.OrderDetail, error) {
+	orderNumber = strings.TrimSpace(orderNumber)
+	if orderNumber == "" {
+		return nil, apperrors.Validation("order_number is required")
+	}
+	order, err := s.orders.GetByOrderNumber(ctx, orderNumber)
+	if err != nil {
+		return nil, err
+	}
+	if !order.BelongsTo(userID) {
+		return nil, apperrors.Forbidden("order does not belong to the authenticated member")
+	}
+	detail := dto.ToOrderDetail(*order)
+	return &detail, nil
+}
+
 // Checkout validates ownership, reserves size stock under row locks, and returns a Snap token.
 func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.CheckoutRequest) (*dto.CheckoutResponse, error) {
 	merged, err := mergeCheckoutItems(req.Items)

@@ -1,0 +1,81 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+)
+
+// OrderSummary is returned by GET /orders (list).
+type OrderSummary struct {
+	OrderNumber     string    `json:"order_number"`
+	Status          string    `json:"status"`
+	TotalAmount     int64     `json:"total_amount"`
+	PaymentType     string    `json:"payment_type,omitempty"`
+	ItemCount       int       `json:"item_count"`
+	CreatedAt       time.Time `json:"created_at"`
+	PaidAt          *time.Time `json:"paid_at,omitempty"`
+	CanContinuePay  bool      `json:"can_continue_pay"`
+}
+
+// OrderDetail is returned by GET /orders/:order_number.
+type OrderDetail struct {
+	OrderNumber             string                         `json:"order_number"`
+	Status                  string                         `json:"status"`
+	TotalAmount             int64                          `json:"total_amount"`
+	PaymentType             string                         `json:"payment_type,omitempty"`
+	SnapToken               string                         `json:"snap_token,omitempty"`
+	SnapRedirectURL         string                         `json:"snap_redirect_url,omitempty"`
+	ShippingAddressSnapshot entity.ShippingAddressSnapshot `json:"shipping_address"`
+	Items                   []CheckoutItemResponse         `json:"items"`
+	CreatedAt               time.Time                      `json:"created_at"`
+	UpdatedAt               time.Time                      `json:"updated_at"`
+	PaidAt                  *time.Time                     `json:"paid_at,omitempty"`
+	CanContinuePay          bool                           `json:"can_continue_pay"`
+}
+
+func ToOrderSummary(order entity.Order) OrderSummary {
+	return OrderSummary{
+		OrderNumber:    order.OrderNumber,
+		Status:         string(order.Status),
+		TotalAmount:    order.TotalAmount,
+		PaymentType:    order.PaymentType,
+		ItemCount:      len(order.Items),
+		CreatedAt:      order.CreatedAt,
+		PaidAt:         order.PaidAt,
+		CanContinuePay: order.Status == entity.StatusPending && order.SnapToken != "",
+	}
+}
+
+func ToOrderDetail(order entity.Order) OrderDetail {
+	items := make([]CheckoutItemResponse, 0, len(order.Items))
+	for _, item := range order.Items {
+		items = append(items, CheckoutItemResponse{
+			ProductVariantID:    item.ProductVariantID,
+			ProductNameSnapshot: item.ProductNameSnapshot,
+			SizeSnapshot:        item.SizeSnapshot,
+			UnitPrice:           item.UnitPrice,
+			Quantity:            item.Quantity,
+			Subtotal:            item.Subtotal,
+		})
+	}
+
+	detail := OrderDetail{
+		OrderNumber:             order.OrderNumber,
+		Status:                  string(order.Status),
+		TotalAmount:             order.TotalAmount,
+		PaymentType:             order.PaymentType,
+		ShippingAddressSnapshot: order.ShippingAddressSnapshot,
+		Items:                   items,
+		CreatedAt:               order.CreatedAt,
+		UpdatedAt:               order.UpdatedAt,
+		PaidAt:                  order.PaidAt,
+		CanContinuePay:          order.Status == entity.StatusPending && order.SnapToken != "",
+	}
+	// Only expose Snap credentials while the order is still payable.
+	if order.Status == entity.StatusPending {
+		detail.SnapToken = order.SnapToken
+		detail.SnapRedirectURL = order.SnapRedirectURL
+	}
+	return detail
+}

@@ -23,6 +23,7 @@ import (
 	orderhandler "github.com/yuanthio/sneakvault/backend/internal/modules/order/handler"
 	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	orderservice "github.com/yuanthio/sneakvault/backend/internal/modules/order/service"
+	paymenthandler "github.com/yuanthio/sneakvault/backend/internal/modules/payment/handler"
 	paymentservice "github.com/yuanthio/sneakvault/backend/internal/modules/payment/service"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
@@ -35,8 +36,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.4.0
-// @description Footwear e-commerce API (Phase 4 checkout + Midtrans Snap Sandbox).
+// @version 0.5.0
+// @description Footwear e-commerce API (Phase 5 Midtrans webhook + order history).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -91,7 +92,14 @@ func main() {
 	catalogHTTPHandler := cataloghandler.NewCatalogHandler(catalogService)
 
 	orderRepository := orderrepo.NewOrderRepository(pg)
-	paymentService := paymentservice.NewPaymentService(paymentGateway)
+	paymentService := paymentservice.NewPaymentService(
+		paymentGateway,
+		paymentGateway,
+		orderRepository,
+		catalogService,
+		pg,
+		log,
+	)
 	orderService := orderservice.NewOrderService(
 		orderRepository,
 		addressRepo,
@@ -103,6 +111,7 @@ func main() {
 		log,
 	)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
+	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
 
 	if !cfg.IsLocal() {
 		gin.SetMode(gin.ReleaseMode)
@@ -128,6 +137,7 @@ func main() {
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb)
 	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
 	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb)
+	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -186,7 +196,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.4.0-phase4",
+			"version": "0.5.0-phase5",
 			"checks":  checks,
 		}
 		if !healthy {
