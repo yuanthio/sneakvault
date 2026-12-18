@@ -21,9 +21,7 @@ func newMemoryAddressRepo() *memoryAddressRepo {
 
 func (r *memoryAddressRepo) ListByUserID(_ context.Context, userID uuid.UUID) ([]entity.Address, error) {
 	out := make([]entity.Address, 0, len(r.items[userID]))
-	for _, item := range r.items[userID] {
-		out = append(out, item)
-	}
+	out = append(out, r.items[userID]...)
 	return out, nil
 }
 
