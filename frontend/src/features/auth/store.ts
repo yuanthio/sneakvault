@@ -3,6 +3,8 @@
 import { create } from "zustand";
 
 import {
+  AUTH_CLEARED_EVENT,
+  AUTH_REFRESHED_EVENT,
   clearAuthStorage,
   getAccessToken,
   getRefreshToken,
@@ -88,3 +90,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   isAuthenticated: () => Boolean(get().accessToken && get().user),
 }));
+
+function bindAuthStorageEvents(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const flag = window as Window & { __sneakvaultAuthEventsBound?: boolean };
+  if (flag.__sneakvaultAuthEventsBound) {
+    return;
+  }
+  flag.__sneakvaultAuthEventsBound = true;
+
+  window.addEventListener(AUTH_REFRESHED_EVENT, () => {
+    useAuthStore.getState().hydrate();
+  });
+  window.addEventListener(AUTH_CLEARED_EVENT, () => {
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      hydrated: true,
+    });
+  });
+}
+
+bindAuthStorageEvents();

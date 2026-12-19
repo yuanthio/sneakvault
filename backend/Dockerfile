@@ -5,7 +5,10 @@
 # -----------------------------------------------------------------------------
 FROM golang:1.23-alpine AS development
 
-RUN apk add --no-cache git ca-certificates tzdata curl
+# gcc + musl-dev are required for `go test -race`; the official Alpine Go image defaults CGO off.
+RUN apk add --no-cache git ca-certificates tzdata curl gcc musl-dev
+
+ENV CGO_ENABLED=1
 
 WORKDIR /app
 

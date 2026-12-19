@@ -47,6 +47,20 @@ definitions:
     - size
     - sku
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ChangePasswordRequest:
+    properties:
+      current_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      new_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.CreateAddressRequest:
     properties:
       city:
@@ -95,6 +109,13 @@ definitions:
       refresh_token:
         type: string
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.RefreshRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.RegisterRequest:
     properties:
       email:
@@ -112,6 +133,46 @@ definitions:
     - email
     - name
     - password
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.UpdateAddressRequest:
+    properties:
+      city:
+        maxLength: 100
+        minLength: 2
+        type: string
+      is_default:
+        type: boolean
+      phone:
+        maxLength: 20
+        minLength: 8
+        type: string
+      postal_code:
+        maxLength: 20
+        minLength: 3
+        type: string
+      recipient_name:
+        maxLength: 100
+        minLength: 2
+        type: string
+      street_address:
+        maxLength: 255
+        minLength: 5
+        type: string
+    required:
+    - city
+    - phone
+    - postal_code
+    - recipient_name
+    - street_address
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.UpdateProfileRequest:
+    properties:
+      name:
+        maxLength: 100
+        minLength: 2
+        type: string
+    required:
+    - name
     type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutItemRequest:
     properties:
@@ -173,10 +234,10 @@ definitions:
     type: object
 info:
   contact: {}
-  description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, and
-    admin).
+  description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
+    and member account).
   title: SneakVault API
-  version: 0.7.0
+  version: 0.9.0
 paths:
   /addresses:
     get:
@@ -229,6 +290,111 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a shipping address
+      tags:
+      - addresses
+  /addresses/{id}:
+    delete:
+      parameters:
+      - description: Address ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a shipping address
+      tags:
+      - addresses
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Address ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Address payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.UpdateAddressRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Update a shipping address
+      tags:
+      - addresses
+  /addresses/{id}/default:
+    put:
+      parameters:
+      - description: Address ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark a shipping address as the default
       tags:
       - addresses
   /admin/categories:
@@ -765,6 +931,43 @@ paths:
       summary: Logout member and blacklist tokens
       tags:
       - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Refresh payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Rotate refresh token and issue a new token pair
+      tags:
+      - auth
   /auth/register:
     post:
       consumes:
@@ -867,6 +1070,93 @@ paths:
       summary: Dependency health check
       tags:
       - system
+  /me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get the authenticated member profile
+      tags:
+      - member
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Profile payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.UpdateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Update the authenticated member display name
+      tags:
+      - member
+  /me/password:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Password payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Change the authenticated member password
+      tags:
+      - member
   /orders:
     get:
       parameters:

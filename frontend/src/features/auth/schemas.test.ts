@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addressSchema, loginSchema, registerSchema } from "./schemas";
+import {
+  addressSchema,
+  changePasswordSchema,
+  loginSchema,
+  profileSchema,
+  registerSchema,
+} from "./schemas";
 
 describe("loginSchema", () => {
   it("accepts a valid payload", () => {
@@ -39,7 +45,58 @@ describe("registerSchema", () => {
   });
 });
 
+describe("profileSchema", () => {
+  it("accepts a valid display name", () => {
+    const parsed = profileSchema.safeParse({ name: "Ada Member" });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a short name", () => {
+    const parsed = profileSchema.safeParse({ name: "A" });
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("changePasswordSchema", () => {
+  it("accepts a matching new password", () => {
+    const parsed = changePasswordSchema.safeParse({
+      current_password: "secret123",
+      new_password: "newsecret1",
+      confirm_password: "newsecret1",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects mismatched or unchanged passwords", () => {
+    const mismatch = changePasswordSchema.safeParse({
+      current_password: "secret123",
+      new_password: "newsecret1",
+      confirm_password: "newsecret2",
+    });
+    expect(mismatch.success).toBe(false);
+
+    const unchanged = changePasswordSchema.safeParse({
+      current_password: "secret123",
+      new_password: "secret123",
+      confirm_password: "secret123",
+    });
+    expect(unchanged.success).toBe(false);
+  });
+});
+
 describe("addressSchema", () => {
+  it("accepts an edited shipping address payload", () => {
+    const parsed = addressSchema.safeParse({
+      recipient_name: "Ada Updated",
+      phone: "08129876543",
+      street_address: "Jl. Thamrin No. 8",
+      city: "Jakarta",
+      postal_code: "10310",
+      is_default: false,
+    });
+    expect(parsed.success).toBe(true);
+  });
+
   it("accepts a complete shipping address", () => {
     const parsed = addressSchema.safeParse({
       recipient_name: "Ada Lovelace",

@@ -20,6 +20,13 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - **Fase 5:** Webhook Midtrans Idempoten, Rekonsiliasi Stok & Riwayat Pesanan Member
 - **Fase 6:** Pengujian Menyeluruh, Hardening Keamanan OWASP & Optimasi Performa
 - **Fase 7:** Tahap 1.5 / Pasca-MVP (Panel Admin & Peningkatan Lanjutan)
+- **Fase 8:** Shell Admin Khas (Sidebar + Top Bar)
+- **Fase 9:** Akun Member Utuh (Refresh Token, Profil & Alamat)
+- **Fase 10:** Operasional Admin (Dashboard, Detail Order & Stok)
+- **Fase 11:** Siklus Pesanan setelah Bayar (Batal PENDING & Pemenuhan)
+- **Fase 12:** Notifikasi In-App Status Pesanan
+
+> **Cara cicil Fase 9–12:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau.
 
 ---
 
@@ -174,3 +181,125 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Siapkan alur *deployment* otomatis ke server *staging*/produksi dari *image* di `ghcr.io` melalui `cd.yml`.
 
 **Catatan Fase 7:** RBAC memakai JWT `role=admin` + middleware `RequireAdmin`; bootstrap admin lokal via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Unggah gambar memvalidasi magic bytes JPEG/PNG/WebP dan batas 5MB. Wishlist dipilih sebagai peningkatan member (tanpa infrastruktur notifikasi eksternal). CD men-*skip* SSH deploy jika `DEPLOY_HOST` belum diisi.
+
+---
+
+## Fase 8: Shell Admin Khas (Sidebar + Top Bar)
+
+**Tujuan:** Memisahkan tampilan panel admin dari chrome toko member. Halaman `/admin*` memakai shell admin sendiri: **sidebar menu** untuk navigasi utama dan **top bar** untuk konteks halaman serta aksi akun, supaya area pengelola toko terasa khas dan tidak lagi menumpang navbar toko.
+
+**Kondisi saat ini:** rute `/admin*` memakai grup `(admin)` dengan sidebar + top bar. Halaman toko member tetap memakai `SiteHeader`.
+
+### Frontend (`frontend/src`)
+- [x] Pindahkan rute admin ke layout/grup rute terpisah agar **tidak** merender `SiteHeader` toko (Catalog, Cart, Addresses, Wishlist, Checkout) di halaman `/admin*`.
+- [x] Buat shell admin dengan **sidebar** tetap: branding pengelola, menu Overview, Categories, Products, dan Orders, plus state aktif sesuai rute.
+- [x] Buat **top bar** admin: judul/konteks halaman, identitas admin yang sedang login, aksi **Sign out**, dan tautan kembali ke toko (`/`) tanpa mencampur menu belanja member.
+- [x] Ganti `AdminNav` pill di tiap halaman admin; konten Overview, Categories, Products, detail produk, dan Orders dirender di area utama shell.
+- [x] Buat sidebar **responsif**: tetap terlihat di desktop, bisa dibuka/ditutup di layar sempit tanpa menutup aksi utama.
+- [x] Terapkan acuan **AntiSlopUI** + token brand SneakVault agar shell admin terasa khas (bukan dashboard generik), dengan Phosphor Icons dan motion ringan yang menghormati `prefers-reduced-motion`.
+- [x] Pertahankan `AdminGuard` + `AuthGuard`: member tetap diarahkan keluar dari `/admin*`, guest tetap diarahkan ke login. Jangan mengandalkan penyembunyian menu saja sebagai kontrol akses.
+- [x] Unit test helper navigasi admin (item menu, penanda rute aktif, pemetaan judul top bar) dengan Vitest.
+- [ ] Verifikasi di browser: login admin, navigasi sidebar ke semua halaman admin, top bar + sign out, sidebar mobile, member `/admin` tetap tertolak, dan halaman toko member tetap memakai `SiteHeader` semula.
+
+**Catatan Fase 8:** rute `/admin*` pindah ke grup `(admin)` dengan shell gelap + aksen brand. Fitur CRUD kategori/produk/stok/gambar dan pemantauan order Fase 7 tidak diubah kecuali penyesuaian layout. Backend RBAC tidak berubah. Verifikasi visual browser ditunda ke pengecekan manual.
+
+---
+
+## Fase 9: Akun Member Utuh (Refresh Token, Profil & Alamat)
+
+**Tujuan:** Menutup gap PRD §4.3. Member dapat memperbarui sesi tanpa login ulang, mengelola profil, serta mengedit/menghapus/memilih alamat utama. Kerjakan backend dulu, lalu frontend.
+
+### 9A — Backend (`backend/internal/modules/member`)
+- [x] Implementasikan `POST /api/v1/auth/refresh`: validasi refresh token, tolak token *blacklist*/kedaluwarsa, terbitkan access + refresh baru, *rotate* refresh lama ke Redis *blacklist*.
+- [x] Implementasikan `GET /api/v1/me` dan `PUT /api/v1/me` (ubah nama) dengan JWT; email tidak diubah.
+- [x] Implementasikan `PUT /api/v1/me/password` (verifikasi password saat ini, hash bcrypt password baru).
+- [x] Tambah migrasi `addresses.updated_at` bila belum ada.
+- [x] Implementasikan `PUT /api/v1/addresses/:id`, `DELETE /api/v1/addresses/:id`, dan `PUT /api/v1/addresses/:id/default` dengan cek kepemilikan `user_id`; hanya satu alamat utama per member.
+- [x] Jika alamat utama dihapus, tetapkan alamat tersisa tertua sebagai utama (atau biarkan kosong jika tidak ada sisa).
+- [x] Perbarui Swagger dan samakan versi health API dengan fase berjalan.
+- [x] Unit test `AuthService` refresh (sukses, kedaluwarsa, blacklist) dan `AddressService` update/delete/default + ownership.
+
+### 9B — Frontend (`frontend/src/features/auth`)
+- [x] Interceptor Axios: saat 401, coba `POST /auth/refresh` sekali, simpan token baru, ulangi request; jika refresh gagal, baru hapus sesi.
+- [x] Buat halaman `/account/profile` untuk lihat/ubah nama dan ganti password (React Hook Form + Zod).
+- [x] Tambah tautan Profile di header toko.
+- [x] Lengkapi daftar alamat: edit, hapus, dan jadikan utama.
+- [x] Unit test Zod schema profil, ganti password, dan alamat edit.
+- [x] Verifikasi di browser: refresh sesi, edit profil, ganti password, CRUD alamat, checkout tetap memakai alamat utama.
+
+**Catatan Fase 9:** refresh memakai refresh token yang sudah diterbitkan saat login. Jangan menaruh `JWT_SECRET` atau refresh token di log.
+
+---
+
+## Fase 10: Operasional Admin (Dashboard, Detail Order & Stok)
+
+**Tujuan:** Mengisi shell admin Fase 8 dengan kerjaan pengelola toko sesuai PRD §4.5. Kerjakan backend dulu, lalu frontend.
+
+### 10A — Backend (`backend/internal/modules/catalog` & `order`)
+- [ ] Perluas `GET /api/v1/admin/orders` dengan filter `status`, pencarian `order_number`, dan *pagination* yang sudah ada.
+- [ ] Implementasikan `GET /api/v1/admin/orders/:order_number` (item, snapshot alamat, pembayaran, status) khusus admin.
+- [ ] Implementasikan `GET /api/v1/admin/dashboard`: jumlah produk, order per status, daftar varian `stock <= 3`.
+- [ ] Pastikan `PUT /api/v1/admin/products/:id` dapat mengaktifkan ulang produk (`is_active = true`) dan invalidasi cache katalog.
+- [ ] Implementasikan `PUT /api/v1/admin/products/:id/images/:imageId/primary` sehingga hanya satu foto utama per produk.
+- [ ] Perbarui Swagger rute admin baru.
+- [ ] Unit test filter/detail order admin, dashboard stok menipis, reaktivasi produk, dan set foto utama.
+
+### 10B — Frontend (`frontend/src/features/admin`)
+- [ ] Perluas Overview: kartu ringkasan + daftar stok menipis, tautan ke produk terkait.
+- [ ] Tambah filter status dan pencarian nomor order di `/admin/orders`.
+- [ ] Buat halaman detail order admin `/admin/orders/[orderNumber]`.
+- [ ] Tambah aksi aktifkan ulang produk nonaktif di daftar/detail produk.
+- [ ] Tambah aksi “Set as primary” pada galeri foto produk.
+- [ ] Unit test helper filter order admin dan label stok menipis.
+- [ ] Verifikasi di browser: dashboard, filter/detail order, reaktivasi produk, foto utama, member tetap ditolak dari `/admin*`.
+
+**Catatan Fase 10:** RBAC `RequireAdmin` tetap wajib di backend. Jangan mengandalkan penyembunyian menu frontend.
+
+---
+
+## Fase 11: Siklus Pesanan setelah Bayar (Batal PENDING & Pemenuhan)
+
+**Tujuan:** Melengkapi PRD §4.4 poin 5–6. Member dapat membatalkan order `PENDING`; admin memajukan pemenuhan setelah `PAID`. Kerjakan backend dulu, lalu frontend.
+
+### 11A — Backend (`backend/internal/modules/order`)
+- [ ] Migrasi: perluas `orders.status` (`PROCESSING`, `SHIPPED`, `DELIVERED`) plus kolom `tracking_number` dan `shipped_at`.
+- [ ] Implementasikan `POST /api/v1/orders/:order_number/cancel` untuk pemilik order berstatus `PENDING`; kembalikan stok dalam transaksi; *idempoten* jika sudah `CANCELLED`.
+- [ ] Tolak cancel untuk order milik user lain dan untuk status selain `PENDING`.
+- [ ] Implementasikan `PUT /api/v1/admin/orders/:order_number/fulfillment` dengan transisi berurutan `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`; `tracking_number` wajib saat `SHIPPED`.
+- [ ] Pastikan webhook Midtrans tidak menimpa status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`).
+- [ ] Perbarui `IsTerminal` / aturan stok agar status pemenuhan tidak melepas atau menahan stok secara keliru.
+- [ ] Perbarui Swagger.
+- [ ] Unit test cancel (sukses, ownership, status salah, idempoten, stok kembali) dan fulfillment (urutan status, resi wajib, webhook tidak menimpa).
+
+### 11B — Frontend (`frontend/src/features/orders` & `admin`)
+- [ ] Tampilkan tombol batalkan di detail order member jika status `PENDING`, dengan konfirmasi.
+- [ ] Tampilkan status pemenuhan, nomor resi, dan waktu kirim di riwayat/detail order member.
+- [ ] Di detail order admin, tampilkan aksi maju status + input resi saat menandai `SHIPPED`.
+- [ ] Perbarui badge status agar mencakup `PROCESSING` / `SHIPPED` / `DELIVERED`.
+- [ ] Unit test helper label status order dan validasi form resi.
+- [ ] Verifikasi di browser: cancel PENDING mengembalikan stok, lanjut bayar tetap ada, admin fulfillment berurutan, member tidak bisa cancel order `PAID`.
+
+**Catatan Fase 11:** refund Midtrans untuk order `PAID` di luar cakupan. Harga dan stok tetap dihitung/dikunci di backend.
+
+---
+
+## Fase 12: Notifikasi In-App Status Pesanan
+
+**Tujuan:** Menggantikan opsi notifikasi yang ditunda di Fase 7. Member mendapat kabar perubahan status pesanan di dalam aplikasi, tanpa email/push berbayar. Kerjakan backend dulu, lalu frontend.
+
+### 12A — Backend (`backend/internal/modules/notification`)
+- [ ] Buat modul `notification` (`entity/`, `dto/`, `repository/`, `service/`, `handler/`) dan migrasi tabel `notifications`.
+- [ ] Buat notifikasi saat status order berubah: webhook (`PAID` / `EXPIRED` / `FAILED` / `CANCELLED`), cancel member, dan fulfillment admin.
+- [ ] Implementasikan `GET /api/v1/notifications` (pagination), `GET /api/v1/notifications/unread-count`, `PUT /api/v1/notifications/:id/read`, dan `PUT /api/v1/notifications/read-all` dengan cek kepemilikan.
+- [ ] Pastikan pembuatan notifikasi tidak menggagalkan transaksi order/webhook jika insert notifikasi gagal setelah status order tersimpan; catat error di log tanpa secret.
+- [ ] Perbarui Swagger.
+- [ ] Unit test pembuatan notifikasi per jenis status, ownership read, dan unread count.
+
+### 12B — Frontend (`frontend/src/features/notification`)
+- [ ] Tampilkan ikon lonceng + badge unread di header toko untuk member yang login.
+- [ ] Buat panel/halaman daftar notifikasi, tandai satu atau semua sudah dibaca, dan tautkan ke detail order terkait.
+- [ ] Polling ringan atau refetch saat fokus jendela; jangan memakai layanan pihak ketiga.
+- [ ] Unit test helper label notifikasi dan unread badge.
+- [ ] Verifikasi di browser: bayar/cancel/fulfillment memunculkan notifikasi, badge berkurang setelah dibaca, member lain tidak melihat notifikasi orang lain.
+
+**Catatan Fase 12:** notifikasi hanya in-app. Email/SMS/push eksternal tidak masuk fase ini.

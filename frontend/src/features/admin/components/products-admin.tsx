@@ -22,7 +22,6 @@ import {
   useDeactivateProductMutation,
 } from "../hooks";
 import { productSchema, type ProductValues } from "../schemas";
-import { AdminNav } from "./admin-nav";
 
 export function ProductsAdmin() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -45,13 +44,12 @@ export function ProductsAdmin() {
   });
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12 sm:px-10">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <FadeIn>
         <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
           Products
         </h1>
       </FadeIn>
-      <AdminNav />
 
       <form
         className="grid max-w-2xl gap-4 border border-border bg-white p-6"
@@ -163,6 +161,6 @@ export function ProductsAdmin() {
         disabled={productsQuery.isFetching}
         onPageChange={setPage}
       />
-    </main>
+    </div>
   );
 }

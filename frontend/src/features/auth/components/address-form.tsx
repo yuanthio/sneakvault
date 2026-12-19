@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -8,15 +9,46 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
 
-import { useCreateAddressMutation } from "../hooks";
+import { useCreateAddressMutation, useUpdateAddressMutation } from "../hooks";
 import { addressSchema, type AddressValues } from "../schemas";
+import type { Address } from "../types";
 
 type AddressFormProps = {
+  address?: Address | null;
   onCreated?: () => void;
+  onSaved?: () => void;
+  onCancel?: () => void;
 };
 
-export function AddressForm({ onCreated }: AddressFormProps) {
+const emptyValues: AddressValues = {
+  recipient_name: "",
+  phone: "",
+  street_address: "",
+  city: "",
+  postal_code: "",
+  is_default: true,
+};
+
+function valuesFromAddress(address: Address): AddressValues {
+  return {
+    recipient_name: address.recipient_name,
+    phone: address.phone,
+    street_address: address.street_address,
+    city: address.city,
+    postal_code: address.postal_code,
+    is_default: address.is_default,
+  };
+}
+
+export function AddressForm({ address = null, onCreated, onSaved, onCancel }: AddressFormProps) {
+  const isEdit = Boolean(address);
+  const fieldPrefix = isEdit ? "edit-address" : "address";
   const createMutation = useCreateAddressMutation();
+  const updateMutation = useUpdateAddressMutation();
+  const pending = createMutation.isPending || updateMutation.isPending;
+  const mutationError = isEdit ? updateMutation.error : createMutation.error;
+  const mutationFailed = isEdit ? updateMutation.isError : createMutation.isError;
+
   const {
     register,
     handleSubmit,
@@ -24,25 +56,23 @@ export function AddressForm({ onCreated }: AddressFormProps) {
     formState: { errors },
   } = useForm<AddressValues>({
     resolver: zodResolver(addressSchema),
-    defaultValues: {
-      recipient_name: "",
-      phone: "",
-      street_address: "",
-      city: "",
-      postal_code: "",
-      is_default: true,
-    },
+    defaultValues: address ? valuesFromAddress(address) : emptyValues,
   });
+
+  useEffect(() => {
+    reset(address ? valuesFromAddress(address) : emptyValues);
+  }, [address, reset]);
 
   const onSubmit = handleSubmit(async (values) => {
     try {
+      if (address) {
+        await updateMutation.mutateAsync({ addressId: address.id, values });
+        onSaved?.();
+        return;
+      }
       await createMutation.mutateAsync(values);
       reset({
-        recipient_name: "",
-        phone: "",
-        street_address: "",
-        city: "",
-        postal_code: "",
+        ...emptyValues,
         is_default: false,
       });
       onCreated?.();
@@ -55,31 +85,39 @@ export function AddressForm({ onCreated }: AddressFormProps) {
     <form className="space-y-4" onSubmit={onSubmit} noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2 sm:col-span-2">
-          <Label htmlFor="recipient_name">Recipient name</Label>
-          <Input id="recipient_name" aria-invalid={Boolean(errors.recipient_name)} {...register("recipient_name")} />
+          <Label htmlFor={`${fieldPrefix}-recipient_name`}>Recipient name</Label>
+          <Input
+            id={`${fieldPrefix}-recipient_name`}
+            aria-invalid={Boolean(errors.recipient_name)}
+            {...register("recipient_name")}
+          />
           {errors.recipient_name ? (
             <p className="text-xs text-destructive">{errors.recipient_name.message}</p>
           ) : null}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="phone">Phone</Label>
-          <Input id="phone" aria-invalid={Boolean(errors.phone)} {...register("phone")} />
+          <Label htmlFor={`${fieldPrefix}-phone`}>Phone</Label>
+          <Input id={`${fieldPrefix}-phone`} aria-invalid={Boolean(errors.phone)} {...register("phone")} />
           {errors.phone ? <p className="text-xs text-destructive">{errors.phone.message}</p> : null}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="postal_code">Postal code</Label>
-          <Input id="postal_code" aria-invalid={Boolean(errors.postal_code)} {...register("postal_code")} />
+          <Label htmlFor={`${fieldPrefix}-postal_code`}>Postal code</Label>
+          <Input
+            id={`${fieldPrefix}-postal_code`}
+            aria-invalid={Boolean(errors.postal_code)}
+            {...register("postal_code")}
+          />
           {errors.postal_code ? (
             <p className="text-xs text-destructive">{errors.postal_code.message}</p>
           ) : null}
         </div>
 
         <div className="space-y-2 sm:col-span-2">
-          <Label htmlFor="street_address">Street address</Label>
+          <Label htmlFor={`${fieldPrefix}-street_address`}>Street address</Label>
           <Input
-            id="street_address"
+            id={`${fieldPrefix}-street_address`}
             aria-invalid={Boolean(errors.street_address)}
             {...register("street_address")}
           />
@@ -89,8 +127,8 @@ export function AddressForm({ onCreated }: AddressFormProps) {
         </div>
 
         <div className="space-y-2 sm:col-span-2">
-          <Label htmlFor="city">City</Label>
-          <Input id="city" aria-invalid={Boolean(errors.city)} {...register("city")} />
+          <Label htmlFor={`${fieldPrefix}-city`}>City</Label>
+          <Input id={`${fieldPrefix}-city`} aria-invalid={Boolean(errors.city)} {...register("city")} />
           {errors.city ? <p className="text-xs text-destructive">{errors.city.message}</p> : null}
         </div>
       </div>
@@ -100,15 +138,22 @@ export function AddressForm({ onCreated }: AddressFormProps) {
         Set as primary shipping address
       </label>
 
-      {createMutation.isError ? (
+      {mutationFailed ? (
         <p className="text-sm text-destructive" role="alert">
-          {getErrorMessage(createMutation.error, "Unable to save address")}
+          {getErrorMessage(mutationError, "Unable to save address")}
         </p>
       ) : null}
 
-      <Button type="submit" disabled={createMutation.isPending}>
-        {createMutation.isPending ? "Saving…" : "Save address"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : isEdit ? "Update address" : "Save address"}
+        </Button>
+        {isEdit && onCancel ? (
+          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+            Cancel
+          </Button>
+        ) : null}
+      </div>
     </form>
   );
 }

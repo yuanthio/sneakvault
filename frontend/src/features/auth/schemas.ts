@@ -17,6 +17,25 @@ export const registerSchema = z
     path: ["confirmPassword"],
   });
 
+export const profileSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(100),
+});
+
+export const changePasswordSchema = z
+  .object({
+    current_password: z.string().min(8, "Current password must be at least 8 characters").max(72),
+    new_password: z.string().min(8, "New password must be at least 8 characters").max(72),
+    confirm_password: z.string().min(8, "Confirm your new password"),
+  })
+  .refine((value) => value.new_password === value.confirm_password, {
+    message: "Passwords do not match",
+    path: ["confirm_password"],
+  })
+  .refine((value) => value.current_password !== value.new_password, {
+    message: "New password must be different from the current password",
+    path: ["new_password"],
+  });
+
 export const addressSchema = z.object({
   recipient_name: z.string().trim().min(2, "Recipient name is required").max(100),
   phone: z.string().trim().min(8, "Phone is required").max(20),
@@ -29,3 +48,5 @@ export const addressSchema = z.object({
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type AddressValues = z.infer<typeof addressSchema>;
+export type ProfileValues = z.infer<typeof profileSchema>;
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>;

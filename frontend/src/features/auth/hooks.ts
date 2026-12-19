@@ -2,12 +2,33 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { createAddress, listAddresses, loginMember, registerMember } from "./api";
-import type { AddressValues, LoginValues, RegisterValues } from "./schemas";
+import {
+  changePassword,
+  createAddress,
+  deleteAddress,
+  getProfile,
+  listAddresses,
+  loginMember,
+  registerMember,
+  setDefaultAddress,
+  updateAddress,
+  updateProfile,
+} from "./api";
+import type {
+  AddressValues,
+  ChangePasswordValues,
+  LoginValues,
+  ProfileValues,
+  RegisterValues,
+} from "./schemas";
 import { useAuthStore } from "./store";
 
 export const addressKeys = {
   all: ["addresses"] as const,
+};
+
+export const profileKeys = {
+  me: ["profile"] as const,
 };
 
 export function useLoginMutation() {
@@ -55,5 +76,84 @@ export function useCreateAddressMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: addressKeys.all });
     },
+  });
+}
+
+export function useUpdateAddressMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ addressId, values }: { addressId: string; values: AddressValues }) =>
+      updateAddress(addressId, {
+        recipient_name: values.recipient_name,
+        phone: values.phone,
+        street_address: values.street_address,
+        city: values.city,
+        postal_code: values.postal_code,
+        is_default: values.is_default,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: addressKeys.all });
+    },
+  });
+}
+
+export function useDeleteAddressMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (addressId: string) => deleteAddress(addressId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: addressKeys.all });
+    },
+  });
+}
+
+export function useSetDefaultAddressMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (addressId: string) => setDefaultAddress(addressId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: addressKeys.all });
+    },
+  });
+}
+
+export function useProfileQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: profileKeys.me,
+    queryFn: getProfile,
+    enabled,
+  });
+}
+
+export function useUpdateProfileMutation() {
+  const queryClient = useQueryClient();
+  const setSession = useAuthStore((state) => state.setSession);
+
+  return useMutation({
+    mutationFn: (values: ProfileValues) => updateProfile({ name: values.name }),
+    onSuccess: (user) => {
+      void queryClient.invalidateQueries({ queryKey: profileKeys.me });
+      // Read tokens at success time so a 401 refresh during PUT /me is not overwritten.
+      const { accessToken, refreshToken } = useAuthStore.getState();
+      if (accessToken && refreshToken) {
+        setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+          token_type: "Bearer",
+          expires_in: 0,
+          user,
+        });
+      }
+    },
+  });
+}
+
+export function useChangePasswordMutation() {
+  return useMutation({
+    mutationFn: (values: ChangePasswordValues) =>
+      changePassword({
+        current_password: values.current_password,
+        new_password: values.new_password,
+      }),
   });
 }

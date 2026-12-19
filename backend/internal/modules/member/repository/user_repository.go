@@ -21,6 +21,8 @@ type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (*entity.User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
 	UpdateRoleAndPassword(ctx context.Context, id uuid.UUID, role, passwordHash string) error
+	UpdateName(ctx context.Context, id uuid.UUID, name string) error
+	UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error
 }
 
 type userRepository struct {
@@ -112,6 +114,38 @@ func (r *userRepository) UpdateRoleAndPassword(ctx context.Context, id uuid.UUID
 	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, id, role, passwordHash)
 	if err != nil {
 		return apperrors.Internal("failed to update user role", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("user not found")
+	}
+	return nil
+}
+
+func (r *userRepository) UpdateName(ctx context.Context, id uuid.UUID, name string) error {
+	const q = `
+		UPDATE users
+		SET name = $2, updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, id, name)
+	if err != nil {
+		return apperrors.Internal("failed to update profile name", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("user not found")
+	}
+	return nil
+}
+
+func (r *userRepository) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
+	const q = `
+		UPDATE users
+		SET password_hash = $2, updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, id, passwordHash)
+	if err != nil {
+		return apperrors.Internal("failed to update password", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return apperrors.NotFound("user not found")

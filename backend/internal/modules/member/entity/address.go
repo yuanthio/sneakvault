@@ -17,6 +17,7 @@ type Address struct {
 	PostalCode    string
 	IsDefault     bool
 	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // BelongsTo reports whether the address is owned by userID.

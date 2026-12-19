@@ -10,7 +10,6 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatIDR } from "@/lib/format";
 
 import { useAdminOrdersQuery } from "../hooks";
-import { AdminNav } from "./admin-nav";
 
 export function OrdersAdmin() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -18,13 +17,12 @@ export function OrdersAdmin() {
   const ordersQuery = useAdminOrdersQuery(page, Boolean(accessToken));
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12 sm:px-10">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <FadeIn>
         <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
           Orders
         </h1>
       </FadeIn>
-      <AdminNav />
       {ordersQuery.isError ? (
         <p className="text-sm text-destructive">{getErrorMessage(ordersQuery.error)}</p>
       ) : null}
@@ -49,6 +47,6 @@ export function OrdersAdmin() {
         disabled={ordersQuery.isFetching}
         onPageChange={setPage}
       />
-    </main>
+    </div>
   );
 }

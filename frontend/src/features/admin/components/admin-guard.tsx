@@ -35,7 +35,7 @@ function AdminRoleGate({ children }: { children: ReactNode }) {
 
   if (!allowed) {
     return (
-      <div className="mx-auto flex min-h-[50vh] max-w-lg items-center justify-center px-6">
+      <div className="mx-auto flex min-h-screen max-w-lg items-center justify-center px-6">
         <p className="text-sm text-muted-foreground">Checking admin access…</p>
       </div>
     );

@@ -35,6 +35,19 @@ func RegisterRoutes(
 			middleware.JWTAuth(jwtSecret, blacklist),
 			authHandler.Logout,
 		)
+		auth.POST(
+			"/refresh",
+			middleware.RateLimit(limiter, "auth-refresh", 20, time.Minute),
+			authHandler.Refresh,
+		)
+	}
+
+	me := v1.Group("/me")
+	me.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	{
+		me.GET("", authHandler.GetMe)
+		me.PUT("", authHandler.UpdateMe)
+		me.PUT("/password", authHandler.ChangePassword)
 	}
 
 	addresses := v1.Group("/addresses")
@@ -42,5 +55,8 @@ func RegisterRoutes(
 	{
 		addresses.GET("", addressHandler.List)
 		addresses.POST("", addressHandler.Create)
+		addresses.PUT("/:id", addressHandler.Update)
+		addresses.DELETE("/:id", addressHandler.Delete)
+		addresses.PUT("/:id/default", addressHandler.SetDefault)
 	}
 }

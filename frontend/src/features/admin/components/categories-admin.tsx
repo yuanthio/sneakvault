@@ -18,7 +18,6 @@ import {
   useUpdateCategoryMutation,
 } from "../hooks";
 import { categorySchema, type CategoryValues } from "../schemas";
-import { AdminNav } from "./admin-nav";
 
 export function CategoriesAdmin() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -53,13 +52,12 @@ export function CategoriesAdmin() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12 sm:px-10">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <FadeIn>
         <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
           Categories
         </h1>
       </FadeIn>
-      <AdminNav />
 
       <form
         ref={formRef}
@@ -138,6 +136,6 @@ export function CategoriesAdmin() {
           </div>
         ))}
       </div>
-    </main>
+    </div>
   );
 }

@@ -18,6 +18,22 @@ type LogoutRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// RefreshRequest exchanges a valid refresh token for a new token pair.
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+// UpdateProfileRequest changes the member display name. Email is not editable.
+type UpdateProfileRequest struct {
+	Name string `json:"name" binding:"required,min=2,max=100"`
+}
+
+// ChangePasswordRequest verifies the current password before storing a new hash.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,min=8,max=72"`
+	NewPassword     string `json:"new_password" binding:"required,min=8,max=72"`
+}
+
 // UserResponse is the safe user projection returned by auth endpoints.
 type UserResponse struct {
 	ID    string `json:"id"`

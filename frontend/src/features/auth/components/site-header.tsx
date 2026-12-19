@@ -78,6 +78,11 @@ export function SiteHeader() {
                 <span className="hidden max-w-[10rem] truncate text-sm text-muted-foreground sm:inline">
                   {user.name}
                 </span>
+                <Link href="/account/profile">
+                  <Button type="button" variant="ghost" size="sm">
+                    Profile
+                  </Button>
+                </Link>
                 <Link href="/account/addresses">
                   <Button type="button" variant="ghost" size="sm">
                     Addresses

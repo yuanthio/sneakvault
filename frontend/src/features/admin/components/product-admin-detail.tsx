@@ -24,7 +24,6 @@ import {
 } from "../hooks";
 import { validateProductImageFile } from "../image-file";
 import { productSchema, variantSchema, type ProductValues, type VariantValues } from "../schemas";
-import { AdminNav } from "./admin-nav";
 
 type ProductAdminDetailProps = {
   productId: string;
@@ -77,13 +76,12 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
   }, [product, isActive, productForm]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12 sm:px-10">
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       <FadeIn>
         <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
           {product?.name ?? "Product"}
         </h1>
       </FadeIn>
-      <AdminNav />
 
       {productQuery.isError ? (
         <p className="text-sm text-destructive">{getErrorMessage(productQuery.error)}</p>
@@ -278,7 +276,7 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
           </section>
         </>
       ) : null}
-    </main>
+    </div>
   );
 }
 

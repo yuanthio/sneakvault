@@ -1,4 +1,4 @@
-import { AdminGuard, ProductAdminDetail } from "@/features/admin";
+import { ProductAdminDetail } from "@/features/admin";
 
 type AdminProductPageProps = {
   params: Promise<{ id: string }>;
@@ -6,9 +6,5 @@ type AdminProductPageProps = {
 
 export default async function AdminProductPage({ params }: AdminProductPageProps) {
   const { id } = await params;
-  return (
-    <AdminGuard>
-      <ProductAdminDetail productId={id} />
-    </AdminGuard>
-  );
+  return <ProductAdminDetail productId={id} />;
 }

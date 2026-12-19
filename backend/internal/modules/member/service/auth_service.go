@@ -180,6 +180,107 @@ func (s *AuthService) Logout(ctx context.Context, accessToken string, refreshTok
 	return nil
 }
 
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*dto.AuthTokensResponse, error) {
+	refreshToken = strings.TrimSpace(refreshToken)
+	if refreshToken == "" {
+		return nil, apperrors.Validation("refresh_token is required")
+	}
+
+	claims, err := middleware.ParseRefreshToken(s.jwt.Secret, refreshToken)
+	if err != nil {
+		s.log.Warn().Msg("refresh failed: invalid or expired token")
+		return nil, apperrors.Unauthorized("invalid or expired refresh token")
+	}
+
+	blacklisted, err := s.blacklist.IsBlacklisted(ctx, claims.ID)
+	if err != nil {
+		return nil, apperrors.Internal("failed to check refresh token blacklist", err)
+	}
+	if blacklisted {
+		s.log.Warn().Str("user_id", claims.UserID).Msg("refresh failed: revoked token")
+		return nil, apperrors.Unauthorized("refresh token has been revoked")
+	}
+
+	userID, err := uuid.Parse(claims.UserID)
+	if err != nil {
+		return nil, apperrors.Unauthorized("invalid refresh token")
+	}
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		s.log.Warn().Str("user_id", claims.UserID).Msg("refresh failed: user not found")
+		return nil, apperrors.Unauthorized("invalid or expired refresh token")
+	}
+
+	// Rotate first so a stolen copy of the old refresh token cannot be reused.
+	if err := s.blacklist.Blacklist(ctx, claims.ID, middleware.RemainingTTL(claims.ExpiresAt)); err != nil {
+		return nil, apperrors.Internal("failed to rotate refresh token", err)
+	}
+
+	tokens, err := s.issueTokens(user)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info().Str("user_id", user.ID.String()).Msg("refresh token rotated")
+	return tokens, nil
+}
+
+func (s *AuthService) GetProfile(ctx context.Context, userID uuid.UUID) (*dto.UserResponse, error) {
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	resp := toUserResponse(user)
+	return &resp, nil
+}
+
+func (s *AuthService) UpdateProfile(ctx context.Context, userID uuid.UUID, req dto.UpdateProfileRequest) (*dto.UserResponse, error) {
+	name := strings.TrimSpace(req.Name)
+	if len(name) < 2 {
+		return nil, apperrors.Validation("name must be at least 2 characters")
+	}
+	if err := s.users.UpdateName(ctx, userID, name); err != nil {
+		return nil, err
+	}
+	return s.GetProfile(ctx, userID)
+}
+
+func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error {
+	if req.CurrentPassword == req.NewPassword {
+		return apperrors.Validation("new password must be different from the current password")
+	}
+	if len(req.NewPassword) < 8 || len(req.NewPassword) > 72 {
+		return apperrors.Validation("new password must be between 8 and 72 characters")
+	}
+
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
+		s.log.Warn().Str("user_id", userID.String()).Msg("password change failed: bad current password")
+		return apperrors.Unauthorized("current password is incorrect")
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcryptCost)
+	if err != nil {
+		return apperrors.Internal("failed to hash password", err)
+	}
+	if err := s.users.UpdatePassword(ctx, userID, string(hash)); err != nil {
+		return err
+	}
+	s.log.Info().Str("user_id", userID.String()).Msg("member password changed")
+	return nil
+}
+
+func toUserResponse(user *entity.User) dto.UserResponse {
+	return dto.UserResponse{
+		ID:    user.ID.String(),
+		Name:  user.Name,
+		Email: user.Email,
+		Role:  user.Role,
+	}
+}
+
 func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, error) {
 	accessToken, _, accessExp, err := middleware.IssueAccessToken(
 		s.jwt.Secret,
@@ -210,11 +311,6 @@ func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, e
 		RefreshToken: refreshToken,
 		TokenType:    "Bearer",
 		ExpiresIn:    expiresIn,
-		User: dto.UserResponse{
-			ID:    user.ID.String(),
-			Name:  user.Name,
-			Email: user.Email,
-			Role:  user.Role,
-		},
+		User: toUserResponse(user),
 	}, nil
 }
