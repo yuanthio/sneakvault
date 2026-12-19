@@ -206,9 +206,12 @@ func (r *memoryCatalogRepo) UpdateVariant(_ context.Context, variant *entity.Pro
 	r.variants[variant.ID] = &clone
 	return nil
 }
-func (r *memoryCatalogRepo) AddProductImage(_ context.Context, image *entity.ProductImage) error {
+func (r *memoryCatalogRepo) AddProductImage(ctx context.Context, image *entity.ProductImage) error {
 	if r.images == nil {
 		r.images = map[uuid.UUID]*entity.ProductImage{}
+	}
+	if image.IsPrimary {
+		_ = r.ClearPrimaryImages(ctx, image.ProductID)
 	}
 	clone := *image
 	r.images[image.ID] = &clone
@@ -241,6 +244,45 @@ func (r *memoryCatalogRepo) ClearPrimaryImages(_ context.Context, productID uuid
 		}
 	}
 	return nil
+}
+func (r *memoryCatalogRepo) SetPrimaryImage(_ context.Context, productID, imageID uuid.UUID) error {
+	image, ok := r.images[imageID]
+	if !ok || image.ProductID != productID {
+		return apperrors.NotFound("product image not found")
+	}
+	for _, item := range r.images {
+		if item.ProductID == productID {
+			item.IsPrimary = item.ID == imageID
+		}
+	}
+	return nil
+}
+func (r *memoryCatalogRepo) CountProducts(context.Context) (int64, error) {
+	return int64(len(r.details)), nil
+}
+func (r *memoryCatalogRepo) ListLowStockVariants(_ context.Context, maxStock int) ([]contracts.LowStockVariant, error) {
+	items := make([]contracts.LowStockVariant, 0)
+	for _, variant := range r.variants {
+		if variant.Stock > maxStock {
+			continue
+		}
+		row := contracts.LowStockVariant{
+			ProductID: variant.ProductID,
+			VariantID: variant.ID,
+			Size:      variant.Size,
+			SKU:       variant.SKU,
+			Stock:     variant.Stock,
+		}
+		for _, detail := range r.details {
+			if detail.Product.ID == variant.ProductID {
+				row.ProductName = detail.Product.Name
+				row.ProductSlug = detail.Product.Slug
+				break
+			}
+		}
+		items = append(items, row)
+	}
+	return items, nil
 }
 
 func TestListCategoriesUsesCache(t *testing.T) {

@@ -61,18 +61,18 @@ type ProductDetail struct {
 
 // ProductListItem is a catalog card projection.
 type ProductListItem struct {
-	ID            uuid.UUID
-	CategoryID    uuid.UUID
-	CategorySlug  string
-	CategoryName  string
-	Name          string
-	Slug          string
-	Brand         string
-	BasePrice     int64
-	MinPrice      int64
-	MaxPrice      int64
-	TotalStock    int
-	PrimaryImage  string
-	IsActive      bool
-	CreatedAt     time.Time
+	ID           uuid.UUID
+	CategoryID   uuid.UUID
+	CategorySlug string
+	CategoryName string
+	Name         string
+	Slug         string
+	Brand        string
+	BasePrice    int64
+	MinPrice     int64
+	MaxPrice     int64
+	TotalStock   int
+	PrimaryImage string
+	IsActive     bool
+	CreatedAt    time.Time
 }

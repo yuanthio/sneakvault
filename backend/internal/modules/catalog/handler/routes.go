@@ -40,7 +40,7 @@ func RegisterAdminRoutes(
 		admin.POST("/products/:id/variants", adminHandler.CreateVariant)
 		admin.PUT("/variants/:variantId", adminHandler.UpdateVariant)
 		admin.POST("/products/:id/images", adminHandler.UploadImage)
+		admin.PUT("/products/:id/images/:imageId/primary", adminHandler.SetPrimaryImage)
 		admin.DELETE("/products/:id/images/:imageId", adminHandler.DeleteImage)
 	}
 }
-

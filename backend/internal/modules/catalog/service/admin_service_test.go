@@ -227,6 +227,110 @@ func TestAdminUploadAndDeleteProductImage(t *testing.T) {
 	}
 }
 
+func TestAdminReactivateProductInvalidatesCatalogCache(t *testing.T) {
+	repo := &memoryCatalogRepo{}
+	categoryID, productID := seedAdminProduct(repo)
+	cache := newMemoryCache()
+	catalog := NewCatalogService(repo, cache, zerolog.Nop())
+	admin := NewAdminCatalogService(repo, catalog, nil, zerolog.Nop())
+
+	if err := admin.DeactivateProduct(context.Background(), productID); err != nil {
+		t.Fatalf("deactivate: %v", err)
+	}
+	if err := cache.Set(context.Background(), categoriesCacheKey, "[]", time.Minute); err != nil {
+		t.Fatalf("seed categories cache: %v", err)
+	}
+	if err := cache.Set(context.Background(), productsFirstPageKey, "{}", time.Minute); err != nil {
+		t.Fatalf("seed products cache: %v", err)
+	}
+
+	active := true
+	if _, err := admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
+		CategoryID: categoryID.String(),
+		Name:       "Vault Runner Pro",
+		Brand:      "SneakVault",
+		BasePrice:  1499000,
+		IsActive:   &active,
+	}); err != nil {
+		t.Fatalf("reactivate: %v", err)
+	}
+	_, isActive, err := admin.GetProduct(context.Background(), productID)
+	if err != nil || !isActive {
+		t.Fatalf("expected reactivated product, active=%v err=%v", isActive, err)
+	}
+	if _, err := cache.Get(context.Background(), categoriesCacheKey); err == nil {
+		t.Fatal("expected categories cache invalidation")
+	}
+	if _, err := cache.Get(context.Background(), productsFirstPageKey); err == nil {
+		t.Fatal("expected products cache invalidation")
+	}
+}
+
+func TestAdminSetPrimaryImageKeepsSinglePrimary(t *testing.T) {
+	repo := &memoryCatalogRepo{}
+	_, productID := seedAdminProduct(repo)
+	admin := NewAdminCatalogService(repo, NewCatalogService(repo, newMemoryCache(), zerolog.Nop()), nil, zerolog.Nop())
+
+	firstID := uuid.New()
+	secondID := uuid.New()
+	if err := repo.AddProductImage(context.Background(), &entity.ProductImage{
+		ID: firstID, ProductID: productID, ImageURL: "http://localhost:9000/a.png", IsPrimary: true,
+	}); err != nil {
+		t.Fatalf("seed first image: %v", err)
+	}
+	if err := repo.AddProductImage(context.Background(), &entity.ProductImage{
+		ID: secondID, ProductID: productID, ImageURL: "http://localhost:9000/b.png", IsPrimary: false,
+	}); err != nil {
+		t.Fatalf("seed second image: %v", err)
+	}
+
+	updated, err := admin.SetPrimaryImage(context.Background(), productID, secondID)
+	if err != nil || !updated.IsPrimary || updated.ID != secondID.String() {
+		t.Fatalf("set primary: %#v err=%v", updated, err)
+	}
+	first, err := repo.GetProductImage(context.Background(), firstID)
+	if err != nil || first.IsPrimary {
+		t.Fatalf("previous primary should be cleared: %#v err=%v", first, err)
+	}
+	second, err := repo.GetProductImage(context.Background(), secondID)
+	if err != nil || !second.IsPrimary {
+		t.Fatalf("new primary missing: %#v err=%v", second, err)
+	}
+
+	_, err = admin.SetPrimaryImage(context.Background(), productID, uuid.New())
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindNotFound {
+		t.Fatalf("expected missing image, got %v", err)
+	}
+
+	otherProduct := uuid.New()
+	_, err = admin.SetPrimaryImage(context.Background(), otherProduct, secondID)
+	appErr, ok = apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindNotFound {
+		t.Fatalf("expected foreign product rejection, got %v", err)
+	}
+
+	thirdID := uuid.New()
+	if err := repo.AddProductImage(context.Background(), &entity.ProductImage{
+		ID: thirdID, ProductID: productID, ImageURL: "http://localhost:9000/c.png", IsPrimary: true,
+	}); err != nil {
+		t.Fatalf("upload replacement primary: %v", err)
+	}
+	primaryCount := 0
+	for _, image := range repo.images {
+		if image.ProductID == productID && image.IsPrimary {
+			primaryCount++
+		}
+	}
+	if primaryCount != 1 {
+		t.Fatalf("expected one primary image, got %d", primaryCount)
+	}
+	third, err := repo.GetProductImage(context.Background(), thirdID)
+	if err != nil || !third.IsPrimary {
+		t.Fatalf("replacement primary missing: %#v err=%v", third, err)
+	}
+}
+
 func TestProductObjectKeyFromURL(t *testing.T) {
 	t.Parallel()
 	key, ok := productObjectKeyFromURL("http://localhost:9000/sneakvault-products/products/abc/shoe.png")

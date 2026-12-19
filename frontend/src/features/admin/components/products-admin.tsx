@@ -20,6 +20,7 @@ import {
   useAdminProductsQuery,
   useCreateProductMutation,
   useDeactivateProductMutation,
+  useReactivateProductMutation,
 } from "../hooks";
 import { productSchema, type ProductValues } from "../schemas";
 
@@ -30,6 +31,7 @@ export function ProductsAdmin() {
   const productsQuery = useAdminProductsQuery(page, Boolean(accessToken));
   const createMutation = useCreateProductMutation();
   const deactivateMutation = useDeactivateProductMutation();
+  const reactivateMutation = useReactivateProductMutation();
   const form = useForm<ProductValues>({
     resolver: zodResolver(productSchema),
     defaultValues: {
@@ -122,6 +124,9 @@ export function ProductsAdmin() {
         </Button>
       </form>
 
+      {reactivateMutation.isError ? (
+        <p className="text-sm text-destructive">{getErrorMessage(reactivateMutation.error)}</p>
+      ) : null}
       <div className="space-y-3">
         {productsQuery.data?.items.map((product) => (
           <div key={product.id} className="flex flex-col gap-3 border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -150,7 +155,17 @@ export function ProductsAdmin() {
                 >
                   Deactivate
                 </Button>
-              ) : null}
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={reactivateMutation.isPending}
+                  onClick={() => reactivateMutation.mutate(product.id)}
+                >
+                  Reactivate
+                </Button>
+              )}
             </div>
           </div>
         ))}

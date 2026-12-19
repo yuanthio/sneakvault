@@ -10,6 +10,7 @@ import (
 
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	paymentdto "github.com/yuanthio/sneakvault/backend/internal/modules/payment/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
@@ -89,8 +90,11 @@ func (m *memoryOrders) GetByOrderNumberForUpdate(ctx context.Context, orderNumbe
 func (m *memoryOrders) ListByUserID(context.Context, uuid.UUID, int, int) ([]entity.Order, int64, error) {
 	return nil, 0, nil
 }
-func (m *memoryOrders) ListAll(context.Context, int, int) ([]entity.Order, int64, error) {
+func (m *memoryOrders) ListAll(context.Context, orderrepo.AdminOrderFilter, int, int) ([]entity.Order, int64, error) {
 	return nil, 0, nil
+}
+func (m *memoryOrders) CountByStatus(context.Context) (map[entity.Status]int64, error) {
+	return map[entity.Status]int64{}, nil
 }
 
 type memoryStock struct {

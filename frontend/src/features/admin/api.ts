@@ -1,9 +1,10 @@
 import { api } from "@/lib/api";
 
 import type { ApiSuccess, CatalogMeta, Category, ProductDetail } from "@/features/catalog";
-import type { OrderSummary } from "@/features/orders";
+import type { OrderDetail, OrderSummary } from "@/features/orders";
 
-import type { AdminProductDetail, AdminProductListItem } from "./types";
+import { buildAdminOrdersPath, type AdminOrderFilters } from "./order-filters";
+import type { AdminDashboard, AdminProductDetail, AdminProductListItem } from "./types";
 
 export async function createCategory(payload: {
   name: string;
@@ -86,9 +87,42 @@ export async function deleteProductImage(productId: string, imageId: string): Pr
   await api.delete(`/admin/products/${productId}/images/${imageId}`);
 }
 
-export async function listAdminOrders(page = 1, pageSize = 20): Promise<{ items: OrderSummary[]; meta?: CatalogMeta }> {
+export async function setPrimaryProductImage(productId: string, imageId: string): Promise<void> {
+  await api.put(`/admin/products/${productId}/images/${imageId}/primary`);
+}
+
+export async function reactivateProduct(id: string): Promise<void> {
+  const detail = await getAdminProduct(id);
+  await updateProduct(id, {
+    category_id: detail.product.category_id,
+    name: detail.product.name,
+    slug: detail.product.slug,
+    brand: detail.product.brand,
+    description: detail.product.description,
+    base_price: detail.product.base_price,
+    is_active: true,
+  });
+}
+
+export async function getAdminDashboard(): Promise<AdminDashboard> {
+  const { data } = await api.get<ApiSuccess<AdminDashboard>>("/admin/dashboard");
+  return data.data;
+}
+
+export async function listAdminOrders(
+  page = 1,
+  pageSize = 20,
+  filters: AdminOrderFilters = { status: "", orderNumber: "" },
+): Promise<{ items: OrderSummary[]; meta?: CatalogMeta }> {
   const { data } = await api.get<ApiSuccess<OrderSummary[]> & { meta?: CatalogMeta }>(
-    `/admin/orders?page=${page}&page_size=${pageSize}`,
+    buildAdminOrdersPath(page, pageSize, filters),
   );
   return { items: data.data, meta: data.meta };
+}
+
+export async function getAdminOrder(orderNumber: string): Promise<OrderDetail> {
+  const { data } = await api.get<ApiSuccess<OrderDetail>>(
+    `/admin/orders/${encodeURIComponent(orderNumber)}`,
+  );
+  return data.data;
 }

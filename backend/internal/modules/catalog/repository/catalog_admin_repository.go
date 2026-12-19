@@ -9,9 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
-	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
 func (r *catalogRepository) GetCategoryByID(ctx context.Context, id uuid.UUID) (*entity.Category, error) {
@@ -264,6 +265,21 @@ func (r *catalogRepository) AddProductImage(ctx context.Context, image *entity.P
 	if image.ID == uuid.Nil {
 		image.ID = uuid.New()
 	}
+	if !image.IsPrimary {
+		return r.insertProductImage(ctx, image)
+	}
+	return r.store.WithinTransaction(ctx, func(txCtx context.Context) error {
+		if err := r.lockProductImages(txCtx, image.ProductID); err != nil {
+			return err
+		}
+		if err := r.ClearPrimaryImages(txCtx, image.ProductID); err != nil {
+			return err
+		}
+		return r.insertProductImage(txCtx, image)
+	})
+}
+
+func (r *catalogRepository) insertProductImage(ctx context.Context, image *entity.ProductImage) error {
 	const q = `
 		INSERT INTO product_images (id, product_id, image_url, is_primary, sort_order)
 		VALUES ($1, $2, $3, $4, $5)
@@ -272,7 +288,7 @@ func (r *catalogRepository) AddProductImage(ctx context.Context, image *entity.P
 		ctx, q, image.ID, image.ProductID, image.ImageURL, image.IsPrimary, image.SortOrder,
 	)
 	if err != nil {
-		return apperrors.Internal("failed to save product image", err)
+		return mapUniqueConflict(err, "product already has a primary image", "failed to save product image")
 	}
 	return nil
 }
@@ -310,6 +326,106 @@ func (r *catalogRepository) ClearPrimaryImages(ctx context.Context, productID uu
 		return apperrors.Internal("failed to clear primary images", err)
 	}
 	return nil
+}
+
+func (r *catalogRepository) SetPrimaryImage(ctx context.Context, productID, imageID uuid.UUID) error {
+	return r.store.WithinTransaction(ctx, func(txCtx context.Context) error {
+		if err := r.lockProductImages(txCtx, productID); err != nil {
+			return err
+		}
+
+		image, err := r.GetProductImage(txCtx, imageID)
+		if err != nil {
+			return err
+		}
+		if image.ProductID != productID {
+			return apperrors.NotFound("product image not found")
+		}
+
+		if err := r.ClearPrimaryImages(txCtx, productID); err != nil {
+			return err
+		}
+		tag, err := r.store.QuerierFromContext(txCtx).Exec(
+			txCtx,
+			`UPDATE product_images SET is_primary = TRUE WHERE id = $1 AND product_id = $2`,
+			imageID,
+			productID,
+		)
+		if err != nil {
+			return mapUniqueConflict(err, "product already has a primary image", "failed to set primary image")
+		}
+		if tag.RowsAffected() == 0 {
+			return apperrors.NotFound("product image not found")
+		}
+		return nil
+	})
+}
+
+func (r *catalogRepository) lockProductImages(ctx context.Context, productID uuid.UUID) error {
+	// Lock gallery rows so concurrent primary changes serialize per product.
+	rows, err := r.store.QuerierFromContext(ctx).Query(
+		ctx,
+		`SELECT id FROM product_images WHERE product_id = $1 FOR UPDATE`,
+		productID,
+	)
+	if err != nil {
+		return apperrors.Internal("failed to lock product images", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return apperrors.Internal("failed to scan locked product image", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return apperrors.Internal("failed while locking product images", err)
+	}
+	return nil
+}
+
+func (r *catalogRepository) CountProducts(ctx context.Context) (int64, error) {
+	var total int64
+	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, `SELECT COUNT(*) FROM products`).Scan(&total); err != nil {
+		return 0, apperrors.Internal("failed to count products", err)
+	}
+	return total, nil
+}
+
+func (r *catalogRepository) ListLowStockVariants(ctx context.Context, maxStock int) ([]contracts.LowStockVariant, error) {
+	const q = `
+		SELECT v.id, v.product_id, p.name, p.slug, v.size, v.sku, v.stock
+		FROM product_variants v
+		JOIN products p ON p.id = v.product_id
+		WHERE v.stock <= $1
+		ORDER BY v.stock ASC, p.name ASC, v.size ASC
+	`
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, maxStock)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list low stock variants", err)
+	}
+	defer rows.Close()
+
+	items := make([]contracts.LowStockVariant, 0)
+	for rows.Next() {
+		var item contracts.LowStockVariant
+		if err := rows.Scan(
+			&item.VariantID,
+			&item.ProductID,
+			&item.ProductName,
+			&item.ProductSlug,
+			&item.Size,
+			&item.SKU,
+			&item.Stock,
+		); err != nil {
+			return nil, apperrors.Internal("failed to scan low stock variant", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed while iterating low stock variants", err)
+	}
+	return items, nil
 }
 
 func mapUniqueConflict(err error, conflictMsg, internalMsg string) error {

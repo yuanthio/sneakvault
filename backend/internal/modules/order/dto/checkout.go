@@ -17,11 +17,11 @@ type CheckoutItemRequest struct {
 
 // CheckoutResponse is returned after stock reservation and Snap token creation.
 type CheckoutResponse struct {
-	OrderNumber     string                `json:"order_number"`
-	Status          string                `json:"status"`
-	TotalAmount     int64                 `json:"total_amount"`
-	SnapToken       string                `json:"snap_token"`
-	SnapRedirectURL string                `json:"snap_redirect_url"`
+	OrderNumber     string                 `json:"order_number"`
+	Status          string                 `json:"status"`
+	TotalAmount     int64                  `json:"total_amount"`
+	SnapToken       string                 `json:"snap_token"`
+	SnapRedirectURL string                 `json:"snap_redirect_url"`
 	Items           []CheckoutItemResponse `json:"items"`
 }
 

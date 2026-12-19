@@ -199,9 +199,9 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Terapkan acuan **AntiSlopUI** + token brand SneakVault agar shell admin terasa khas (bukan dashboard generik), dengan Phosphor Icons dan motion ringan yang menghormati `prefers-reduced-motion`.
 - [x] Pertahankan `AdminGuard` + `AuthGuard`: member tetap diarahkan keluar dari `/admin*`, guest tetap diarahkan ke login. Jangan mengandalkan penyembunyian menu saja sebagai kontrol akses.
 - [x] Unit test helper navigasi admin (item menu, penanda rute aktif, pemetaan judul top bar) dengan Vitest.
-- [ ] Verifikasi di browser: login admin, navigasi sidebar ke semua halaman admin, top bar + sign out, sidebar mobile, member `/admin` tetap tertolak, dan halaman toko member tetap memakai `SiteHeader` semula.
+- [x] Verifikasi di browser: login admin, navigasi sidebar ke semua halaman admin, top bar + sign out, sidebar mobile, member `/admin` tetap tertolak, dan halaman toko member tetap memakai `SiteHeader` semula.
 
-**Catatan Fase 8:** rute `/admin*` pindah ke grup `(admin)` dengan shell gelap + aksen brand. Fitur CRUD kategori/produk/stok/gambar dan pemantauan order Fase 7 tidak diubah kecuali penyesuaian layout. Backend RBAC tidak berubah. Verifikasi visual browser ditunda ke pengecekan manual.
+**Catatan Fase 8:** rute `/admin*` pindah ke grup `(admin)` dengan shell gelap + aksen brand. Fitur CRUD kategori/produk/stok/gambar dan pemantauan order Fase 7 tidak diubah kecuali penyesuaian layout. Backend RBAC tidak berubah. Verifikasi visual browser sudah dicek manual dan aman.
 
 ---
 
@@ -236,22 +236,22 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Mengisi shell admin Fase 8 dengan kerjaan pengelola toko sesuai PRD §4.5. Kerjakan backend dulu, lalu frontend.
 
 ### 10A — Backend (`backend/internal/modules/catalog` & `order`)
-- [ ] Perluas `GET /api/v1/admin/orders` dengan filter `status`, pencarian `order_number`, dan *pagination* yang sudah ada.
-- [ ] Implementasikan `GET /api/v1/admin/orders/:order_number` (item, snapshot alamat, pembayaran, status) khusus admin.
-- [ ] Implementasikan `GET /api/v1/admin/dashboard`: jumlah produk, order per status, daftar varian `stock <= 3`.
-- [ ] Pastikan `PUT /api/v1/admin/products/:id` dapat mengaktifkan ulang produk (`is_active = true`) dan invalidasi cache katalog.
-- [ ] Implementasikan `PUT /api/v1/admin/products/:id/images/:imageId/primary` sehingga hanya satu foto utama per produk.
-- [ ] Perbarui Swagger rute admin baru.
-- [ ] Unit test filter/detail order admin, dashboard stok menipis, reaktivasi produk, dan set foto utama.
+- [x] Perluas `GET /api/v1/admin/orders` dengan filter `status`, pencarian `order_number`, dan *pagination* yang sudah ada.
+- [x] Implementasikan `GET /api/v1/admin/orders/:order_number` (item, snapshot alamat, pembayaran, status) khusus admin.
+- [x] Implementasikan `GET /api/v1/admin/dashboard`: jumlah produk, order per status, daftar varian `stock <= 3`.
+- [x] Pastikan `PUT /api/v1/admin/products/:id` dapat mengaktifkan ulang produk (`is_active = true`) dan invalidasi cache katalog.
+- [x] Implementasikan `PUT /api/v1/admin/products/:id/images/:imageId/primary` sehingga hanya satu foto utama per produk (transaksi + unique index parsial).
+- [x] Perbarui Swagger rute admin baru.
+- [x] Unit test filter/detail order admin, dashboard stok menipis, reaktivasi produk, dan set foto utama.
 
 ### 10B — Frontend (`frontend/src/features/admin`)
-- [ ] Perluas Overview: kartu ringkasan + daftar stok menipis, tautan ke produk terkait.
-- [ ] Tambah filter status dan pencarian nomor order di `/admin/orders`.
-- [ ] Buat halaman detail order admin `/admin/orders/[orderNumber]`.
-- [ ] Tambah aksi aktifkan ulang produk nonaktif di daftar/detail produk.
-- [ ] Tambah aksi “Set as primary” pada galeri foto produk.
-- [ ] Unit test helper filter order admin dan label stok menipis.
-- [ ] Verifikasi di browser: dashboard, filter/detail order, reaktivasi produk, foto utama, member tetap ditolak dari `/admin*`.
+- [x] Perluas Overview: kartu ringkasan + daftar stok menipis, tautan ke produk terkait.
+- [x] Tambah filter status dan pencarian nomor order di `/admin/orders`.
+- [x] Buat halaman detail order admin `/admin/orders/[orderNumber]`.
+- [x] Tambah aksi aktifkan ulang produk nonaktif di daftar/detail produk.
+- [x] Tambah aksi “Set as primary” pada galeri foto produk.
+- [x] Unit test helper filter order admin dan label stok menipis.
+- [x] Verifikasi di browser: dashboard, filter/detail order, reaktivasi produk, foto utama, member tetap ditolak dari `/admin*`.
 
 **Catatan Fase 10:** RBAC `RequireAdmin` tetap wajib di backend. Jangan mengandalkan penyembunyian menu frontend.
 

@@ -112,17 +112,61 @@ func (h *OrderHandler) Get(c *gin.Context) {
 // @Produce json
 // @Param page query int false "Page number"
 // @Param page_size query int false "Page size"
+// @Param status query string false "Order status filter"
+// @Param order_number query string false "Order number search"
 // @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
 // @Failure 401 {object} map[string]interface{}
 // @Failure 403 {object} map[string]interface{}
 // @Router /admin/orders [get]
 func (h *OrderHandler) ListAllAdmin(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-	items, meta, err := h.orders.ListAll(c.Request.Context(), page, pageSize)
+	items, meta, err := h.orders.ListAll(c.Request.Context(), dto.AdminOrderListQuery{
+		Status:      c.Query("status"),
+		OrderNumber: c.Query("order_number"),
+	}, page, pageSize)
 	if err != nil {
 		response.Fail(c, err)
 		return
 	}
 	response.JSONWithMeta(c, http.StatusOK, items, meta)
+}
+
+// GetAdmin godoc
+// @Summary Get store order detail
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Param order_number path string true "Order number"
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Router /admin/orders/{order_number} [get]
+func (h *OrderHandler) GetAdmin(c *gin.Context) {
+	detail, err := h.orders.GetAdmin(c.Request.Context(), c.Param("order_number"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
+// Dashboard godoc
+// @Summary Admin store dashboard
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Router /admin/dashboard [get]
+func (h *OrderHandler) Dashboard(c *gin.Context) {
+	payload, err := h.orders.Dashboard(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, payload)
 }

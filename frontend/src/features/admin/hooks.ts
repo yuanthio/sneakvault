@@ -12,19 +12,26 @@ import {
   deactivateProduct,
   deleteCategory,
   deleteProductImage,
+  getAdminDashboard,
+  getAdminOrder,
   getAdminProduct,
   listAdminOrders,
   listAdminProducts,
+  reactivateProduct,
+  setPrimaryProductImage,
   updateCategory,
   updateProduct,
   updateVariant,
   uploadProductImage,
 } from "./api";
+import type { AdminOrderFilters } from "./order-filters";
 
 export const adminKeys = {
   products: (page: number) => ["admin", "products", page] as const,
   product: (id: string) => ["admin", "products", id] as const,
-  orders: (page: number) => ["admin", "orders", page] as const,
+  orders: (page: number, filters: AdminOrderFilters) => ["admin", "orders", page, filters] as const,
+  order: (orderNumber: string) => ["admin", "orders", orderNumber] as const,
+  dashboard: ["admin", "dashboard"] as const,
   categories: ["admin", "categories"] as const,
 };
 
@@ -57,11 +64,27 @@ export function useAdminProductQuery(id: string, enabled: boolean) {
   });
 }
 
-export function useAdminOrdersQuery(page: number, enabled: boolean) {
+export function useAdminDashboardQuery(enabled: boolean) {
   return useQuery({
-    queryKey: adminKeys.orders(page),
-    queryFn: () => listAdminOrders(page),
+    queryKey: adminKeys.dashboard,
+    queryFn: getAdminDashboard,
     enabled,
+  });
+}
+
+export function useAdminOrdersQuery(page: number, filters: AdminOrderFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.orders(page, filters),
+    queryFn: () => listAdminOrders(page, 20, filters),
+    enabled,
+  });
+}
+
+export function useAdminOrderQuery(orderNumber: string, enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.order(orderNumber),
+    queryFn: () => getAdminOrder(orderNumber),
+    enabled: enabled && Boolean(orderNumber),
   });
 }
 
@@ -103,7 +126,10 @@ export function useCreateProductMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createProduct,
-    onSuccess: () => invalidateCatalog(queryClient),
+    onSuccess: () => {
+      invalidateCatalog(queryClient);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+    },
   });
 }
 
@@ -114,6 +140,7 @@ export function useUpdateProductMutation(id: string) {
     onSuccess: () => {
       invalidateCatalog(queryClient);
       void queryClient.invalidateQueries({ queryKey: adminKeys.product(id) });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
     },
   });
 }
@@ -122,7 +149,22 @@ export function useDeactivateProductMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: deactivateProduct,
-    onSuccess: () => invalidateCatalog(queryClient),
+    onSuccess: () => {
+      invalidateCatalog(queryClient);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+    },
+  });
+}
+
+export function useReactivateProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: reactivateProduct,
+    onSuccess: (_data, productId) => {
+      invalidateCatalog(queryClient);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+    },
   });
 }
 
@@ -134,6 +176,7 @@ export function useCreateVariantMutation(productId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
       invalidateCatalog(queryClient);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
     },
   });
 }
@@ -151,6 +194,7 @@ export function useUpdateVariantMutation(productId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
       invalidateCatalog(queryClient);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
     },
   });
 }
@@ -171,6 +215,17 @@ export function useDeleteImageMutation(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (imageId: string) => deleteProductImage(productId, imageId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
+      invalidateCatalog(queryClient);
+    },
+  });
+}
+
+export function useSetPrimaryImageMutation(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (imageId: string) => setPrimaryProductImage(productId, imageId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
       invalidateCatalog(queryClient);

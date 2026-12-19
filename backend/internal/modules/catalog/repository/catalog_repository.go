@@ -44,6 +44,10 @@ type CatalogRepository interface {
 	GetProductImage(ctx context.Context, imageID uuid.UUID) (*entity.ProductImage, error)
 	DeleteProductImage(ctx context.Context, imageID uuid.UUID) error
 	ClearPrimaryImages(ctx context.Context, productID uuid.UUID) error
+	SetPrimaryImage(ctx context.Context, productID, imageID uuid.UUID) error
+
+	CountProducts(ctx context.Context) (int64, error)
+	ListLowStockVariants(ctx context.Context, maxStock int) ([]contracts.LowStockVariant, error)
 }
 
 type catalogRepository struct {

@@ -6,16 +6,40 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 )
 
+// AdminOrderListQuery filters the admin order list.
+type AdminOrderListQuery struct {
+	Status      string
+	OrderNumber string
+}
+
+// AdminDashboard is returned by GET /admin/dashboard.
+type AdminDashboard struct {
+	ProductCount   int64             `json:"product_count"`
+	OrdersByStatus map[string]int64  `json:"orders_by_status"`
+	LowStock       []LowStockVariant `json:"low_stock"`
+}
+
+// LowStockVariant is a size row at or below the dashboard stock threshold.
+type LowStockVariant struct {
+	ProductID   string `json:"product_id"`
+	ProductName string `json:"product_name"`
+	ProductSlug string `json:"product_slug"`
+	VariantID   string `json:"variant_id"`
+	Size        string `json:"size"`
+	SKU         string `json:"sku"`
+	Stock       int    `json:"stock"`
+}
+
 // OrderSummary is returned by GET /orders (list).
 type OrderSummary struct {
-	OrderNumber     string    `json:"order_number"`
-	Status          string    `json:"status"`
-	TotalAmount     int64     `json:"total_amount"`
-	PaymentType     string    `json:"payment_type,omitempty"`
-	ItemCount       int       `json:"item_count"`
-	CreatedAt       time.Time `json:"created_at"`
-	PaidAt          *time.Time `json:"paid_at,omitempty"`
-	CanContinuePay  bool      `json:"can_continue_pay"`
+	OrderNumber    string     `json:"order_number"`
+	Status         string     `json:"status"`
+	TotalAmount    int64      `json:"total_amount"`
+	PaymentType    string     `json:"payment_type,omitempty"`
+	ItemCount      int        `json:"item_count"`
+	CreatedAt      time.Time  `json:"created_at"`
+	PaidAt         *time.Time `json:"paid_at,omitempty"`
+	CanContinuePay bool       `json:"can_continue_pay"`
 }
 
 // OrderDetail is returned by GET /orders/:order_number.

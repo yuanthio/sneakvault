@@ -35,6 +35,8 @@ type SnapPayment interface {
 	CreateSnapTransaction(ctx context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error)
 }
 
+const defaultLowStockThreshold = 3
+
 // OrderService orchestrates atomic checkout: lock stock, persist PENDING order, create Snap.
 type OrderService struct {
 	orders    repository.OrderRepository
@@ -42,6 +44,7 @@ type OrderService struct {
 	users     UserReader
 	variants  catalogcontracts.VariantReader
 	stock     catalogcontracts.StockReserver
+	inventory catalogcontracts.InventoryReader
 	payments  SnapPayment
 	tx        postgres.TransactionManager
 	log       zerolog.Logger
@@ -53,6 +56,7 @@ func NewOrderService(
 	users UserReader,
 	variants catalogcontracts.VariantReader,
 	stock catalogcontracts.StockReserver,
+	inventory catalogcontracts.InventoryReader,
 	payments SnapPayment,
 	tx postgres.TransactionManager,
 	log zerolog.Logger,
@@ -63,6 +67,7 @@ func NewOrderService(
 		users:     users,
 		variants:  variants,
 		stock:     stock,
+		inventory: inventory,
 		payments:  payments,
 		tx:        tx,
 		log:       log,
@@ -80,13 +85,90 @@ func (s *OrderService) List(ctx context.Context, userID uuid.UUID, page, pageSiz
 }
 
 // ListAll returns a page of store orders for admin monitoring.
-func (s *OrderService) ListAll(ctx context.Context, page, pageSize int) ([]dto.OrderSummary, response.Meta, error) {
+func (s *OrderService) ListAll(ctx context.Context, query dto.AdminOrderListQuery, page, pageSize int) ([]dto.OrderSummary, response.Meta, error) {
+	filter, err := normalizeAdminOrderFilter(query)
+	if err != nil {
+		return nil, response.Meta{}, err
+	}
 	pagination := response.NormalizePagination(page, pageSize)
-	orders, total, err := s.orders.ListAll(ctx, pagination.PageSize, pagination.Offset())
+	orders, total, err := s.orders.ListAll(ctx, filter, pagination.PageSize, pagination.Offset())
 	if err != nil {
 		return nil, response.Meta{}, err
 	}
 	return summarizeOrders(orders), response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
+}
+
+// GetAdmin returns one store order without member ownership checks.
+func (s *OrderService) GetAdmin(ctx context.Context, orderNumber string) (*dto.OrderDetail, error) {
+	orderNumber = strings.TrimSpace(orderNumber)
+	if orderNumber == "" {
+		return nil, apperrors.Validation("order_number is required")
+	}
+	order, err := s.orders.GetByOrderNumber(ctx, orderNumber)
+	if err != nil {
+		return nil, err
+	}
+	detail := dto.ToOrderDetail(*order)
+	return &detail, nil
+}
+
+// Dashboard returns product count, orders by status, and low-stock size variants.
+func (s *OrderService) Dashboard(ctx context.Context) (*dto.AdminDashboard, error) {
+	if s.inventory == nil {
+		return nil, apperrors.Internal("catalog inventory reader is not configured", nil)
+	}
+	productCount, err := s.inventory.CountProducts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	statusCounts, err := s.orders.CountByStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lowStock, err := s.inventory.ListLowStockVariants(ctx, defaultLowStockThreshold)
+	if err != nil {
+		return nil, err
+	}
+
+	ordersByStatus := make(map[string]int64, len(entity.KnownStatuses()))
+	for _, status := range entity.KnownStatuses() {
+		ordersByStatus[string(status)] = statusCounts[status]
+	}
+
+	items := make([]dto.LowStockVariant, 0, len(lowStock))
+	for _, row := range lowStock {
+		items = append(items, dto.LowStockVariant{
+			ProductID:   row.ProductID.String(),
+			ProductName: row.ProductName,
+			ProductSlug: row.ProductSlug,
+			VariantID:   row.VariantID.String(),
+			Size:        row.Size,
+			SKU:         row.SKU,
+			Stock:       row.Stock,
+		})
+	}
+
+	return &dto.AdminDashboard{
+		ProductCount:   productCount,
+		OrdersByStatus: ordersByStatus,
+		LowStock:       items,
+	}, nil
+}
+
+func normalizeAdminOrderFilter(query dto.AdminOrderListQuery) (repository.AdminOrderFilter, error) {
+	filter := repository.AdminOrderFilter{
+		OrderNumber: strings.TrimSpace(query.OrderNumber),
+	}
+	status := strings.ToUpper(strings.TrimSpace(query.Status))
+	if status == "" {
+		return filter, nil
+	}
+	parsed, ok := entity.ParseStatus(status)
+	if !ok {
+		return repository.AdminOrderFilter{}, apperrors.Validation("invalid order status")
+	}
+	filter.Status = string(parsed)
+	return filter, nil
 }
 
 func summarizeOrders(orders []entity.Order) []dto.OrderSummary {

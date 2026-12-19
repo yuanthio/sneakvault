@@ -170,7 +170,7 @@ func (h *AdminCatalogHandler) CreateProduct(c *gin.Context) {
 }
 
 // UpdateProduct godoc
-// @Summary Update a footwear product
+// @Summary Update a footwear product, including reactivation
 // @Tags admin
 // @Security BearerAuth
 // @Accept json
@@ -326,6 +326,34 @@ func (h *AdminCatalogHandler) UploadImage(c *gin.Context) {
 		return
 	}
 	response.Created(c, item)
+}
+
+// SetPrimaryImage godoc
+// @Summary Mark a product image as the primary photo
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Product ID"
+// @Param imageId path string true "Image ID"
+// @Success 200 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Router /admin/products/{id}/images/{imageId}/primary [put]
+func (h *AdminCatalogHandler) SetPrimaryImage(c *gin.Context) {
+	productID, ok := parseUUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	imageID, ok := parseUUIDParam(c, "imageId")
+	if !ok {
+		return
+	}
+	item, err := h.admin.SetPrimaryImage(c.Request.Context(), productID, imageID)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, item)
 }
 
 // DeleteImage godoc

@@ -37,4 +37,8 @@ describe("getAdminPageTitle", () => {
   it("uses Product for a product detail route", () => {
     expect(getAdminPageTitle("/admin/products/11111111-1111-1111-1111-111111111101")).toBe("Product");
   });
+
+  it("uses Order for an order detail route", () => {
+    expect(getAdminPageTitle("/admin/orders/SV-20261219081827-BE00746B")).toBe("Order");
+  });
 });

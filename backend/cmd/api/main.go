@@ -39,7 +39,7 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.9.0
+// @version 0.10.0
 // @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, and member account).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
@@ -107,6 +107,7 @@ func main() {
 		orderRepository,
 		addressRepo,
 		userRepo,
+		catalogService,
 		catalogService,
 		catalogService,
 		paymentService,
@@ -212,7 +213,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.9.0-phase9",
+			"version": "0.10.0-phase10",
 			"checks":  checks,
 		}
 		if !healthy {

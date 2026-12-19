@@ -68,6 +68,7 @@ func TestConcurrentCheckoutAntiOverselling(t *testing.T) {
 		userLookup{store: store},
 		catalogService,
 		catalogService,
+		catalogService,
 		stubSnap{},
 		store,
 		zerolog.Nop(),

@@ -15,8 +15,8 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/repository"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
-	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
 const (
@@ -38,8 +38,9 @@ func NewCatalogService(repo repository.CatalogRepository, cache redis.CacheStore
 
 // Ensure CatalogService satisfies cross-module contracts.
 var (
-	_ contracts.VariantReader = (*CatalogService)(nil)
-	_ contracts.StockReserver = (*CatalogService)(nil)
+	_ contracts.VariantReader   = (*CatalogService)(nil)
+	_ contracts.StockReserver   = (*CatalogService)(nil)
+	_ contracts.InventoryReader = (*CatalogService)(nil)
 )
 
 func (s *CatalogService) ListCategories(ctx context.Context) ([]dto.CategoryResponse, error) {
@@ -129,6 +130,17 @@ func (s *CatalogService) GetProductBySlug(ctx context.Context, slug string) (*dt
 
 func (s *CatalogService) GetVariantByID(ctx context.Context, variantID uuid.UUID) (*entity.ProductVariant, error) {
 	return s.repo.GetVariantByID(ctx, variantID)
+}
+
+func (s *CatalogService) CountProducts(ctx context.Context) (int64, error) {
+	return s.repo.CountProducts(ctx)
+}
+
+func (s *CatalogService) ListLowStockVariants(ctx context.Context, maxStock int) ([]contracts.LowStockVariant, error) {
+	if maxStock < 0 {
+		return nil, apperrors.Validation("max stock must be >= 0")
+	}
+	return s.repo.ListLowStockVariants(ctx, maxStock)
 }
 
 func (s *CatalogService) GetVariantSellable(ctx context.Context, variantID uuid.UUID) (*contracts.SellableVariant, error) {

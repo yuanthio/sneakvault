@@ -15,8 +15,8 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/repository"
 	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
-	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
 // AdminCatalogService manages store catalog writes for admin users.
@@ -205,12 +205,6 @@ func (s *AdminCatalogService) UploadProductImage(
 		return nil, apperrors.Internal("failed to store product image", err)
 	}
 
-	if isPrimary {
-		if err := s.repo.ClearPrimaryImages(ctx, productID); err != nil {
-			return nil, err
-		}
-	}
-
 	record := &entity.ProductImage{
 		ID:        uuid.New(),
 		ProductID: productID,
@@ -218,6 +212,7 @@ func (s *AdminCatalogService) UploadProductImage(
 		IsPrimary: isPrimary,
 		SortOrder: 0,
 	}
+	// Primary uploads clear the previous flag in the same repository transaction.
 	if err := s.repo.AddProductImage(ctx, record); err != nil {
 		return nil, err
 	}
@@ -228,6 +223,29 @@ func (s *AdminCatalogService) UploadProductImage(
 		ImageURL:  record.ImageURL,
 		IsPrimary: record.IsPrimary,
 		SortOrder: record.SortOrder,
+	}, nil
+}
+
+func (s *AdminCatalogService) SetPrimaryImage(ctx context.Context, productID, imageID uuid.UUID) (*dto.ProductImageResponse, error) {
+	if _, err := s.repo.GetProductByID(ctx, productID); err != nil {
+		return nil, err
+	}
+	image, err := s.repo.GetProductImage(ctx, imageID)
+	if err != nil {
+		return nil, err
+	}
+	if image.ProductID != productID {
+		return nil, apperrors.NotFound("product image not found")
+	}
+	if err := s.repo.SetPrimaryImage(ctx, productID, imageID); err != nil {
+		return nil, err
+	}
+	s.invalidate(ctx)
+	return &dto.ProductImageResponse{
+		ID:        image.ID.String(),
+		ImageURL:  image.ImageURL,
+		IsPrimary: true,
+		SortOrder: image.SortOrder,
 	}, nil
 }
 

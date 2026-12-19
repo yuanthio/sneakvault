@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,7 +26,14 @@ type OrderRepository interface {
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
 	ListByUserID(ctx context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error)
-	ListAll(ctx context.Context, limit, offset int) ([]entity.Order, int64, error)
+	ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error)
+	CountByStatus(ctx context.Context) (map[entity.Status]int64, error)
+}
+
+// AdminOrderFilter narrows the store-wide order list.
+type AdminOrderFilter struct {
+	Status      string
+	OrderNumber string
 }
 
 type orderRepository struct {
@@ -230,24 +239,78 @@ func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID, li
 	return orders, total, nil
 }
 
-func (r *orderRepository) ListAll(ctx context.Context, limit, offset int) ([]entity.Order, int64, error) {
+func (r *orderRepository) ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error) {
+	where, args := adminOrderWhere(filter)
+	countSQL := `SELECT COUNT(*) FROM orders` + where
 	var total int64
-	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, `SELECT COUNT(*) FROM orders`).Scan(&total); err != nil {
+	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, apperrors.Internal("failed to count orders", err)
 	}
-	const q = `
+
+	limitPlaceholder := len(args) + 1
+	offsetPlaceholder := len(args) + 2
+	listSQL := fmt.Sprintf(`
 		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
 			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
 			paid_at, created_at, updated_at
 		FROM orders
+		%s
 		ORDER BY created_at DESC
-		LIMIT $1 OFFSET $2
-	`
-	orders, err := r.scanOrderPage(ctx, q, limit, offset)
+		LIMIT $%d OFFSET $%d
+	`, where, limitPlaceholder, offsetPlaceholder)
+	listArgs := append(append([]any{}, args...), limit, offset)
+	orders, err := r.scanOrderPage(ctx, listSQL, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
 	return orders, total, nil
+}
+
+func (r *orderRepository) CountByStatus(ctx context.Context) (map[entity.Status]int64, error) {
+	const q = `SELECT status, COUNT(*) FROM orders GROUP BY status`
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q)
+	if err != nil {
+		return nil, apperrors.Internal("failed to count orders by status", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[entity.Status]int64)
+	for rows.Next() {
+		var (
+			status string
+			total  int64
+		)
+		if err := rows.Scan(&status, &total); err != nil {
+			return nil, apperrors.Internal("failed to scan order status count", err)
+		}
+		counts[entity.Status(status)] = total
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed while iterating order status counts", err)
+	}
+	return counts, nil
+}
+
+func adminOrderWhere(filter AdminOrderFilter) (string, []any) {
+	clauses := make([]string, 0, 2)
+	args := make([]any, 0, 2)
+	if status := strings.TrimSpace(filter.Status); status != "" {
+		args = append(args, status)
+		clauses = append(clauses, fmt.Sprintf("status = $%d", len(args)))
+	}
+	if orderNumber := strings.TrimSpace(filter.OrderNumber); orderNumber != "" {
+		args = append(args, "%"+escapeLike(orderNumber)+"%")
+		clauses = append(clauses, fmt.Sprintf(`order_number ILIKE $%d ESCAPE '\'`, len(args)))
+	}
+	if len(clauses) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), args
+}
+
+func escapeLike(value string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return replacer.Replace(value)
 }
 
 func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args ...any) ([]entity.Order, error) {

@@ -21,6 +21,23 @@ type StockReserver interface {
 	ReleaseStock(ctx context.Context, variantID uuid.UUID, quantity int) error
 }
 
+// InventoryReader exposes catalog counts and low-stock rows for the admin dashboard.
+type InventoryReader interface {
+	CountProducts(ctx context.Context) (int64, error)
+	ListLowStockVariants(ctx context.Context, maxStock int) ([]LowStockVariant, error)
+}
+
+// LowStockVariant is a size-level stock row used by the admin dashboard.
+type LowStockVariant struct {
+	ProductID   uuid.UUID
+	ProductName string
+	ProductSlug string
+	VariantID   uuid.UUID
+	Size        string
+	SKU         string
+	Stock       int
+}
+
 // SellableVariant carries the fields order/checkout needs without leaking SQL.
 type SellableVariant struct {
 	Variant     entity.ProductVariant

@@ -17,6 +17,22 @@ const (
 	StatusCancelled Status = "CANCELLED"
 )
 
+// KnownStatuses returns the payment lifecycle statuses currently persisted.
+func KnownStatuses() []Status {
+	return []Status{StatusPending, StatusPaid, StatusExpired, StatusFailed, StatusCancelled}
+}
+
+// ParseStatus normalizes and validates a stored order status.
+func ParseStatus(raw string) (Status, bool) {
+	status := Status(raw)
+	for _, known := range KnownStatuses() {
+		if status == known {
+			return status, true
+		}
+	}
+	return "", false
+}
+
 // ShippingAddressSnapshot freezes the destination chosen at checkout.
 type ShippingAddressSnapshot struct {
 	RecipientName string `json:"recipient_name"`
@@ -45,14 +61,14 @@ type Order struct {
 
 // OrderItem is a frozen line of a purchased shoe size variant.
 type OrderItem struct {
-	ID                 uuid.UUID
-	OrderID            uuid.UUID
-	ProductVariantID   uuid.UUID
+	ID                  uuid.UUID
+	OrderID             uuid.UUID
+	ProductVariantID    uuid.UUID
 	ProductNameSnapshot string
-	SizeSnapshot       string
-	UnitPrice          int64
-	Quantity           int
-	Subtotal           int64
+	SizeSnapshot        string
+	UnitPrice           int64
+	Quantity            int
+	Subtotal            int64
 }
 
 // BelongsTo reports whether the order is owned by userID.

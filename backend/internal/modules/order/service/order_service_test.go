@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,13 +16,14 @@ import (
 	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
 
 type memoryOrderRepo struct {
-	orders           map[uuid.UUID]*entity.Order
-	failSnapUpdate   bool
+	orders         map[uuid.UUID]*entity.Order
+	failSnapUpdate bool
 }
 
 func newMemoryOrderRepo() *memoryOrderRepo {
@@ -114,14 +116,29 @@ func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID, limi
 	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
 }
 
-func (r *memoryOrderRepo) ListAll(_ context.Context, limit, offset int) ([]entity.Order, int64, error) {
+func (r *memoryOrderRepo) ListAll(_ context.Context, filter repository.AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error) {
 	matched := make([]entity.Order, 0, len(r.orders))
+	needle := strings.ToLower(strings.TrimSpace(filter.OrderNumber))
 	for _, order := range r.orders {
+		if filter.Status != "" && string(order.Status) != filter.Status {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(order.OrderNumber), needle) {
+			continue
+		}
 		clone := *order
 		clone.Items = append([]entity.OrderItem(nil), order.Items...)
 		matched = append(matched, clone)
 	}
 	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
+}
+
+func (r *memoryOrderRepo) CountByStatus(_ context.Context) (map[entity.Status]int64, error) {
+	counts := make(map[entity.Status]int64)
+	for _, order := range r.orders {
+		counts[order.Status]++
+	}
+	return counts, nil
 }
 
 func paginateOrders(orders []entity.Order, limit, offset int) []entity.Order {
@@ -272,6 +289,7 @@ func TestCheckoutCalculatesTotalFromCatalogPrices(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		snap,
 		passthroughTX{},
 		zerolog.Nop(),
@@ -319,6 +337,7 @@ func TestCheckoutRejectsInsufficientStock(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -357,6 +376,7 @@ func TestCheckoutIgnoresClientPriceAndMergesDuplicateVariants(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -400,6 +420,7 @@ func TestCheckoutCompensatesWhenSnapFails(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{err: errors.New("midtrans down")},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -440,6 +461,7 @@ func TestCheckoutCompensatesWhenSnapPersistFails(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "tok", RedirectURL: "https://snap.test"}},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -477,6 +499,7 @@ func TestCheckoutRejectsInactiveProduct(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -506,6 +529,7 @@ func TestCheckoutRejectsEmptyItemsAndForeignAddress(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: userID, Name: "Ada", Email: "ada@example.com"}},
 		catalog,
 		catalog,
+		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -555,6 +579,7 @@ func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: owner}},
 		newMemoryCatalog(),
 		newMemoryCatalog(),
+		nil,
 		&stubSnap{},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -579,7 +604,7 @@ func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 		t.Fatalf("expected forbidden, got %#v", err)
 	}
 
-	all, allMeta, err := svc.ListAll(context.Background(), 1, 20)
+	all, allMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{}, 1, 20)
 	if err != nil || len(all) != 1 || allMeta.TotalItems != 1 {
 		t.Fatalf("admin list: %#v meta=%#v err=%v", all, allMeta, err)
 	}
@@ -608,6 +633,7 @@ func TestOrderListPaginatesMemberAndAdmin(t *testing.T) {
 		stubUserReader{user: &memberentity.User{ID: owner}},
 		newMemoryCatalog(),
 		newMemoryCatalog(),
+		nil,
 		&stubSnap{},
 		passthroughTX{},
 		zerolog.Nop(),
@@ -618,8 +644,149 @@ func TestOrderListPaginatesMemberAndAdmin(t *testing.T) {
 		t.Fatalf("member page: %#v meta=%#v err=%v", page, meta, err)
 	}
 
-	adminPage, adminMeta, err := svc.ListAll(context.Background(), 3, 1)
+	adminPage, adminMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{}, 3, 1)
 	if err != nil || len(adminPage) != 1 || adminMeta.Page != 3 || adminMeta.TotalItems != 3 || adminMeta.TotalPages != 3 {
 		t.Fatalf("admin page: %#v meta=%#v err=%v", adminPage, adminMeta, err)
+	}
+}
+
+func TestAdminListOrdersFiltersByStatusAndOrderNumber(t *testing.T) {
+	orders := newMemoryOrderRepo()
+	owner := uuid.New()
+	seed := []*entity.Order{
+		{ID: uuid.New(), OrderNumber: "SV-PAID-100", UserID: owner, TotalAmount: 100_000, Status: entity.StatusPaid, Items: []entity.OrderItem{{Quantity: 1}}},
+		{ID: uuid.New(), OrderNumber: "SV-PEND-200", UserID: owner, TotalAmount: 200_000, Status: entity.StatusPending, Items: []entity.OrderItem{{Quantity: 1}}},
+		{ID: uuid.New(), OrderNumber: "SV-PAID-300", UserID: owner, TotalAmount: 300_000, Status: entity.StatusPaid, Items: []entity.OrderItem{{Quantity: 1}}},
+	}
+	for _, order := range seed {
+		if err := orders.Create(context.Background(), order); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+
+	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+
+	paid, paidMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "paid"}, 1, 20)
+	if err != nil || len(paid) != 2 || paidMeta.TotalItems != 2 {
+		t.Fatalf("status filter: %#v meta=%#v err=%v", paid, paidMeta, err)
+	}
+
+	search, searchMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{OrderNumber: "paid-1"}, 1, 20)
+	if err != nil || len(search) != 1 || search[0].OrderNumber != "SV-PAID-100" || searchMeta.TotalItems != 1 {
+		t.Fatalf("order number search: %#v meta=%#v err=%v", search, searchMeta, err)
+	}
+
+	_, _, err = svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "SHIPPED"}, 1, 20)
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindValidation {
+		t.Fatalf("expected invalid status, got %v", err)
+	}
+}
+
+func TestAdminGetOrderDetailWithoutOwnership(t *testing.T) {
+	orders := newMemoryOrderRepo()
+	owner := uuid.New()
+	order := &entity.Order{
+		ID:          uuid.New(),
+		OrderNumber: "SV-ADMIN-1",
+		UserID:      owner,
+		TotalAmount: 150_000,
+		Status:      entity.StatusPaid,
+		PaymentType: "gopay",
+		ShippingAddressSnapshot: entity.ShippingAddressSnapshot{
+			RecipientName: "Ada", Phone: "0812", StreetAddress: "Jl 1", City: "Jakarta", PostalCode: "10110",
+		},
+		Items: []entity.OrderItem{{
+			ProductVariantID: uuid.New(), ProductNameSnapshot: "Air Max", SizeSnapshot: "42",
+			UnitPrice: 150_000, Quantity: 1, Subtotal: 150_000,
+		}},
+	}
+	if err := orders.Create(context.Background(), order); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+	detail, err := svc.GetAdmin(context.Background(), "SV-ADMIN-1")
+	if err != nil || detail.OrderNumber != "SV-ADMIN-1" || detail.PaymentType != "gopay" || len(detail.Items) != 1 {
+		t.Fatalf("admin detail: %#v err=%v", detail, err)
+	}
+	if detail.ShippingAddressSnapshot.City != "Jakarta" {
+		t.Fatalf("missing shipping snapshot: %#v", detail.ShippingAddressSnapshot)
+	}
+
+	_, err = svc.GetAdmin(context.Background(), "SV-MISSING")
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindNotFound {
+		t.Fatalf("expected not found, got %v", err)
+	}
+}
+
+type stubInventory struct {
+	productCount int64
+	lowStock     []catalogcontracts.LowStockVariant
+}
+
+func (s stubInventory) CountProducts(context.Context) (int64, error) {
+	return s.productCount, nil
+}
+
+func (s stubInventory) ListLowStockVariants(_ context.Context, maxStock int) ([]catalogcontracts.LowStockVariant, error) {
+	out := make([]catalogcontracts.LowStockVariant, 0)
+	for _, row := range s.lowStock {
+		if row.Stock <= maxStock {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func TestAdminDashboardIncludesLowStockAndStatusCounts(t *testing.T) {
+	orders := newMemoryOrderRepo()
+	owner := uuid.New()
+	for _, status := range []entity.Status{entity.StatusPending, entity.StatusPaid, entity.StatusPaid} {
+		order := &entity.Order{
+			ID: uuid.New(), OrderNumber: "SV-" + string(status) + uuid.NewString()[:4], UserID: owner,
+			TotalAmount: 100_000, Status: status, Items: []entity.OrderItem{{Quantity: 1}},
+		}
+		if err := orders.Create(context.Background(), order); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+
+	low := catalogcontracts.LowStockVariant{
+		ProductID: uuid.New(), ProductName: "Vault Runner", ProductSlug: "vault-runner",
+		VariantID: uuid.New(), Size: "42", SKU: "VR-42", Stock: 2,
+	}
+	healthy := catalogcontracts.LowStockVariant{
+		ProductID: uuid.New(), ProductName: "Vault Runner", ProductSlug: "vault-runner",
+		VariantID: uuid.New(), Size: "43", SKU: "VR-43", Stock: 8,
+	}
+	svc := NewOrderService(
+		orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(),
+		stubInventory{productCount: 4, lowStock: []catalogcontracts.LowStockVariant{low, healthy}},
+		&stubSnap{}, passthroughTX{}, zerolog.Nop(),
+	)
+
+	dashboard, err := svc.Dashboard(context.Background())
+	if err != nil {
+		t.Fatalf("dashboard: %v", err)
+	}
+	if dashboard.ProductCount != 4 {
+		t.Fatalf("product_count=%d", dashboard.ProductCount)
+	}
+	if dashboard.OrdersByStatus["PENDING"] != 1 || dashboard.OrdersByStatus["PAID"] != 2 || dashboard.OrdersByStatus["FAILED"] != 0 {
+		t.Fatalf("orders_by_status=%#v", dashboard.OrdersByStatus)
+	}
+	if len(dashboard.LowStock) != 1 || dashboard.LowStock[0].SKU != "VR-42" || dashboard.LowStock[0].Stock != 2 {
+		t.Fatalf("low_stock=%#v", dashboard.LowStock)
+	}
+}
+
+func TestAdminDashboardRequiresInventoryReader(t *testing.T) {
+	svc := NewOrderService(newMemoryOrderRepo(), stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+	_, err := svc.Dashboard(context.Background())
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindInternal {
+		t.Fatalf("expected internal error, got %v", err)
 	}
 }

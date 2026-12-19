@@ -237,7 +237,7 @@ info:
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
     and member account).
   title: SneakVault API
-  version: 0.9.0
+  version: 0.10.0
 paths:
   /addresses:
     get:
@@ -510,17 +510,8 @@ paths:
       summary: Update a footwear category
       tags:
       - admin
-  /admin/orders:
+  /admin/dashboard:
     get:
-      parameters:
-      - description: Page number
-        in: query
-        name: page
-        type: integer
-      - description: Page size
-        in: query
-        name: page_size
-        type: integer
       produces:
       - application/json
       responses:
@@ -541,7 +532,90 @@ paths:
             type: object
       security:
       - BearerAuth: []
+      summary: Admin store dashboard
+      tags:
+      - admin
+  /admin/orders:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      - description: Order status filter
+        in: query
+        name: status
+        type: string
+      - description: Order number search
+        in: query
+        name: order_number
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
       summary: List all store orders
+      tags:
+      - admin
+  /admin/orders/{order_number}:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get store order detail
       tags:
       - admin
   /admin/products:
@@ -707,7 +781,7 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Update a footwear product
+      summary: Update a footwear product, including reactivation
       tags:
       - admin
   /admin/products/{id}/images:
@@ -786,6 +860,42 @@ paths:
       security:
       - BearerAuth: []
       summary: Delete a product image
+      tags:
+      - admin
+  /admin/products/{id}/images/{imageId}/primary:
+    put:
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Image ID
+        in: path
+        name: imageId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark a product image as the primary photo
       tags:
       - admin
   /admin/products/{id}/variants:

@@ -18,6 +18,8 @@ import {
   useAdminProductQuery,
   useCreateVariantMutation,
   useDeleteImageMutation,
+  useReactivateProductMutation,
+  useSetPrimaryImageMutation,
   useUpdateProductMutation,
   useUpdateVariantMutation,
   useUploadImageMutation,
@@ -38,6 +40,8 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
   const updateVariantMutation = useUpdateVariantMutation(productId);
   const uploadMutation = useUploadImageMutation(productId);
   const deleteImageMutation = useDeleteImageMutation(productId);
+  const setPrimaryMutation = useSetPrimaryImageMutation(productId);
+  const reactivateMutation = useReactivateProductMutation();
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const productForm = useForm<ProductValues>({
@@ -160,9 +164,24 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
             {updateProductMutation.isError ? (
               <p className="text-sm text-destructive">{getErrorMessage(updateProductMutation.error)}</p>
             ) : null}
-            <Button type="submit" disabled={updateProductMutation.isPending}>
-              Save product
-            </Button>
+            {reactivateMutation.isError ? (
+              <p className="text-sm text-destructive">{getErrorMessage(reactivateMutation.error)}</p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={updateProductMutation.isPending}>
+                Save product
+              </Button>
+              {!isActive ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={reactivateMutation.isPending}
+                  onClick={() => reactivateMutation.mutate(productId)}
+                >
+                  Reactivate
+                </Button>
+              ) : null}
+            </div>
           </form>
 
           <section className="space-y-4 border border-border bg-white p-6">
@@ -173,6 +192,19 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
                   <div className="relative h-28 w-24 overflow-hidden bg-[#dfe4ea]">
                     <Image src={resolveProductImageSrc(image.image_url)} alt={product.name} fill className="object-cover" sizes="96px" />
                   </div>
+                  {image.is_primary ? (
+                    <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Primary</p>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={setPrimaryMutation.isPending}
+                      onClick={() => setPrimaryMutation.mutate(image.id)}
+                    >
+                      Set as primary
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -221,6 +253,9 @@ export function ProductAdminDetail({ productId }: ProductAdminDetailProps) {
             ) : null}
             {deleteImageMutation.isError ? (
               <p className="text-sm text-destructive">{getErrorMessage(deleteImageMutation.error)}</p>
+            ) : null}
+            {setPrimaryMutation.isError ? (
+              <p className="text-sm text-destructive">{getErrorMessage(setPrimaryMutation.error)}</p>
             ) : null}
           </section>
 

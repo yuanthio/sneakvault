@@ -30,7 +30,10 @@ export function getAdminPageTitle(pathname: string): string {
   if (pathname === "/admin/products") {
     return "Products";
   }
-  if (pathname === "/admin/orders" || pathname.startsWith("/admin/orders/")) {
+  if (pathname.startsWith("/admin/orders/")) {
+    return "Order";
+  }
+  if (pathname === "/admin/orders") {
     return "Orders";
   }
   return "Admin";
