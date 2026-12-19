@@ -22,7 +22,6 @@ func (m *memoryBlacklist) IsBlacklisted(_ context.Context, jti string) (bool, er
 
 func TestJWTAuthRejectsMissingAndInvalidTokens(t *testing.T) {
 	t.Parallel()
-	gin.SetMode(gin.TestMode)
 
 	secret := "phase6-test-jwt-secret-at-least-32chars"
 	blacklist := &memoryBlacklist{blocked: map[string]struct{}{}}

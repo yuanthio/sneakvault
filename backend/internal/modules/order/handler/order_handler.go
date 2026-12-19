@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -58,6 +59,8 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 // @Tags orders
 // @Security BearerAuth
 // @Produce json
+// @Param page query int false "Page number"
+// @Param page_size query int false "Page size"
 // @Success 200 {object} map[string]interface{}
 // @Failure 401 {object} map[string]interface{}
 // @Router /orders [get]
@@ -67,12 +70,14 @@ func (h *OrderHandler) List(c *gin.Context) {
 		response.FailMessage(c, http.StatusUnauthorized, "unauthorized", "unauthorized")
 		return
 	}
-	items, err := h.orders.List(c.Request.Context(), userID)
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	items, meta, err := h.orders.List(c.Request.Context(), userID, page, pageSize)
 	if err != nil {
 		response.Fail(c, err)
 		return
 	}
-	response.OK(c, items)
+	response.JSONWithMeta(c, http.StatusOK, items, meta)
 }
 
 // Get godoc
@@ -98,4 +103,26 @@ func (h *OrderHandler) Get(c *gin.Context) {
 		return
 	}
 	response.OK(c, detail)
+}
+
+// ListAllAdmin godoc
+// @Summary List all store orders
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Param page query int false "Page number"
+// @Param page_size query int false "Page size"
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Router /admin/orders [get]
+func (h *OrderHandler) ListAllAdmin(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	items, meta, err := h.orders.ListAll(c.Request.Context(), page, pageSize)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.JSONWithMeta(c, http.StatusOK, items, meta)
 }

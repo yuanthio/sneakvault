@@ -52,8 +52,7 @@ func (noopCache) Delete(context.Context, ...string) error { return nil }
 var _ redis.CacheStore = (*noopCache)(nil)
 
 func TestConcurrentCheckoutAntiOverselling(t *testing.T) {
-	store, cleanup := openIntegrationStore(t)
-	defer cleanup()
+	store := openIntegrationStore(t)
 
 	ctx := context.Background()
 	userID, addressID, variantID := seedCheckoutFixture(t, store, 1)
@@ -131,8 +130,7 @@ func TestConcurrentCheckoutAntiOverselling(t *testing.T) {
 }
 
 func TestWebhookDuplicateSettlementIdempotent(t *testing.T) {
-	store, cleanup := openIntegrationStore(t)
-	defer cleanup()
+	store := openIntegrationStore(t)
 
 	ctx := context.Background()
 	userID, _, variantID := seedCheckoutFixture(t, store, 2)
@@ -236,7 +234,7 @@ func (r userLookup) FindByID(ctx context.Context, id uuid.UUID) (*memberentity.U
 	return &u, nil
 }
 
-func openIntegrationStore(t *testing.T) (*postgres.Store, func()) {
+func openIntegrationStore(t *testing.T) *postgres.Store {
 	t.Helper()
 	host := envOr("POSTGRES_HOST", "")
 	if host == "" {
@@ -265,7 +263,9 @@ func openIntegrationStore(t *testing.T) (*postgres.Store, func()) {
 		}
 		t.Fatalf("postgres: %v", err)
 	}
-	return store, func() { store.Close() }
+	// Keep the pool open until fixture t.Cleanup functions finish.
+	t.Cleanup(store.Close)
+	return store
 }
 
 func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID, addressID, variantID uuid.UUID) {
@@ -310,6 +310,26 @@ func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID
 			t.Fatalf("seed: %v\nsql=%s", err, stmt.sql)
 		}
 	}
+
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		deletes := []struct {
+			sql  string
+			args []any
+		}{
+			{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
+			{`DELETE FROM products WHERE id = $1`, []any{productID}},
+			{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
+			{`DELETE FROM users WHERE id = $1`, []any{userID}},
+		}
+		for _, stmt := range deletes {
+			if _, err := store.Pool().Exec(cleanupCtx, stmt.sql, stmt.args...); err != nil {
+				t.Errorf("cleanup fixture: %v\nsql=%s", err, stmt.sql)
+			}
+		}
+	})
+
 	return userID, addressID, variantID
 }
 

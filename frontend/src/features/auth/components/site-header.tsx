@@ -88,6 +88,18 @@ export function SiteHeader() {
                     Orders
                   </Button>
                 </Link>
+                <Link href="/account/wishlist">
+                  <Button type="button" variant="ghost" size="sm">
+                    Wishlist
+                  </Button>
+                </Link>
+                {user.role === "admin" ? (
+                  <Link href="/admin">
+                    <Button type="button" variant="ghost" size="sm">
+                      Admin
+                    </Button>
+                  </Link>
+                ) : null}
                 <Link href="/checkout">
                   <Button type="button" variant="ghost" size="sm">
                     Checkout

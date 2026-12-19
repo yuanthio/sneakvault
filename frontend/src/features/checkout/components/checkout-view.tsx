@@ -10,6 +10,7 @@ import { CheckoutAddressSection } from "@/features/auth";
 import { useCartStore, validateCartAgainstCatalog } from "@/features/cart";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
+import { resolveProductImageSrc } from "@/lib/product-image";
 
 import { useCheckoutMutation } from "../hooks";
 import { payWithSnap } from "../lib/midtrans-snap";
@@ -162,7 +163,7 @@ export function CheckoutView() {
                 <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-muted">
                   {item.image_url ? (
                     <Image
-                      src={item.image_url}
+                      src={resolveProductImageSrc(item.image_url)}
                       alt={item.product_name}
                       fill
                       className="object-cover"

@@ -1,6 +1,14 @@
 export type ApiSuccess<T> = {
   success: boolean;
   data: T;
+  meta?: OrderMeta;
+};
+
+export type OrderMeta = {
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
 };
 
 export type OrderSummary = {

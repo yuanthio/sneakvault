@@ -17,7 +17,7 @@ import { loginSchema, type LoginValues } from "../schemas";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/account/addresses";
+  const nextPath = searchParams.get("next");
   const loginMutation = useLoginMutation();
 
   const {
@@ -34,8 +34,9 @@ export function LoginForm() {
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      await loginMutation.mutateAsync(values);
-      router.replace(nextPath.startsWith("/") ? nextPath : "/account/addresses");
+      const tokens = await loginMutation.mutateAsync(values);
+      const fallback = tokens.user.role === "admin" ? "/admin" : "/account/addresses";
+      router.replace(nextPath?.startsWith("/") ? nextPath : fallback);
     } catch {
       // Error surface via mutation.error
     }

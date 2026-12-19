@@ -48,6 +48,7 @@ type memoryCatalogRepo struct {
 	products   []entity.ProductListItem
 	details    map[string]*entity.ProductDetail
 	variants   map[uuid.UUID]*entity.ProductVariant
+	images     map[uuid.UUID]*entity.ProductImage
 }
 
 func (r *memoryCatalogRepo) ListCategories(context.Context) ([]entity.Category, error) {
@@ -98,6 +99,147 @@ func (r *memoryCatalogRepo) ReleaseStock(_ context.Context, variantID uuid.UUID,
 		return apperrors.NotFound("variant not found")
 	}
 	variant.Stock += quantity
+	return nil
+}
+
+func (r *memoryCatalogRepo) GetCategoryByID(_ context.Context, id uuid.UUID) (*entity.Category, error) {
+	for _, category := range r.categories {
+		if category.ID == id {
+			clone := category
+			return &clone, nil
+		}
+	}
+	return nil, apperrors.NotFound("category not found")
+}
+func (r *memoryCatalogRepo) CreateCategory(_ context.Context, category *entity.Category) error {
+	if category.ID == uuid.Nil {
+		category.ID = uuid.New()
+	}
+	r.categories = append(r.categories, *category)
+	return nil
+}
+func (r *memoryCatalogRepo) UpdateCategory(_ context.Context, category *entity.Category) error {
+	for i, existing := range r.categories {
+		if existing.ID == category.ID {
+			r.categories[i] = *category
+			return nil
+		}
+	}
+	return apperrors.NotFound("category not found")
+}
+func (r *memoryCatalogRepo) DeleteCategory(_ context.Context, id uuid.UUID) error {
+	next := r.categories[:0]
+	found := false
+	for _, category := range r.categories {
+		if category.ID == id {
+			found = true
+			continue
+		}
+		next = append(next, category)
+	}
+	if !found {
+		return apperrors.NotFound("category not found")
+	}
+	r.categories = next
+	return nil
+}
+func (r *memoryCatalogRepo) ListAdminProducts(_ context.Context, _, _ int) ([]entity.ProductListItem, int64, error) {
+	return append([]entity.ProductListItem{}, r.products...), int64(len(r.products)), nil
+}
+func (r *memoryCatalogRepo) GetProductByID(_ context.Context, id uuid.UUID) (*entity.ProductDetail, error) {
+	for _, detail := range r.details {
+		if detail.Product.ID == id {
+			clone := *detail
+			return &clone, nil
+		}
+	}
+	return nil, apperrors.NotFound("product not found")
+}
+func (r *memoryCatalogRepo) CreateProduct(_ context.Context, product *entity.Product) error {
+	if r.details == nil {
+		r.details = map[string]*entity.ProductDetail{}
+	}
+	if product.ID == uuid.Nil {
+		product.ID = uuid.New()
+	}
+	r.details[product.Slug] = &entity.ProductDetail{Product: *product}
+	return nil
+}
+func (r *memoryCatalogRepo) UpdateProduct(_ context.Context, product *entity.Product) error {
+	for slug, detail := range r.details {
+		if detail.Product.ID == product.ID {
+			detail.Product = *product
+			if slug != product.Slug {
+				delete(r.details, slug)
+				r.details[product.Slug] = detail
+			}
+			return nil
+		}
+	}
+	return apperrors.NotFound("product not found")
+}
+func (r *memoryCatalogRepo) DeactivateProduct(_ context.Context, id uuid.UUID) error {
+	for _, detail := range r.details {
+		if detail.Product.ID == id {
+			detail.Product.IsActive = false
+			return nil
+		}
+	}
+	return apperrors.NotFound("product not found")
+}
+func (r *memoryCatalogRepo) CreateVariant(_ context.Context, variant *entity.ProductVariant) error {
+	if r.variants == nil {
+		r.variants = map[uuid.UUID]*entity.ProductVariant{}
+	}
+	if variant.ID == uuid.Nil {
+		variant.ID = uuid.New()
+	}
+	clone := *variant
+	r.variants[variant.ID] = &clone
+	return nil
+}
+func (r *memoryCatalogRepo) UpdateVariant(_ context.Context, variant *entity.ProductVariant) error {
+	if _, ok := r.variants[variant.ID]; !ok {
+		return apperrors.NotFound("variant not found")
+	}
+	clone := *variant
+	r.variants[variant.ID] = &clone
+	return nil
+}
+func (r *memoryCatalogRepo) AddProductImage(_ context.Context, image *entity.ProductImage) error {
+	if r.images == nil {
+		r.images = map[uuid.UUID]*entity.ProductImage{}
+	}
+	clone := *image
+	r.images[image.ID] = &clone
+	for _, detail := range r.details {
+		if detail.Product.ID == image.ProductID {
+			detail.Images = append(detail.Images, clone)
+		}
+	}
+	return nil
+}
+func (r *memoryCatalogRepo) GetProductImage(_ context.Context, imageID uuid.UUID) (*entity.ProductImage, error) {
+	image, ok := r.images[imageID]
+	if !ok {
+		return nil, apperrors.NotFound("product image not found")
+	}
+	clone := *image
+	return &clone, nil
+}
+func (r *memoryCatalogRepo) DeleteProductImage(_ context.Context, imageID uuid.UUID) error {
+	if _, ok := r.images[imageID]; !ok {
+		return apperrors.NotFound("product image not found")
+	}
+	delete(r.images, imageID)
+	return nil
+}
+func (r *memoryCatalogRepo) ClearPrimaryImages(_ context.Context, productID uuid.UUID) error {
+	for _, image := range r.images {
+		if image.ProductID == productID {
+			image.IsPrimary = false
+		}
+	}
 	return nil
 }
 

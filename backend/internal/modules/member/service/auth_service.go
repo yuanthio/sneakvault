@@ -74,6 +74,52 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) (*d
 	return tokens, nil
 }
 
+// EnsureAdmin creates or promotes the configured store admin account.
+func (s *AuthService) EnsureAdmin(ctx context.Context, email, password, name string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	password = strings.TrimSpace(password)
+	name = strings.TrimSpace(name)
+	if email == "" || password == "" {
+		return nil
+	}
+	if len(password) < 8 {
+		return apperrors.Validation("ADMIN_PASSWORD must be at least 8 characters")
+	}
+	if name == "" {
+		name = "SneakVault Admin"
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		return apperrors.Internal("failed to hash admin password", err)
+	}
+
+	existing, err := s.users.FindByEmail(ctx, email)
+	if err != nil {
+		if appErr, ok := apperrors.AsAppError(err); !ok || appErr.Kind != apperrors.KindNotFound {
+			return err
+		}
+		user := &entity.User{
+			ID:           uuid.New(),
+			Name:         name,
+			Email:        email,
+			PasswordHash: string(hash),
+			Role:         entity.RoleAdmin,
+		}
+		if createErr := s.users.Create(ctx, user); createErr != nil {
+			return createErr
+		}
+		s.log.Info().Str("email", email).Msg("admin account created")
+		return nil
+	}
+
+	if err := s.users.UpdateRoleAndPassword(ctx, existing.ID, entity.RoleAdmin, string(hash)); err != nil {
+		return err
+	}
+	s.log.Info().Str("user_id", existing.ID.String()).Msg("admin account ensured")
+	return nil
+}
+
 func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthTokensResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	user, err := s.users.FindByEmail(ctx, email)

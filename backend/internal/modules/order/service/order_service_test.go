@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -101,16 +102,37 @@ func (r *memoryOrderRepo) UpdatePaymentOutcome(_ context.Context, orderID uuid.U
 	return nil
 }
 
-func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID) ([]entity.Order, error) {
-	out := make([]entity.Order, 0)
+func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error) {
+	matched := make([]entity.Order, 0)
 	for _, order := range r.orders {
 		if order.UserID == userID {
 			clone := *order
 			clone.Items = append([]entity.OrderItem(nil), order.Items...)
-			out = append(out, clone)
+			matched = append(matched, clone)
 		}
 	}
-	return out, nil
+	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
+}
+
+func (r *memoryOrderRepo) ListAll(_ context.Context, limit, offset int) ([]entity.Order, int64, error) {
+	matched := make([]entity.Order, 0, len(r.orders))
+	for _, order := range r.orders {
+		clone := *order
+		clone.Items = append([]entity.OrderItem(nil), order.Items...)
+		matched = append(matched, clone)
+	}
+	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
+}
+
+func paginateOrders(orders []entity.Order, limit, offset int) []entity.Order {
+	if offset > len(orders) {
+		return []entity.Order{}
+	}
+	end := offset + limit
+	if end > len(orders) {
+		end = len(orders)
+	}
+	return orders[offset:end]
 }
 
 type stubAddressReader struct {
@@ -538,13 +560,13 @@ func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 		zerolog.Nop(),
 	)
 
-	list, err := svc.List(context.Background(), owner)
-	if err != nil || len(list) != 1 || !list[0].CanContinuePay {
-		t.Fatalf("list owner: %#v err=%v", list, err)
+	list, meta, err := svc.List(context.Background(), owner, 1, 20)
+	if err != nil || len(list) != 1 || !list[0].CanContinuePay || meta.TotalItems != 1 {
+		t.Fatalf("list owner: %#v meta=%#v err=%v", list, meta, err)
 	}
-	otherList, err := svc.List(context.Background(), other)
-	if err != nil || len(otherList) != 0 {
-		t.Fatalf("list other should be empty: %#v err=%v", otherList, err)
+	otherList, otherMeta, err := svc.List(context.Background(), other, 1, 20)
+	if err != nil || len(otherList) != 0 || otherMeta.TotalItems != 0 {
+		t.Fatalf("list other should be empty: %#v meta=%#v err=%v", otherList, otherMeta, err)
 	}
 
 	detail, err := svc.Get(context.Background(), owner, "SV-OWN-1")
@@ -555,5 +577,49 @@ func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 	appErr, ok := apperrors.AsAppError(err)
 	if !ok || appErr.Kind != apperrors.KindForbidden {
 		t.Fatalf("expected forbidden, got %#v", err)
+	}
+
+	all, allMeta, err := svc.ListAll(context.Background(), 1, 20)
+	if err != nil || len(all) != 1 || allMeta.TotalItems != 1 {
+		t.Fatalf("admin list: %#v meta=%#v err=%v", all, allMeta, err)
+	}
+}
+
+func TestOrderListPaginatesMemberAndAdmin(t *testing.T) {
+	owner := uuid.New()
+	orders := newMemoryOrderRepo()
+	for i := 1; i <= 3; i++ {
+		order := &entity.Order{
+			ID:          uuid.New(),
+			OrderNumber: fmt.Sprintf("SV-PAGE-%d", i),
+			UserID:      owner,
+			TotalAmount: int64(i) * 100_000,
+			Status:      entity.StatusPending,
+			Items:       []entity.OrderItem{{ProductVariantID: uuid.New(), Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000}},
+		}
+		if err := orders.Create(context.Background(), order); err != nil {
+			t.Fatalf("seed %d: %v", i, err)
+		}
+	}
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{},
+		stubUserReader{user: &memberentity.User{ID: owner}},
+		newMemoryCatalog(),
+		newMemoryCatalog(),
+		&stubSnap{},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	page, meta, err := svc.List(context.Background(), owner, 2, 1)
+	if err != nil || len(page) != 1 || meta.Page != 2 || meta.TotalItems != 3 || meta.TotalPages != 3 {
+		t.Fatalf("member page: %#v meta=%#v err=%v", page, meta, err)
+	}
+
+	adminPage, adminMeta, err := svc.ListAll(context.Background(), 3, 1)
+	if err != nil || len(adminPage) != 1 || adminMeta.Page != 3 || adminMeta.TotalItems != 3 || adminMeta.TotalPages != 3 {
+		t.Fatalf("admin page: %#v meta=%#v err=%v", adminPage, adminMeta, err)
 	}
 }

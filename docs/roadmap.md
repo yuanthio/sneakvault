@@ -168,7 +168,9 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 
 **Tujuan:** Menambahkan kapabilitas pengelolaan toko dan peningkatan pengalaman pengguna setelah alur inti MVP stabil.
 
-- [ ] Tambahkan *role-based access control* (`admin`) pada endpoint manajemen kategori, produk, dan varian ukuran sepatu.
-- [ ] Buat endpoint & antarmuka unggah gambar produk sepatu ke object storage S3-compatible (service Compose `silo`) dengan validasi tipe/ukuran file.
-- [ ] Tambahkan fitur *wishlist* member atau notifikasi status pesanan lanjutan.
-- [ ] Siapkan alur *deployment* otomatis ke server *staging*/produksi dari *image* di `ghcr.io` melalui `cd.yml`.
+- [x] Tambahkan *role-based access control* (`admin`) pada endpoint manajemen kategori, produk, dan varian ukuran sepatu.
+- [x] Buat endpoint & antarmuka unggah gambar produk sepatu ke object storage S3-compatible (service Compose `silo`) dengan validasi tipe/ukuran file.
+- [x] Tambahkan fitur *wishlist* member atau notifikasi status pesanan lanjutan.
+- [x] Siapkan alur *deployment* otomatis ke server *staging*/produksi dari *image* di `ghcr.io` melalui `cd.yml`.
+
+**Catatan Fase 7:** RBAC memakai JWT `role=admin` + middleware `RequireAdmin`; bootstrap admin lokal via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Unggah gambar memvalidasi magic bytes JPEG/PNG/WebP dan batas 5MB. Wishlist dipilih sebagai peningkatan member (tanpa infrastruktur notifikasi eksternal). CD men-*skip* SSH deploy jika `DEPLOY_HOST` belum diisi.

@@ -36,4 +36,14 @@ func RegisterRoutes(
 			orderHandler.Get,
 		)
 	}
+
+	admin := v1.Group("/admin")
+	admin.Use(middleware.JWTAuth(jwtSecret, blacklist), middleware.RequireAdmin())
+	{
+		admin.GET(
+			"/orders",
+			middleware.RateLimit(limiter, "admin-orders", 60, time.Minute),
+			orderHandler.ListAllAdmin,
+		)
+	}
 }

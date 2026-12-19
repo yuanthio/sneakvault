@@ -30,7 +30,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
 
   const refreshOrders = () => {
     void orderQuery.refetch();
-    void queryClient.invalidateQueries({ queryKey: orderKeys.list() });
+    void queryClient.invalidateQueries({ queryKey: orderKeys.all });
   };
 
   const onContinuePay = async () => {

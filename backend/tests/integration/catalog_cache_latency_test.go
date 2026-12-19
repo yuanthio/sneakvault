@@ -79,7 +79,7 @@ func newCatalogServiceWithRedis(t *testing.T) (*catalogservice.CatalogService, f
 	}
 
 	ctx := context.Background()
-	store, storeCleanup := openIntegrationStore(t)
+	store := openIntegrationStore(t)
 
 	port := envOr("REDIS_PORT", "6379")
 	rdb, err := redis.New(ctx, config.RedisConfig{
@@ -89,7 +89,6 @@ func newCatalogServiceWithRedis(t *testing.T) (*catalogservice.CatalogService, f
 		Addr: host + ":" + port,
 	})
 	if err != nil {
-		storeCleanup()
 		t.Fatalf("redis: %v", err)
 	}
 
@@ -100,6 +99,5 @@ func newCatalogServiceWithRedis(t *testing.T) (*catalogservice.CatalogService, f
 	)
 	return svc, func() {
 		_ = rdb.Close()
-		storeCleanup()
 	}
 }

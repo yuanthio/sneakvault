@@ -13,7 +13,6 @@ import (
 
 func TestFailMapsConflictToHTTP409(t *testing.T) {
 	t.Parallel()
-	gin.SetMode(gin.TestMode)
 
 	router := gin.New()
 	router.POST("/checkout", func(c *gin.Context) {

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { PageControls } from "@/components/ui/page-controls";
 import { useAuthStore } from "@/features/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR } from "@/lib/format";
@@ -28,7 +30,9 @@ function statusVariant(status: string): "secondary" | "outline" | "destructive" 
 
 export function OrdersPanel() {
   const accessToken = useAuthStore((state) => state.accessToken);
-  const ordersQuery = useOrdersQuery(Boolean(accessToken));
+  const [page, setPage] = useState(1);
+  const ordersQuery = useOrdersQuery(page, Boolean(accessToken));
+  const orders = ordersQuery.data?.items ?? [];
 
   return (
     <FadeIn className="space-y-8">
@@ -53,7 +57,7 @@ export function OrdersPanel() {
         </p>
       ) : null}
 
-      {ordersQuery.data?.length === 0 ? (
+      {ordersQuery.data && orders.length === 0 ? (
         <div className="rounded-xl border border-border/80 px-4 py-8 text-sm text-muted-foreground">
           No orders yet.{" "}
           <Link href="/" className="text-foreground underline underline-offset-4">
@@ -63,9 +67,9 @@ export function OrdersPanel() {
         </div>
       ) : null}
 
-      {ordersQuery.data && ordersQuery.data.length > 0 ? (
+      {orders.length > 0 ? (
         <ul className="divide-y divide-border/70 rounded-xl border border-border/80">
-          {ordersQuery.data.map((order) => (
+          {orders.map((order) => (
             <li
               key={order.order_number}
               className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -80,15 +84,22 @@ export function OrdersPanel() {
                 </p>
                 <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
               </div>
-              <Link href={`/account/orders/${encodeURIComponent(order.order_number)}`}>
-                <Button type="button" variant="outline" size="sm">
-                  View detail
-                </Button>
+              <Link
+                href={`/account/orders/${encodeURIComponent(order.order_number)}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                View detail
               </Link>
             </li>
           ))}
         </ul>
       ) : null}
+      <PageControls
+        page={ordersQuery.data?.meta?.page ?? page}
+        totalPages={ordersQuery.data?.meta?.total_pages ?? 1}
+        disabled={ordersQuery.isFetching}
+        onPageChange={setPage}
+      />
     </FadeIn>
   );
 }

@@ -8,6 +8,7 @@ import { useEffect, useState, useTransition } from "react";
 import { SlideOver } from "@/components/motion/slide-over";
 import { Button } from "@/components/ui/button";
 import { formatIDR, formatShoeSize } from "@/lib/format";
+import { resolveProductImageSrc } from "@/lib/product-image";
 
 import { useCartStore } from "../store";
 import { validateCartAgainstCatalog } from "../validate-stock";
@@ -116,7 +117,7 @@ export function CartDrawer() {
                   <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
                     {item.image_url ? (
                       <Image
-                        src={item.image_url}
+                        src={resolveProductImageSrc(item.image_url)}
                         alt={item.product_name}
                         fill
                         className="object-cover"

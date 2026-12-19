@@ -17,6 +17,14 @@ type Config struct {
 	JWT      JWTConfig
 	Midtrans MidtransConfig
 	CORS     CORSConfig
+	Admin    AdminConfig
+}
+
+// AdminConfig optionally bootstraps a local/store admin account on startup.
+type AdminConfig struct {
+	Email    string
+	Password string
+	Name     string
 }
 
 type AppConfig struct {
@@ -157,6 +165,11 @@ func Load() (*Config, error) {
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: splitCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
+		},
+		Admin: AdminConfig{
+			Email:    strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))),
+			Password: os.Getenv("ADMIN_PASSWORD"),
+			Name:     getEnv("ADMIN_NAME", "SneakVault Admin"),
 		},
 	}
 

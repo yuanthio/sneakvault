@@ -63,11 +63,30 @@ func (c *Client) EnsureBucket(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("check bucket: %w", err)
 	}
-	if exists {
-		return nil
+	if !exists {
+		if err := c.mc.MakeBucket(ctx, c.bucket, miniogo.MakeBucketOptions{}); err != nil {
+			return fmt.Errorf("create bucket %q: %w", c.bucket, err)
+		}
 	}
-	if err := c.mc.MakeBucket(ctx, c.bucket, miniogo.MakeBucketOptions{}); err != nil {
-		return fmt.Errorf("create bucket %q: %w", c.bucket, err)
+	// Public read so catalog <img>/next/image can load product photos from Silo.
+	if err := c.ensurePublicRead(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Client) ensurePublicRead(ctx context.Context) error {
+	policy := fmt.Sprintf(`{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"AWS": ["*"]},
+    "Action": ["s3:GetObject"],
+    "Resource": ["arn:aws:s3:::%s/*"]
+  }]
+}`, c.bucket)
+	if err := c.mc.SetBucketPolicy(ctx, c.bucket, policy); err != nil {
+		return fmt.Errorf("set bucket policy: %w", err)
 	}
 	return nil
 }

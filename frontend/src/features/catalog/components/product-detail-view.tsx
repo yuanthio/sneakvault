@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
+import { WishlistButton } from "@/features/wishlist";
 import { formatIDR } from "@/lib/format";
 
 import { useProductDetailQuery } from "../hooks";
@@ -70,6 +71,7 @@ export function ProductDetailView({ initialProduct }: ProductDetailViewProps) {
             <p className="max-w-prose text-sm leading-relaxed text-muted-foreground sm:text-base">
               {product.description}
             </p>
+            <WishlistButton productId={product.id} />
           </div>
 
           <SizePicker

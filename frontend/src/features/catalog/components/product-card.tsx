@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { formatIDR } from "@/lib/format";
+import { resolveProductImageSrc } from "@/lib/product-image";
 
 import type { ProductListItem } from "../types";
 
@@ -35,7 +36,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
       <div className="relative aspect-[4/5] w-full overflow-hidden border border-border/80 bg-[#dfe4ea] transition-colors duration-150 group-hover:border-foreground/40">
         {product.primary_image ? (
           <Image
-            src={product.primary_image}
+            src={resolveProductImageSrc(product.primary_image)}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"

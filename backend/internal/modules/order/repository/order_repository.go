@@ -23,7 +23,8 @@ type OrderRepository interface {
 	GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error)
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
-	ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.Order, error)
+	ListByUserID(ctx context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error)
+	ListAll(ctx context.Context, limit, offset int) ([]entity.Order, int64, error)
 }
 
 type orderRepository struct {
@@ -208,7 +209,11 @@ func (r *orderRepository) GetByOrderNumberForUpdate(ctx context.Context, orderNu
 	`, orderNumber)
 }
 
-func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.Order, error) {
+func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error) {
+	var total int64
+	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE user_id = $1`, userID).Scan(&total); err != nil {
+		return nil, 0, apperrors.Internal("failed to count orders", err)
+	}
 	const q = `
 		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
 			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
@@ -216,8 +221,37 @@ func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID) ([
 		FROM orders
 		WHERE user_id = $1
 		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
 	`
-	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, userID)
+	orders, err := r.scanOrderPage(ctx, q, userID, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	return orders, total, nil
+}
+
+func (r *orderRepository) ListAll(ctx context.Context, limit, offset int) ([]entity.Order, int64, error) {
+	var total int64
+	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, `SELECT COUNT(*) FROM orders`).Scan(&total); err != nil {
+		return nil, 0, apperrors.Internal("failed to count orders", err)
+	}
+	const q = `
+		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+			paid_at, created_at, updated_at
+		FROM orders
+		ORDER BY created_at DESC
+		LIMIT $1 OFFSET $2
+	`
+	orders, err := r.scanOrderPage(ctx, q, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	return orders, total, nil
+}
+
+func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args ...any) ([]entity.Order, error) {
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, query, args...)
 	if err != nil {
 		return nil, apperrors.Internal("failed to list orders", err)
 	}

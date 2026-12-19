@@ -1,0 +1,6 @@
+export { AdminDashboard } from "./components/admin-dashboard";
+export { AdminGuard } from "./components/admin-guard";
+export { CategoriesAdmin } from "./components/categories-admin";
+export { OrdersAdmin } from "./components/orders-admin";
+export { ProductAdminDetail } from "./components/product-admin-detail";
+export { ProductsAdmin } from "./components/products-admin";

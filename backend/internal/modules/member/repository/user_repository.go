@@ -20,6 +20,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user *entity.User) error
 	FindByEmail(ctx context.Context, email string) (*entity.User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+	UpdateRoleAndPassword(ctx context.Context, id uuid.UUID, role, passwordHash string) error
 }
 
 type userRepository struct {
@@ -100,6 +101,22 @@ func (r *userRepository) FindByID(ctx context.Context, id uuid.UUID) (*entity.Us
 		return nil, apperrors.Internal("failed to find user by id", err)
 	}
 	return user, nil
+}
+
+func (r *userRepository) UpdateRoleAndPassword(ctx context.Context, id uuid.UUID, role, passwordHash string) error {
+	const q = `
+		UPDATE users
+		SET role = $2, password_hash = $3, updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, id, role, passwordHash)
+	if err != nil {
+		return apperrors.Internal("failed to update user role", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("user not found")
+	}
+	return nil
 }
 
 func scanUser(row pgx.Row) (*entity.User, error) {

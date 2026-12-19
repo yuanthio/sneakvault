@@ -73,5 +73,6 @@ type ProductListItem struct {
 	MaxPrice      int64
 	TotalStock    int
 	PrimaryImage  string
+	IsActive      bool
 	CreatedAt     time.Time
 }

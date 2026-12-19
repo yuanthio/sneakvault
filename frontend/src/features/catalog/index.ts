@@ -8,7 +8,9 @@ export { parseCatalogFilters } from "./filters";
 export { catalogKeys, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
 export { fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
 export type {
+  ApiSuccess,
   CatalogFilters,
+  CatalogMeta,
   Category,
   ProductDetail,
   ProductListItem,

@@ -1,10 +1,10 @@
 import { api } from "@/lib/api";
 
-import type { ApiSuccess, OrderDetail, OrderSummary } from "./types";
+import type { ApiSuccess, OrderDetail, OrderMeta, OrderSummary } from "./types";
 
-export async function listOrders(): Promise<OrderSummary[]> {
-  const { data } = await api.get<ApiSuccess<OrderSummary[]>>("/orders");
-  return data.data;
+export async function listOrders(page = 1, pageSize = 20): Promise<{ items: OrderSummary[]; meta?: OrderMeta }> {
+  const { data } = await api.get<ApiSuccess<OrderSummary[]>>(`/orders?page=${page}&page_size=${pageSize}`);
+  return { items: data.data, meta: data.meta };
 }
 
 export async function getOrder(orderNumber: string): Promise<OrderDetail> {

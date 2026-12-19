@@ -4,6 +4,8 @@ import Image from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 
+import { resolveProductImageSrc } from "@/lib/product-image";
+
 import type { ProductImage } from "../types";
 
 type ProductGalleryProps = {
@@ -43,7 +45,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           >
             <Image
-              src={active.image_url}
+              src={resolveProductImageSrc(active.image_url)}
               alt={`${productName} photo ${activeIndex + 1}`}
               fill
               priority
@@ -71,7 +73,7 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
               ].join(" ")}
             >
               <Image
-                src={image.image_url}
+                src={resolveProductImageSrc(image.image_url)}
                 alt=""
                 fill
                 sizes="96px"

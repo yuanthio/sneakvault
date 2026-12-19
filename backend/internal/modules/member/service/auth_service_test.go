@@ -57,6 +57,17 @@ func (r *memoryUserRepo) FindByID(_ context.Context, id uuid.UUID) (*entity.User
 	return &clone, nil
 }
 
+func (r *memoryUserRepo) UpdateRoleAndPassword(_ context.Context, id uuid.UUID, role, passwordHash string) error {
+	user, ok := r.byID[id]
+	if !ok {
+		return apperrors.NotFound("user not found")
+	}
+	user.Role = role
+	user.PasswordHash = passwordHash
+	r.byEmail[strings.ToLower(user.Email)] = user
+	return nil
+}
+
 type memoryBlacklist struct {
 	items map[string]time.Time
 }
@@ -138,5 +149,43 @@ func TestAuthServiceRegisterAndLogin(t *testing.T) {
 
 	if err := svc.Logout(context.Background(), loggedIn.AccessToken, loggedIn.RefreshToken); err != nil {
 		t.Fatalf("logout: %v", err)
+	}
+}
+
+func TestEnsureAdminCreatesAndPromotes(t *testing.T) {
+	repo := newMemoryUserRepo()
+	svc := NewAuthService(repo, newMemoryBlacklist(), config.JWTConfig{
+		Secret:     "ci-test-jwt-secret-change-me-32chars!!",
+		AccessTTL:  15 * time.Minute,
+		RefreshTTL: 24 * time.Hour,
+	}, zerolog.Nop())
+
+	if err := svc.EnsureAdmin(context.Background(), "yosef.c@example.com", "AdminSneakVault1!", "Admin"); err != nil {
+		t.Fatalf("ensure admin: %v", err)
+	}
+	admin, err := repo.FindByEmail(context.Background(), "yosef.c@example.com")
+	if err != nil {
+		t.Fatalf("find admin: %v", err)
+	}
+	if admin.Role != entity.RoleAdmin {
+		t.Fatalf("role=%s want admin", admin.Role)
+	}
+
+	if _, err := svc.Register(context.Background(), dto.RegisterRequest{
+		Name:     "Member",
+		Email:    "member@example.com",
+		Password: "secret123",
+	}); err != nil {
+		t.Fatalf("register member: %v", err)
+	}
+	if err := svc.EnsureAdmin(context.Background(), "member@example.com", "AdminSneakVault1!", "Admin"); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	promoted, err := repo.FindByEmail(context.Background(), "member@example.com")
+	if err != nil {
+		t.Fatalf("find promoted: %v", err)
+	}
+	if promoted.Role != entity.RoleAdmin {
+		t.Fatalf("promoted role=%s", promoted.Role)
 	}
 }

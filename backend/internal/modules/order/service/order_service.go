@@ -17,6 +17,7 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
 // AddressReader loads a shipping address owned by the checkout member.
@@ -69,16 +70,31 @@ func NewOrderService(
 }
 
 // List returns the authenticated member's orders newest-first.
-func (s *OrderService) List(ctx context.Context, userID uuid.UUID) ([]dto.OrderSummary, error) {
-	orders, err := s.orders.ListByUserID(ctx, userID)
+func (s *OrderService) List(ctx context.Context, userID uuid.UUID, page, pageSize int) ([]dto.OrderSummary, response.Meta, error) {
+	pagination := response.NormalizePagination(page, pageSize)
+	orders, total, err := s.orders.ListByUserID(ctx, userID, pagination.PageSize, pagination.Offset())
 	if err != nil {
-		return nil, err
+		return nil, response.Meta{}, err
 	}
+	return summarizeOrders(orders), response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
+}
+
+// ListAll returns a page of store orders for admin monitoring.
+func (s *OrderService) ListAll(ctx context.Context, page, pageSize int) ([]dto.OrderSummary, response.Meta, error) {
+	pagination := response.NormalizePagination(page, pageSize)
+	orders, total, err := s.orders.ListAll(ctx, pagination.PageSize, pagination.Offset())
+	if err != nil {
+		return nil, response.Meta{}, err
+	}
+	return summarizeOrders(orders), response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
+}
+
+func summarizeOrders(orders []entity.Order) []dto.OrderSummary {
 	out := make([]dto.OrderSummary, 0, len(orders))
 	for _, order := range orders {
 		out = append(out, dto.ToOrderSummary(order))
 	}
-	return out, nil
+	return out
 }
 
 // Get returns one order owned by the member.

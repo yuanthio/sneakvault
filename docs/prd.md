@@ -110,6 +110,7 @@
 - **`product_variants`**: `id`, `product_id` (FK), `size` (misal `"40"`, `"41"`, `"42"`), `sku` (unique), `price_override` (nullable), `stock` (integer >= 0), `updated_at`.
 - **`orders`**: `id`, `order_number` (unique, dikirim sebagai `order_id` ke Midtrans), `user_id` (FK), `shipping_address_snapshot` (JSONB), `total_amount`, `status` (`PENDING`, `PAID`, `EXPIRED`, `FAILED`, `CANCELLED`), `snap_token`, `snap_redirect_url`, `payment_type`, `paid_at`, `created_at`, `updated_at`.
 - **`order_items`**: `id`, `order_id` (FK), `product_variant_id` (FK), `product_name_snapshot`, `size_snapshot`, `unit_price`, `quantity`, `subtotal`.
+- **`wishlist_items`**: `id`, `user_id` (FK), `product_id` (FK), `created_at` (unique per member + product).
 
 ---
 
@@ -129,6 +130,22 @@
 | `GET` | `/api/v1/orders` | `order` | Member | Daftar riwayat pesanan member. |
 | `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. |
 | `POST` | `/api/v1/payments/midtrans/notification` | `payment` | Webhook | Menerima & memverifikasi notifikasi status dari Midtrans. |
+| `GET` | `/api/v1/wishlist` | `wishlist` | Member | Daftar produk yang disimpan member. |
+| `POST` | `/api/v1/wishlist` | `wishlist` | Member | Menyimpan produk ke wishlist. |
+| `DELETE` | `/api/v1/wishlist/:productId` | `wishlist` | Member | Menghapus produk dari wishlist. |
+| `POST` | `/api/v1/admin/categories` | `catalog` | Admin | Membuat kategori sepatu. |
+| `PUT` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Mengubah kategori sepatu. |
+| `DELETE` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Menghapus kategori yang tidak punya produk. |
+| `GET` | `/api/v1/admin/products` | `catalog` | Admin | Daftar produk termasuk yang nonaktif. |
+| `POST` | `/api/v1/admin/products` | `catalog` | Admin | Membuat produk sepatu. |
+| `GET` | `/api/v1/admin/products/:id` | `catalog` | Admin | Detail produk termasuk yang nonaktif. |
+| `PUT` | `/api/v1/admin/products/:id` | `catalog` | Admin | Mengubah produk sepatu. |
+| `DELETE` | `/api/v1/admin/products/:id` | `catalog` | Admin | Menonaktifkan produk dari katalog publik. |
+| `POST` | `/api/v1/admin/products/:id/variants` | `catalog` | Admin | Menambah varian ukuran & stok. |
+| `PUT` | `/api/v1/admin/variants/:variantId` | `catalog` | Admin | Mengubah varian ukuran & stok. |
+| `POST` | `/api/v1/admin/products/:id/images` | `catalog` | Admin | Unggah foto produk ke Silo (JPEG/PNG/WebP, maks 5MB). |
+| `DELETE` | `/api/v1/admin/products/:id/images/:imageId` | `catalog` | Admin | Menghapus foto produk. |
+| `GET` | `/api/v1/admin/orders` | `order` | Admin | Memantau seluruh transaksi toko. |
 
 ---
 

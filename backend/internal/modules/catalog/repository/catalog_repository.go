@@ -16,7 +16,7 @@ import (
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
 
-// CatalogRepository persists catalog reads and stock mutations.
+// CatalogRepository persists catalog reads, admin writes, and stock mutations.
 type CatalogRepository interface {
 	ListCategories(ctx context.Context) ([]entity.Category, error)
 	ListProducts(ctx context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error)
@@ -25,6 +25,25 @@ type CatalogRepository interface {
 	GetVariantSellable(ctx context.Context, variantID uuid.UUID) (*contracts.SellableVariant, error)
 	ReserveStock(ctx context.Context, variantID uuid.UUID, quantity int) error
 	ReleaseStock(ctx context.Context, variantID uuid.UUID, quantity int) error
+
+	GetCategoryByID(ctx context.Context, id uuid.UUID) (*entity.Category, error)
+	CreateCategory(ctx context.Context, category *entity.Category) error
+	UpdateCategory(ctx context.Context, category *entity.Category) error
+	DeleteCategory(ctx context.Context, id uuid.UUID) error
+
+	ListAdminProducts(ctx context.Context, page, pageSize int) ([]entity.ProductListItem, int64, error)
+	GetProductByID(ctx context.Context, id uuid.UUID) (*entity.ProductDetail, error)
+	CreateProduct(ctx context.Context, product *entity.Product) error
+	UpdateProduct(ctx context.Context, product *entity.Product) error
+	DeactivateProduct(ctx context.Context, id uuid.UUID) error
+
+	CreateVariant(ctx context.Context, variant *entity.ProductVariant) error
+	UpdateVariant(ctx context.Context, variant *entity.ProductVariant) error
+
+	AddProductImage(ctx context.Context, image *entity.ProductImage) error
+	GetProductImage(ctx context.Context, imageID uuid.UUID) (*entity.ProductImage, error)
+	DeleteProductImage(ctx context.Context, imageID uuid.UUID) error
+	ClearPrimaryImages(ctx context.Context, productID uuid.UUID) error
 }
 
 type catalogRepository struct {

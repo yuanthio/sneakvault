@@ -25,6 +25,9 @@ import (
 	orderservice "github.com/yuanthio/sneakvault/backend/internal/modules/order/service"
 	paymenthandler "github.com/yuanthio/sneakvault/backend/internal/modules/payment/handler"
 	paymentservice "github.com/yuanthio/sneakvault/backend/internal/modules/payment/service"
+	wishlisthandler "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/handler"
+	wishlistrepo "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/repository"
+	wishlistservice "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/service"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
@@ -36,8 +39,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.5.0
-// @description Footwear e-commerce API (Phase 5 Midtrans webhook + order history).
+// @version 0.7.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, and admin).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -113,6 +116,17 @@ func main() {
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
 	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
 
+	adminCatalogService := catalogservice.NewAdminCatalogService(catalogRepository, catalogService, objectStore, log)
+	adminCatalogHandler := cataloghandler.NewAdminCatalogHandler(adminCatalogService)
+
+	wishlistRepository := wishlistrepo.NewWishlistRepository(pg)
+	wishlistSvc := wishlistservice.NewWishlistService(wishlistRepository)
+	wishlistHTTPHandler := wishlisthandler.NewWishlistHandler(wishlistSvc)
+
+	if err := authService.EnsureAdmin(ctx, cfg.Admin.Email, cfg.Admin.Password, cfg.Admin.Name); err != nil {
+		log.Fatal().Err(err).Msg("admin bootstrap failed")
+	}
+
 	if !cfg.IsLocal() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -136,8 +150,10 @@ func main() {
 
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb)
 	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
+	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb)
 	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
+	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 

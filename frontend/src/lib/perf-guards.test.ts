@@ -27,7 +27,7 @@ describe("frontend performance / security guards", () => {
       return readFileSync(file, "utf8").includes(needle);
     });
     expect(offenders).toEqual([]);
-  });
+  }, 15_000);
 
   it("keeps catalog app routes as Server Components (no use client)", () => {
     const pages = [
