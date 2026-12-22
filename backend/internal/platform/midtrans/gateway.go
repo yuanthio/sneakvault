@@ -181,7 +181,7 @@ func (g *Gateway) ExpireTransaction(ctx context.Context, req SnapRequest) error 
 			}
 			return fmt.Errorf("midtrans invalidate snap: %w", recreateErr)
 		}
-		closed, paid, pending, _ = g.inspectTransaction(orderID)
+		_, paid, pending, _ = g.inspectTransaction(orderID)
 		if paid {
 			return ErrTransactionAlreadyPaid
 		}
