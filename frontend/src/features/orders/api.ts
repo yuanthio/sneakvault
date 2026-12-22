@@ -13,3 +13,10 @@ export async function getOrder(orderNumber: string): Promise<OrderDetail> {
   );
   return data.data;
 }
+
+export async function cancelOrder(orderNumber: string): Promise<OrderDetail> {
+  const { data } = await api.post<ApiSuccess<OrderDetail>>(
+    `/orders/${encodeURIComponent(orderNumber)}/cancel`,
+  );
+  return data.data;
+}

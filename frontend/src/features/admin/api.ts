@@ -126,3 +126,14 @@ export async function getAdminOrder(orderNumber: string): Promise<OrderDetail> {
   );
   return data.data;
 }
+
+export async function updateAdminOrderFulfillment(
+  orderNumber: string,
+  payload: { status: "PROCESSING" | "SHIPPED" | "DELIVERED"; tracking_number?: string },
+): Promise<OrderDetail> {
+  const { data } = await api.put<ApiSuccess<OrderDetail>>(
+    `/admin/orders/${encodeURIComponent(orderNumber)}/fulfillment`,
+    payload,
+  );
+  return data.data;
+}

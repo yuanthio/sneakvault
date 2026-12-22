@@ -10,6 +10,8 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatShoeSize } from "@/lib/format";
 
 import { useAdminDashboardQuery } from "../hooks";
+import { orderStatusLabel } from "@/features/orders/status";
+
 import { ADMIN_ORDER_STATUSES } from "../order-filters";
 import { lowStockLabel } from "../stock";
 
@@ -60,10 +62,12 @@ export function AdminDashboard() {
 
       <section className="space-y-3">
         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Orders by status</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {ADMIN_ORDER_STATUSES.map((status) => (
             <div key={status} className="border border-border bg-white p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">{status}</p>
+              <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                {orderStatusLabel(status)}
+              </p>
               <p className="mt-2 font-[family-name:var(--font-display)] text-2xl font-bold">
                 {dashboard?.orders_by_status[status] ?? "—"}
               </p>

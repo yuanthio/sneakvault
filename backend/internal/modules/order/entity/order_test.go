@@ -32,11 +32,41 @@ func TestOrderTerminalAndReservedStock(t *testing.T) {
 	t.Parallel()
 
 	pending := Order{Status: StatusPending}
-	if pending.IsTerminal() || !pending.HoldsReservedStock() {
+	if pending.IsTerminal() || !pending.HoldsReservedStock() || pending.IsFulfillment() {
 		t.Fatal("pending should hold stock and not be terminal")
 	}
 	paid := Order{Status: StatusPaid}
-	if !paid.IsTerminal() || paid.HoldsReservedStock() {
+	if !paid.IsTerminal() || paid.HoldsReservedStock() || paid.IsFulfillment() {
 		t.Fatal("paid should be terminal without reserved stock")
+	}
+
+	for _, status := range []Status{StatusProcessing, StatusShipped, StatusDelivered} {
+		order := Order{Status: status}
+		if !order.IsTerminal() || order.HoldsReservedStock() || !order.IsFulfillment() {
+			t.Fatalf("%s should be payment-terminal fulfillment without reserved stock", status)
+		}
+	}
+}
+
+func TestNextFulfillmentStatusIsSequential(t *testing.T) {
+	t.Parallel()
+
+	next, ok := NextFulfillmentStatus(StatusPaid)
+	if !ok || next != StatusProcessing {
+		t.Fatalf("paid -> processing, got %s ok=%v", next, ok)
+	}
+	next, ok = NextFulfillmentStatus(StatusProcessing)
+	if !ok || next != StatusShipped {
+		t.Fatalf("processing -> shipped, got %s ok=%v", next, ok)
+	}
+	next, ok = NextFulfillmentStatus(StatusShipped)
+	if !ok || next != StatusDelivered {
+		t.Fatalf("shipped -> delivered, got %s ok=%v", next, ok)
+	}
+	if _, ok := NextFulfillmentStatus(StatusPending); ok {
+		t.Fatal("pending must not start fulfillment")
+	}
+	if _, ok := NextFulfillmentStatus(StatusDelivered); ok {
+		t.Fatal("delivered must not advance further")
 	}
 }

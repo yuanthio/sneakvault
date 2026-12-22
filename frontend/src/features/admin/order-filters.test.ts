@@ -10,8 +10,15 @@ describe("parseAdminOrderFilters", () => {
     });
   });
 
-  it("drops an unknown status so the list stays unfiltered by status", () => {
+  it("keeps fulfillment statuses in the admin filter", () => {
     expect(parseAdminOrderFilters({ status: "SHIPPED", orderNumber: "" })).toEqual({
+      status: "SHIPPED",
+      orderNumber: "",
+    });
+  });
+
+  it("drops an unknown status so the list stays unfiltered by status", () => {
+    expect(parseAdminOrderFilters({ status: "REFUNDED", orderNumber: "" })).toEqual({
       status: "",
       orderNumber: "",
     });

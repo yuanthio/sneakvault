@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PageControls } from "@/components/ui/page-controls";
 import { useAuthStore } from "@/features/auth";
@@ -12,21 +11,7 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatIDR } from "@/lib/format";
 
 import { useOrdersQuery } from "../hooks";
-
-function statusVariant(status: string): "secondary" | "outline" | "destructive" | "default" {
-  switch (status) {
-    case "PAID":
-      return "default";
-    case "PENDING":
-      return "secondary";
-    case "FAILED":
-    case "EXPIRED":
-    case "CANCELLED":
-      return "destructive";
-    default:
-      return "outline";
-  }
-}
+import { OrderStatusBadge } from "./order-status-badge";
 
 export function OrdersPanel() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -44,7 +29,7 @@ export function OrdersPanel() {
           Orders
         </h1>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">
-          Track payment status and continue Snap checkout for pending orders.
+          Track payment and fulfillment status. Pending orders can still be paid or cancelled.
         </p>
       </div>
 
@@ -77,11 +62,19 @@ export function OrdersPanel() {
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium text-foreground">{order.order_number}</p>
-                  <Badge variant={statusVariant(order.status)}>{order.status}</Badge>
+                  <OrderStatusBadge status={order.status} />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {order.item_count} item(s) · {new Date(order.created_at).toLocaleString("id-ID")}
                 </p>
+                {order.tracking_number ? (
+                  <p className="text-xs text-muted-foreground">Tracking: {order.tracking_number}</p>
+                ) : null}
+                {order.shipped_at ? (
+                  <p className="text-xs text-muted-foreground">
+                    Shipped {new Date(order.shipped_at).toLocaleString("id-ID")}
+                  </p>
+                ) : null}
                 <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
               </div>
               <Link

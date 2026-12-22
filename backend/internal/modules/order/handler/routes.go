@@ -35,6 +35,11 @@ func RegisterRoutes(
 			middleware.RateLimit(limiter, "orders-detail", 60, time.Minute),
 			orderHandler.Get,
 		)
+		secured.POST(
+			"/orders/:order_number/cancel",
+			middleware.RateLimit(limiter, "orders-cancel", 20, time.Minute),
+			orderHandler.Cancel,
+		)
 	}
 
 	admin := v1.Group("/admin")
@@ -54,6 +59,11 @@ func RegisterRoutes(
 			"/orders/:order_number",
 			middleware.RateLimit(limiter, "admin-orders-detail", 60, time.Minute),
 			orderHandler.GetAdmin,
+		)
+		admin.PUT(
+			"/orders/:order_number/fulfillment",
+			middleware.RateLimit(limiter, "admin-orders-fulfillment", 30, time.Minute),
+			orderHandler.UpdateFulfillment,
 		)
 	}
 }

@@ -198,6 +198,15 @@ definitions:
     - address_id
     - items
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.FulfillmentRequest:
+    properties:
+      status:
+        type: string
+      tracking_number:
+        type: string
+    required:
+    - status
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_payment_dto.MidtransNotification:
     properties:
       fraud_status:
@@ -235,9 +244,9 @@ definitions:
 info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
-    and member account).
+    member account, and order fulfillment).
   title: SneakVault API
-  version: 0.10.0
+  version: 0.11.0
 paths:
   /addresses:
     get:
@@ -615,7 +624,61 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Get store order detail
+      summary: Get store order detail without Snap payment credentials
+      tags:
+      - admin
+  /admin/orders/{order_number}/fulfillment:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      - description: Fulfillment payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.FulfillmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Advance admin order fulfillment
       tags:
       - admin
   /admin/products:
@@ -1330,6 +1393,52 @@ paths:
       security:
       - BearerAuth: []
       summary: Get member order detail
+      tags:
+      - orders
+  /orders/{order_number}/cancel:
+    post:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Cancel a pending member order and expire the Midtrans transaction
       tags:
       - orders
   /payments/midtrans/notification:

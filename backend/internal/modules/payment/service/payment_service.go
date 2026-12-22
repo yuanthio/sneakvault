@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -61,6 +62,20 @@ func (s *PaymentService) CreateSnapTransaction(ctx context.Context, req midtrans
 	return result, nil
 }
 
+// ExpireTransaction closes an unpaid Midtrans transaction before a local PENDING cancel.
+func (s *PaymentService) ExpireTransaction(ctx context.Context, req midtrans.SnapRequest) error {
+	if s.gateway == nil {
+		return apperrors.Internal("payment gateway is not configured", nil)
+	}
+	if err := s.gateway.ExpireTransaction(ctx, req); err != nil {
+		if errors.Is(err, midtrans.ErrTransactionAlreadyPaid) {
+			return apperrors.Conflict("only pending orders can be cancelled")
+		}
+		return apperrors.Internal("failed to expire Midtrans transaction", err)
+	}
+	return nil
+}
+
 // HandleMidtransNotification verifies the signature and applies an idempotent status transition.
 func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note paymentdto.MidtransNotification) error {
 	if s.verifier == nil {
@@ -100,6 +115,15 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 		if order.Status == target {
 			return nil
 		}
+		// Fulfillment already started; never let Midtrans rewrite PROCESSING/SHIPPED/DELIVERED.
+		if order.IsFulfillment() {
+			s.log.Info().
+				Str("order_number", order.OrderNumber).
+				Str("current_status", string(order.Status)).
+				Str("ignored_target", string(target)).
+				Msg("midtrans webhook ignored for fulfillment order")
+			return nil
+		}
 		// Never regress a paid order from later expire/cancel noise.
 		if order.Status == entity.StatusPaid {
 			s.log.Info().
@@ -108,15 +132,18 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 				Msg("midtrans webhook ignored for already paid order")
 			return nil
 		}
-		if order.IsTerminal() && target != entity.StatusPaid {
+		// Cancel/expire/fail already restored size stock. A late settlement must not
+		// mark PAID unless that stock is reserved again; this flow does not re-reserve.
+		if !order.HoldsReservedStock() {
+			s.log.Warn().
+				Str("order_number", order.OrderNumber).
+				Str("current_status", string(order.Status)).
+				Str("ignored_target", string(target)).
+				Msg("midtrans webhook ignored because reserved stock was already released")
 			return nil
 		}
 
 		if releaseStock {
-			if !order.HoldsReservedStock() {
-				// Stock was already released on a previous failure transition.
-				return s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, note.PaymentType, nil)
-			}
 			for _, item := range order.Items {
 				if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
 					return err

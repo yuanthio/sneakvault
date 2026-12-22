@@ -37,6 +37,10 @@ func (stubSnap) CreateSnapTransaction(_ context.Context, req midtrans.SnapReques
 	}, nil
 }
 
+func (stubSnap) ExpireTransaction(_ context.Context, _ midtrans.SnapRequest) error {
+	return nil
+}
+
 type alwaysOKVerifier struct{}
 
 func (alwaysOKVerifier) VerifySignature(_, _, _, _ string) bool { return true }

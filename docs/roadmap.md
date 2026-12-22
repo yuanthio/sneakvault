@@ -262,22 +262,22 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Melengkapi PRD §4.4 poin 5–6. Member dapat membatalkan order `PENDING`; admin memajukan pemenuhan setelah `PAID`. Kerjakan backend dulu, lalu frontend.
 
 ### 11A — Backend (`backend/internal/modules/order`)
-- [ ] Migrasi: perluas `orders.status` (`PROCESSING`, `SHIPPED`, `DELIVERED`) plus kolom `tracking_number` dan `shipped_at`.
-- [ ] Implementasikan `POST /api/v1/orders/:order_number/cancel` untuk pemilik order berstatus `PENDING`; kembalikan stok dalam transaksi; *idempoten* jika sudah `CANCELLED`.
-- [ ] Tolak cancel untuk order milik user lain dan untuk status selain `PENDING`.
-- [ ] Implementasikan `PUT /api/v1/admin/orders/:order_number/fulfillment` dengan transisi berurutan `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`; `tracking_number` wajib saat `SHIPPED`.
-- [ ] Pastikan webhook Midtrans tidak menimpa status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`).
-- [ ] Perbarui `IsTerminal` / aturan stok agar status pemenuhan tidak melepas atau menahan stok secara keliru.
-- [ ] Perbarui Swagger.
-- [ ] Unit test cancel (sukses, ownership, status salah, idempoten, stok kembali) dan fulfillment (urutan status, resi wajib, webhook tidak menimpa).
+- [x] Migrasi: perluas `orders.status` (`PROCESSING`, `SHIPPED`, `DELIVERED`) plus kolom `tracking_number` dan `shipped_at`.
+- [x] Implementasikan `POST /api/v1/orders/:order_number/cancel` untuk pemilik order berstatus `PENDING`; kembalikan stok dalam transaksi; *idempoten* jika sudah `CANCELLED`.
+- [x] Tolak cancel untuk order milik user lain dan untuk status selain `PENDING`.
+- [x] Implementasikan `PUT /api/v1/admin/orders/:order_number/fulfillment` dengan transisi berurutan `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`; `tracking_number` wajib saat `SHIPPED`.
+- [x] Pastikan webhook Midtrans tidak menimpa status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`).
+- [x] Perbarui `IsTerminal` / aturan stok agar status pemenuhan tidak melepas atau menahan stok secara keliru.
+- [x] Perbarui Swagger.
+- [x] Unit test cancel (sukses, ownership, status salah, idempoten, stok kembali) dan fulfillment (urutan status, resi wajib, webhook tidak menimpa).
 
 ### 11B — Frontend (`frontend/src/features/orders` & `admin`)
-- [ ] Tampilkan tombol batalkan di detail order member jika status `PENDING`, dengan konfirmasi.
-- [ ] Tampilkan status pemenuhan, nomor resi, dan waktu kirim di riwayat/detail order member.
-- [ ] Di detail order admin, tampilkan aksi maju status + input resi saat menandai `SHIPPED`.
-- [ ] Perbarui badge status agar mencakup `PROCESSING` / `SHIPPED` / `DELIVERED`.
-- [ ] Unit test helper label status order dan validasi form resi.
-- [ ] Verifikasi di browser: cancel PENDING mengembalikan stok, lanjut bayar tetap ada, admin fulfillment berurutan, member tidak bisa cancel order `PAID`.
+- [x] Tampilkan tombol batalkan di detail order member jika status `PENDING`, dengan konfirmasi.
+- [x] Tampilkan status pemenuhan, nomor resi, dan waktu kirim di riwayat/detail order member.
+- [x] Di detail order admin, tampilkan aksi maju status + input resi saat menandai `SHIPPED`.
+- [x] Perbarui badge status agar mencakup `PROCESSING` / `SHIPPED` / `DELIVERED`.
+- [x] Unit test helper label status order dan validasi form resi.
+- [x] Verifikasi di browser: cancel PENDING mengembalikan stok, lanjut bayar tetap ada, admin fulfillment berurutan, member tidak bisa cancel order `PAID`.
 
 **Catatan Fase 11:** refund Midtrans untuk order `PAID` di luar cakupan. Harga dan stok tetap dihitung/dikunci di backend.
 

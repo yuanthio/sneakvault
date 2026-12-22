@@ -13,7 +13,10 @@ import { payWithSnap } from "@/features/checkout";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
-import { orderKeys, useOrderDetailQuery } from "../hooks";
+import { orderKeys, useCancelOrderMutation, useOrderDetailQuery } from "../hooks";
+import { canMemberCancelOrder, canMemberContinuePay } from "../status";
+import { OrderFulfillmentInfo } from "./order-fulfillment-info";
+import { OrderStatusBadge } from "./order-status-badge";
 
 type OrderDetailPanelProps = {
   orderNumber: string;
@@ -24,18 +27,27 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
   const clearCart = useCartStore((state) => state.clear);
   const queryClient = useQueryClient();
   const orderQuery = useOrderDetailQuery(orderNumber, Boolean(accessToken));
+  const cancelMutation = useCancelOrderMutation(orderNumber);
   const [payMessage, setPayMessage] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelMessage, setCancelMessage] = useState<string | null>(null);
 
   const refreshOrders = () => {
     void orderQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: orderKeys.all });
   };
 
+  const busy = paying || cancelMutation.isPending;
+
   const onContinuePay = async () => {
     const order = orderQuery.data;
-    if (!order?.snap_token) {
+    if (confirmCancel) {
+      return;
+    }
+    if (!order || !canMemberContinuePay(order) || !order.snap_token) {
       setPayError("Snap token is unavailable for this order.");
       return;
     }
@@ -72,6 +84,27 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
     }
   };
 
+  const onConfirmCancel = async () => {
+    const order = orderQuery.data;
+    if (!order || !canMemberCancelOrder(order)) {
+      setCancelError("Only pending orders can be cancelled.");
+      setConfirmCancel(false);
+      return;
+    }
+    setCancelError(null);
+    setCancelMessage(null);
+    try {
+      await cancelMutation.mutateAsync();
+      setConfirmCancel(false);
+      setCancelMessage("Order cancelled. Reserved size stock has been restored.");
+    } catch (error) {
+      setCancelError(getErrorMessage(error, "Unable to cancel this order"));
+      setConfirmCancel(false);
+      // Webhook may have already moved the order off PENDING; refresh so stale actions disappear.
+      refreshOrders();
+    }
+  };
+
   return (
     <FadeIn className="space-y-8">
       <div>
@@ -98,7 +131,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
       {orderQuery.data ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{orderQuery.data.status}</Badge>
+            <OrderStatusBadge status={orderQuery.data.status} />
             {orderQuery.data.payment_type ? (
               <Badge variant="outline">{orderQuery.data.payment_type}</Badge>
             ) : null}
@@ -140,10 +173,57 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
             </p>
           </section>
 
-          {orderQuery.data.can_continue_pay ? (
-            <Button type="button" size="lg" disabled={paying} onClick={() => void onContinuePay()}>
-              {paying ? "Opening Snap…" : "Continue payment"}
-            </Button>
+          <OrderFulfillmentInfo
+            status={orderQuery.data.status}
+            trackingNumber={orderQuery.data.tracking_number}
+            shippedAt={orderQuery.data.shipped_at}
+          />
+
+          <div className="flex flex-wrap gap-3">
+            {canMemberContinuePay(orderQuery.data) && !confirmCancel ? (
+              <Button type="button" size="lg" disabled={busy} onClick={() => void onContinuePay()}>
+                {paying ? "Opening Snap…" : "Continue payment"}
+              </Button>
+            ) : null}
+
+            {canMemberCancelOrder(orderQuery.data) && !confirmCancel ? (
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setCancelError(null);
+                  setConfirmCancel(true);
+                }}
+              >
+                Cancel order
+              </Button>
+            ) : null}
+          </div>
+
+          {canMemberCancelOrder(orderQuery.data) && confirmCancel ? (
+            <div className="space-y-3 rounded-xl border border-border/80 px-4 py-4" role="alertdialog" aria-labelledby="cancel-order-title">
+              <p id="cancel-order-title" className="text-sm font-medium">
+                Cancel this pending order?
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Reserved size stock will be restored. Paid orders cannot be cancelled here.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="destructive" disabled={busy} onClick={() => void onConfirmCancel()}>
+                  {cancelMutation.isPending ? "Cancelling…" : "Yes, cancel order"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setConfirmCancel(false)}
+                >
+                  Keep order
+                </Button>
+              </div>
+            </div>
           ) : null}
 
           {payError ? (
@@ -154,6 +234,16 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
           {payMessage ? (
             <p className="text-sm text-foreground" role="status">
               {payMessage}
+            </p>
+          ) : null}
+          {cancelError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {cancelError}
+            </p>
+          ) : null}
+          {cancelMessage ? (
+            <p className="text-sm text-foreground" role="status">
+              {cancelMessage}
             </p>
           ) : null}
         </>

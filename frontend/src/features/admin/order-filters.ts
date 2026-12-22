@@ -1,6 +1,8 @@
-export const ADMIN_ORDER_STATUSES = ["PENDING", "PAID", "EXPIRED", "FAILED", "CANCELLED"] as const;
+import { ORDER_STATUSES, type OrderStatus } from "@/features/orders/status";
 
-export type AdminOrderStatus = (typeof ADMIN_ORDER_STATUSES)[number];
+export const ADMIN_ORDER_STATUSES = ORDER_STATUSES;
+
+export type AdminOrderStatus = OrderStatus;
 
 export type AdminOrderFilters = {
   status: string;

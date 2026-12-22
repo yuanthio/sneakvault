@@ -10,16 +10,42 @@ import (
 type Status string
 
 const (
-	StatusPending   Status = "PENDING"
-	StatusPaid      Status = "PAID"
-	StatusExpired   Status = "EXPIRED"
-	StatusFailed    Status = "FAILED"
-	StatusCancelled Status = "CANCELLED"
+	StatusPending    Status = "PENDING"
+	StatusPaid       Status = "PAID"
+	StatusProcessing Status = "PROCESSING"
+	StatusShipped    Status = "SHIPPED"
+	StatusDelivered  Status = "DELIVERED"
+	StatusExpired    Status = "EXPIRED"
+	StatusFailed     Status = "FAILED"
+	StatusCancelled  Status = "CANCELLED"
 )
 
-// KnownStatuses returns the payment lifecycle statuses currently persisted.
+// KnownStatuses returns every order status currently persisted.
 func KnownStatuses() []Status {
-	return []Status{StatusPending, StatusPaid, StatusExpired, StatusFailed, StatusCancelled}
+	return []Status{
+		StatusPending,
+		StatusPaid,
+		StatusProcessing,
+		StatusShipped,
+		StatusDelivered,
+		StatusExpired,
+		StatusFailed,
+		StatusCancelled,
+	}
+}
+
+// NextFulfillmentStatus returns the only legal admin fulfillment step from current.
+func NextFulfillmentStatus(current Status) (Status, bool) {
+	switch current {
+	case StatusPaid:
+		return StatusProcessing, true
+	case StatusProcessing:
+		return StatusShipped, true
+	case StatusShipped:
+		return StatusDelivered, true
+	default:
+		return "", false
+	}
 }
 
 // ParseStatus normalizes and validates a stored order status.
@@ -42,7 +68,7 @@ type ShippingAddressSnapshot struct {
 	PostalCode    string `json:"postal_code"`
 }
 
-// Order is a member purchase awaiting or completing Midtrans payment.
+// Order is a member purchase awaiting payment or later fulfillment.
 type Order struct {
 	ID                      uuid.UUID
 	OrderNumber             string
@@ -54,6 +80,8 @@ type Order struct {
 	SnapRedirectURL         string
 	PaymentType             string
 	PaidAt                  *time.Time
+	TrackingNumber          string
+	ShippedAt               *time.Time
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	Items                   []OrderItem
@@ -76,10 +104,22 @@ func (o Order) BelongsTo(userID uuid.UUID) bool {
 	return o.UserID == userID
 }
 
+// IsFulfillment reports whether admin fulfillment has already started.
+func (o Order) IsFulfillment() bool {
+	switch o.Status {
+	case StatusProcessing, StatusShipped, StatusDelivered:
+		return true
+	default:
+		return false
+	}
+}
+
 // IsTerminal reports whether the order should ignore further payment transitions.
+// Released-stock statuses stay terminal so a late settlement cannot revive them as PAID.
 func (o Order) IsTerminal() bool {
 	switch o.Status {
-	case StatusPaid, StatusExpired, StatusFailed, StatusCancelled:
+	case StatusPaid, StatusProcessing, StatusShipped, StatusDelivered,
+		StatusExpired, StatusFailed, StatusCancelled:
 		return true
 	default:
 		return false
@@ -87,6 +127,7 @@ func (o Order) IsTerminal() bool {
 }
 
 // HoldsReservedStock is true while checkout stock is still locked for this order.
+// Fulfillment statuses do not hold or restore reserved stock.
 func (o Order) HoldsReservedStock() bool {
 	return o.Status == StatusPending
 }

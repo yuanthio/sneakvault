@@ -105,6 +105,33 @@ func (h *OrderHandler) Get(c *gin.Context) {
 	response.OK(c, detail)
 }
 
+// Cancel godoc
+// @Summary Cancel a pending member order and expire the Midtrans transaction
+// @Tags orders
+// @Security BearerAuth
+// @Produce json
+// @Param order_number path string true "Order number"
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 409 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Router /orders/{order_number}/cancel [post]
+func (h *OrderHandler) Cancel(c *gin.Context) {
+	userID, err := middleware.UserIDFromContext(c)
+	if err != nil {
+		response.FailMessage(c, http.StatusUnauthorized, "unauthorized", "unauthorized")
+		return
+	}
+	detail, err := h.orders.Cancel(c.Request.Context(), userID, c.Param("order_number"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
 // ListAllAdmin godoc
 // @Summary List all store orders
 // @Tags admin
@@ -134,7 +161,7 @@ func (h *OrderHandler) ListAllAdmin(c *gin.Context) {
 }
 
 // GetAdmin godoc
-// @Summary Get store order detail
+// @Summary Get store order detail without Snap payment credentials
 // @Tags admin
 // @Security BearerAuth
 // @Produce json
@@ -146,6 +173,35 @@ func (h *OrderHandler) ListAllAdmin(c *gin.Context) {
 // @Router /admin/orders/{order_number} [get]
 func (h *OrderHandler) GetAdmin(c *gin.Context) {
 	detail, err := h.orders.GetAdmin(c.Request.Context(), c.Param("order_number"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
+// UpdateFulfillment godoc
+// @Summary Advance admin order fulfillment
+// @Tags admin
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param order_number path string true "Order number"
+// @Param body body dto.FulfillmentRequest true "Fulfillment payload"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 409 {object} map[string]interface{}
+// @Router /admin/orders/{order_number}/fulfillment [put]
+func (h *OrderHandler) UpdateFulfillment(c *gin.Context) {
+	var req dto.FulfillmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailMessage(c, http.StatusBadRequest, "validation", "invalid fulfillment payload")
+		return
+	}
+	detail, err := h.orders.UpdateFulfillment(c.Request.Context(), c.Param("order_number"), req)
 	if err != nil {
 		response.Fail(c, err)
 		return

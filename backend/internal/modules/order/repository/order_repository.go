@@ -22,6 +22,7 @@ type OrderRepository interface {
 	UpdateSnapDetails(ctx context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error
 	UpdateStatus(ctx context.Context, orderID uuid.UUID, status entity.Status) error
 	UpdatePaymentOutcome(ctx context.Context, orderID uuid.UUID, status entity.Status, paymentType string, paidAt *time.Time) error
+	UpdateFulfillment(ctx context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error
 	GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error)
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
@@ -35,6 +36,12 @@ type AdminOrderFilter struct {
 	Status      string
 	OrderNumber string
 }
+
+const orderSelectColumns = `
+	id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+	COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
+	paid_at, created_at, updated_at, COALESCE(tracking_number, ''), shipped_at
+`
 
 type orderRepository struct {
 	store *postgres.Store
@@ -183,11 +190,34 @@ func (r *orderRepository) UpdatePaymentOutcome(
 	return nil
 }
 
+func (r *orderRepository) UpdateFulfillment(
+	ctx context.Context,
+	orderID uuid.UUID,
+	status entity.Status,
+	trackingNumber string,
+	shippedAt *time.Time,
+) error {
+	const q = `
+		UPDATE orders
+		SET status = $2,
+			tracking_number = NULLIF($3, ''),
+			shipped_at = COALESCE($4, shipped_at),
+			updated_at = NOW()
+		WHERE id = $1
+	`
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, string(status), trackingNumber, shippedAt)
+	if err != nil {
+		return apperrors.Internal("failed to update order fulfillment", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("order not found")
+	}
+	return nil
+}
+
 func (r *orderRepository) GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error) {
 	return r.getOne(ctx, `
-		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
-			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-			paid_at, created_at, updated_at
+		SELECT `+orderSelectColumns+`
 		FROM orders
 		WHERE id = $1
 		LIMIT 1
@@ -196,9 +226,7 @@ func (r *orderRepository) GetByID(ctx context.Context, orderID uuid.UUID) (*enti
 
 func (r *orderRepository) GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error) {
 	return r.getOne(ctx, `
-		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
-			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-			paid_at, created_at, updated_at
+		SELECT `+orderSelectColumns+`
 		FROM orders
 		WHERE order_number = $1
 		LIMIT 1
@@ -206,11 +234,9 @@ func (r *orderRepository) GetByOrderNumber(ctx context.Context, orderNumber stri
 }
 
 func (r *orderRepository) GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error) {
-	// Row lock keeps webhook transitions idempotent under concurrent Midtrans retries.
+	// Row lock keeps webhook, cancel, and fulfillment transitions idempotent under concurrency.
 	return r.getOne(ctx, `
-		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
-			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-			paid_at, created_at, updated_at
+		SELECT `+orderSelectColumns+`
 		FROM orders
 		WHERE order_number = $1
 		LIMIT 1
@@ -223,10 +249,8 @@ func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID, li
 	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE user_id = $1`, userID).Scan(&total); err != nil {
 		return nil, 0, apperrors.Internal("failed to count orders", err)
 	}
-	const q = `
-		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
-			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-			paid_at, created_at, updated_at
+	q := `
+		SELECT ` + orderSelectColumns + `
 		FROM orders
 		WHERE user_id = $1
 		ORDER BY created_at DESC
@@ -250,14 +274,12 @@ func (r *orderRepository) ListAll(ctx context.Context, filter AdminOrderFilter, 
 	limitPlaceholder := len(args) + 1
 	offsetPlaceholder := len(args) + 2
 	listSQL := fmt.Sprintf(`
-		SELECT id, order_number, user_id, shipping_address_snapshot, total_amount, status,
-			COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-			paid_at, created_at, updated_at
+		SELECT %s
 		FROM orders
 		%s
 		ORDER BY created_at DESC
 		LIMIT $%d OFFSET $%d
-	`, where, limitPlaceholder, offsetPlaceholder)
+	`, orderSelectColumns, where, limitPlaceholder, offsetPlaceholder)
 	listArgs := append(append([]any{}, args...), limit, offset)
 	orders, err := r.scanOrderPage(ctx, listSQL, listArgs...)
 	if err != nil {
@@ -340,6 +362,8 @@ func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args 
 			&order.PaidAt,
 			&order.CreatedAt,
 			&order.UpdatedAt,
+			&order.TrackingNumber,
+			&order.ShippedAt,
 		); err != nil {
 			return nil, apperrors.Internal("failed to scan order", err)
 		}
@@ -379,6 +403,8 @@ func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*e
 		&order.PaidAt,
 		&order.CreatedAt,
 		&order.UpdatedAt,
+		&order.TrackingNumber,
+		&order.ShippedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

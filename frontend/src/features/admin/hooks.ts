@@ -21,6 +21,7 @@ import {
   setPrimaryProductImage,
   updateCategory,
   updateProduct,
+  updateAdminOrderFulfillment,
   updateVariant,
   uploadProductImage,
 } from "./api";
@@ -85,6 +86,19 @@ export function useAdminOrderQuery(orderNumber: string, enabled: boolean) {
     queryKey: adminKeys.order(orderNumber),
     queryFn: () => getAdminOrder(orderNumber),
     enabled: enabled && Boolean(orderNumber),
+  });
+}
+
+export function useUpdateAdminOrderFulfillmentMutation(orderNumber: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { status: "PROCESSING" | "SHIPPED" | "DELIVERED"; tracking_number?: string }) =>
+      updateAdminOrderFulfillment(orderNumber, payload),
+    onSuccess: (order) => {
+      queryClient.setQueryData(adminKeys.order(orderNumber), order);
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+    },
   });
 }
 

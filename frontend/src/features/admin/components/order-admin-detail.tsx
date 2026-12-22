@@ -1,14 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/features/auth";
+import {
+  OrderFulfillmentInfo,
+  OrderStatusBadge,
+  fulfillmentActionLabel,
+  nextFulfillmentStatus,
+} from "@/features/orders";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
-import { useAdminOrderQuery } from "../hooks";
+import { buildFulfillmentPayload } from "../fulfillment";
+import { useAdminOrderQuery, useUpdateAdminOrderFulfillmentMutation } from "../hooks";
 
 type OrderAdminDetailProps = {
   orderNumber: string;
@@ -17,7 +28,33 @@ type OrderAdminDetailProps = {
 export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
   const accessToken = useAuthStore((state) => state.accessToken);
   const orderQuery = useAdminOrderQuery(orderNumber, Boolean(accessToken));
+  const fulfillmentMutation = useUpdateAdminOrderFulfillmentMutation(orderNumber);
+  const [trackingNumber, setTrackingNumber] = useState("");
+  const [fulfillmentError, setFulfillmentError] = useState<string | null>(null);
+  const [fulfillmentMessage, setFulfillmentMessage] = useState<string | null>(null);
   const order = orderQuery.data;
+  const nextStatus = order ? nextFulfillmentStatus(order.status) : null;
+
+  const onAdvanceFulfillment = async () => {
+    if (!order || !nextStatus) {
+      setFulfillmentError("This order cannot advance fulfillment.");
+      return;
+    }
+    const payload = buildFulfillmentPayload(order.status, trackingNumber);
+    if ("error" in payload) {
+      setFulfillmentError(payload.error);
+      return;
+    }
+    setFulfillmentError(null);
+    setFulfillmentMessage(null);
+    try {
+      await fulfillmentMutation.mutateAsync(payload);
+      setTrackingNumber("");
+      setFulfillmentMessage(`Order marked as ${payload.status.toLowerCase()}.`);
+    } catch (error) {
+      setFulfillmentError(getErrorMessage(error, "Unable to update fulfillment"));
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
@@ -41,7 +78,7 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
       {order ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{order.status}</Badge>
+            <OrderStatusBadge status={order.status} />
             {order.payment_type ? <Badge variant="outline">{order.payment_type}</Badge> : null}
             <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
           </div>
@@ -86,6 +123,62 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
             <p className="text-muted-foreground">
               Paid at: {order.paid_at ? new Date(order.paid_at).toLocaleString("id-ID") : "—"}
             </p>
+          </section>
+
+          <OrderFulfillmentInfo
+            status={order.status}
+            trackingNumber={order.tracking_number}
+            shippedAt={order.shipped_at}
+            className="space-y-2 border border-border bg-white p-6 text-sm"
+          />
+
+          <section className="space-y-4 border border-border bg-white p-6">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Fulfillment</h2>
+            {nextStatus ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Advance this paid order one step at a time. Tracking is required before shipping.
+                </p>
+                {nextStatus === "SHIPPED" ? (
+                  <div className="max-w-md space-y-2">
+                    <Label htmlFor="tracking-number">Tracking number</Label>
+                    <Input
+                      id="tracking-number"
+                      value={trackingNumber}
+                      onChange={(event) => setTrackingNumber(event.target.value)}
+                      placeholder="Courier tracking number"
+                      autoComplete="off"
+                      maxLength={64}
+                    />
+                  </div>
+                ) : null}
+                <Button
+                  type="button"
+                  disabled={
+                    fulfillmentMutation.isPending ||
+                    (nextStatus === "SHIPPED" && trackingNumber.trim() === "")
+                  }
+                  onClick={() => void onAdvanceFulfillment()}
+                >
+                  {fulfillmentMutation.isPending ? "Updating…" : fulfillmentActionLabel(nextStatus)}
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Fulfillment starts after payment and stops at delivered. Pending, cancelled, expired,
+                and failed orders cannot be advanced here.
+              </p>
+            )}
+            {fulfillmentError ? (
+              <p className="text-sm text-destructive" role="alert">
+                {fulfillmentError}
+              </p>
+            ) : null}
+            {fulfillmentMessage ? (
+              <p className="text-sm text-foreground" role="status">
+                {fulfillmentMessage}
+              </p>
+            ) : null}
           </section>
         </>
       ) : null}

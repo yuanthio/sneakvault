@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 )
 
 type fakeGateway struct {
-	result *midtrans.SnapResult
-	err    error
+	result    *midtrans.SnapResult
+	err       error
+	expireErr error
 }
 
 func (f *fakeGateway) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
@@ -26,6 +28,10 @@ func (f *fakeGateway) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRe
 		return nil, f.err
 	}
 	return f.result, nil
+}
+
+func (f *fakeGateway) ExpireTransaction(_ context.Context, _ midtrans.SnapRequest) error {
+	return f.expireErr
 }
 
 type fakeVerifier struct {
@@ -67,6 +73,19 @@ func (m *memoryOrders) UpdatePaymentOutcome(_ context.Context, orderID uuid.UUID
 			order.Status = status
 			order.PaymentType = paymentType
 			order.PaidAt = paidAt
+			return nil
+		}
+	}
+	return apperrors.NotFound("order not found")
+}
+func (m *memoryOrders) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error {
+	for _, order := range m.byNumber {
+		if order.ID == orderID {
+			order.Status = status
+			order.TrackingNumber = trackingNumber
+			if shippedAt != nil {
+				order.ShippedAt = shippedAt
+			}
 			return nil
 		}
 	}
@@ -156,6 +175,42 @@ func TestPaymentServiceCreateSnapTransaction(t *testing.T) {
 	})
 	if err != nil || got.Token != "tok" {
 		t.Fatalf("unexpected %#v err=%v", got, err)
+	}
+}
+
+func TestPaymentServiceExpireTransactionMapsAlreadyPaid(t *testing.T) {
+	t.Parallel()
+
+	svc := NewPaymentService(
+		&fakeGateway{expireErr: midtrans.ErrTransactionAlreadyPaid},
+		fakeVerifier{ok: true},
+		&memoryOrders{byNumber: map[string]*entity.Order{}},
+		&memoryStock{},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+	err := svc.ExpireTransaction(context.Background(), midtrans.SnapRequest{OrderID: "SV-1", GrossAmount: 150000})
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindConflict {
+		t.Fatalf("expected conflict, got %#v", err)
+	}
+}
+
+func TestPaymentServiceExpireTransactionMapsGatewayError(t *testing.T) {
+	t.Parallel()
+
+	svc := NewPaymentService(
+		&fakeGateway{expireErr: errors.New("midtrans down")},
+		fakeVerifier{ok: true},
+		&memoryOrders{byNumber: map[string]*entity.Order{}},
+		&memoryStock{},
+		passthroughTX{},
+		zerolog.Nop(),
+	)
+	err := svc.ExpireTransaction(context.Background(), midtrans.SnapRequest{OrderID: "SV-1", GrossAmount: 150000})
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindInternal {
+		t.Fatalf("expected internal error, got %#v", err)
 	}
 }
 
@@ -354,6 +409,67 @@ func TestHandleMidtransNotificationDuplicateCancelIdempotent(t *testing.T) {
 	}
 	if orders.byNumber[orderNumber].Status != entity.StatusCancelled {
 		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+}
+
+func TestHandleMidtransNotificationIgnoresSettlementAfterStockReleased(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []entity.Status{entity.StatusCancelled, entity.StatusExpired, entity.StatusFailed} {
+		status := status
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			orders, variantID, orderNumber := seedPendingOrder(200_000)
+			orders.byNumber[orderNumber].Status = status
+			stock := &memoryStock{}
+			svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+			if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+				OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000",
+				SignatureKey: "ok", TransactionStatus: "settlement", PaymentType: "qris",
+			}); err != nil {
+				t.Fatalf("late settlement on %s: %v", status, err)
+			}
+			if orders.byNumber[orderNumber].Status != status {
+				t.Fatalf("status=%s want=%s", orders.byNumber[orderNumber].Status, status)
+			}
+			if orders.byNumber[orderNumber].PaidAt != nil {
+				t.Fatal("late settlement must not set paid_at after stock was released")
+			}
+			if stock.released[variantID] != 0 {
+				t.Fatalf("late settlement must not touch stock, got %d", stock.released[variantID])
+			}
+		})
+	}
+}
+
+func TestHandleMidtransNotificationDoesNotOverwriteFulfillment(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []entity.Status{entity.StatusProcessing, entity.StatusShipped, entity.StatusDelivered} {
+		status := status
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+			orders, variantID, orderNumber := seedPendingOrder(200_000)
+			orders.byNumber[orderNumber].Status = status
+			stock := &memoryStock{}
+			svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+			for _, transactionStatus := range []string{"expire", "cancel", "deny", "settlement"} {
+				if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+					OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000",
+					SignatureKey: "ok", TransactionStatus: transactionStatus,
+				}); err != nil {
+					t.Fatalf("%s webhook on %s: %v", transactionStatus, status, err)
+				}
+			}
+			if orders.byNumber[orderNumber].Status != status {
+				t.Fatalf("status=%s want=%s", orders.byNumber[orderNumber].Status, status)
+			}
+			if stock.released[variantID] != 0 {
+				t.Fatalf("fulfillment must not release stock, got %d", stock.released[variantID])
+			}
+		})
 	}
 }
 

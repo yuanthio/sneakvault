@@ -30,10 +30,13 @@ type UserReader interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*memberentity.User, error)
 }
 
-// SnapPayment creates Midtrans Snap tokens for PENDING orders.
+// SnapPayment creates Midtrans Snap tokens and expires unpaid transactions.
 type SnapPayment interface {
 	CreateSnapTransaction(ctx context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error)
+	ExpireTransaction(ctx context.Context, req midtrans.SnapRequest) error
 }
+
+const maxTrackingNumberLength = 64
 
 const defaultLowStockThreshold = 3
 
@@ -108,7 +111,7 @@ func (s *OrderService) GetAdmin(ctx context.Context, orderNumber string) (*dto.O
 	if err != nil {
 		return nil, err
 	}
-	detail := dto.ToOrderDetail(*order)
+	detail := dto.ToAdminOrderDetail(*order)
 	return &detail, nil
 }
 
@@ -177,6 +180,125 @@ func summarizeOrders(orders []entity.Order) []dto.OrderSummary {
 		out = append(out, dto.ToOrderSummary(order))
 	}
 	return out
+}
+
+// Cancel lets the owning member cancel a PENDING order and restore reserved size stock.
+func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber string) (*dto.OrderDetail, error) {
+	orderNumber = strings.TrimSpace(orderNumber)
+	if orderNumber == "" {
+		return nil, apperrors.Validation("order_number is required")
+	}
+
+	var cancelled *entity.Order
+	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, orderNumber)
+		if err != nil {
+			return err
+		}
+		if !order.BelongsTo(userID) {
+			return apperrors.Forbidden("order does not belong to the authenticated member")
+		}
+		if order.Status == entity.StatusCancelled {
+			cancelled = order
+			return nil
+		}
+		if order.Status != entity.StatusPending {
+			return apperrors.Conflict("only pending orders can be cancelled")
+		}
+		if s.payments == nil {
+			return apperrors.Internal("payment gateway is not configured", nil)
+		}
+
+		user, err := s.users.FindByID(txCtx, userID)
+		if err != nil {
+			return err
+		}
+		// Close Midtrans first so a later settlement cannot charge a cancelled order.
+		if err := s.payments.ExpireTransaction(txCtx, snapRequestFromOrder(order, user)); err != nil {
+			return err
+		}
+
+		for _, item := range order.Items {
+			if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
+				return err
+			}
+		}
+		if err := s.orders.UpdateStatus(txCtx, order.ID, entity.StatusCancelled); err != nil {
+			return err
+		}
+		order.Status = entity.StatusCancelled
+		cancelled = order
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.log.Info().Str("order_number", cancelled.OrderNumber).Msg("pending order cancelled by member")
+	detail := dto.ToOrderDetail(*cancelled)
+	return &detail, nil
+}
+
+// UpdateFulfillment advances a paid order through PROCESSING, SHIPPED, then DELIVERED.
+func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string, req dto.FulfillmentRequest) (*dto.OrderDetail, error) {
+	orderNumber = strings.TrimSpace(orderNumber)
+	if orderNumber == "" {
+		return nil, apperrors.Validation("order_number is required")
+	}
+
+	requested, ok := entity.ParseStatus(strings.ToUpper(strings.TrimSpace(req.Status)))
+	if !ok {
+		return nil, apperrors.Validation("invalid order status")
+	}
+	trackingNumber := strings.TrimSpace(req.TrackingNumber)
+	if len([]rune(trackingNumber)) > maxTrackingNumberLength {
+		return nil, apperrors.Validation("tracking_number must be 64 characters or fewer")
+	}
+
+	var updated *entity.Order
+	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, orderNumber)
+		if err != nil {
+			return err
+		}
+
+		next, canAdvance := entity.NextFulfillmentStatus(order.Status)
+		if !canAdvance || next != requested {
+			return apperrors.Conflict("fulfillment status must advance sequentially")
+		}
+
+		persistTracking := order.TrackingNumber
+		var shippedAt *time.Time
+		if requested == entity.StatusShipped {
+			if trackingNumber == "" {
+				return apperrors.Validation("tracking_number is required when marking shipped")
+			}
+			persistTracking = trackingNumber
+			now := time.Now().UTC()
+			shippedAt = &now
+		}
+
+		if err := s.orders.UpdateFulfillment(txCtx, order.ID, requested, persistTracking, shippedAt); err != nil {
+			return err
+		}
+		order.Status = requested
+		order.TrackingNumber = persistTracking
+		if shippedAt != nil {
+			order.ShippedAt = shippedAt
+		}
+		updated = order
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.log.Info().
+		Str("order_number", updated.OrderNumber).
+		Str("status", string(updated.Status)).
+		Msg("admin advanced order fulfillment")
+	detail := dto.ToAdminOrderDetail(*updated)
+	return &detail, nil
 }
 
 // Get returns one order owned by the member.
@@ -276,26 +398,7 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 		return nil, err
 	}
 
-	snapItems := make([]midtrans.SnapItem, 0, len(created.Items))
-	for _, item := range created.Items {
-		snapItems = append(snapItems, midtrans.SnapItem{
-			ID:       item.ProductVariantID.String(),
-			Name:     truncateSnapName(fmt.Sprintf("%s EU %s", item.ProductNameSnapshot, item.SizeSnapshot)),
-			Price:    item.UnitPrice,
-			Quantity: int32(item.Quantity),
-		})
-	}
-
-	snap, err := s.payments.CreateSnapTransaction(ctx, midtrans.SnapRequest{
-		OrderID:     created.OrderNumber,
-		GrossAmount: created.TotalAmount,
-		Customer: midtrans.SnapCustomer{
-			FirstName: user.Name,
-			Email:     user.Email,
-			Phone:     created.ShippingAddressSnapshot.Phone,
-		},
-		Items: snapItems,
-	})
+	snap, err := s.payments.CreateSnapTransaction(ctx, snapRequestFromOrder(created, user))
 	if err != nil {
 		s.log.Error().Err(err).Str("order_number", created.OrderNumber).Msg("midtrans snap create failed after stock reservation")
 		if compErr := s.compensateFailedSnap(ctx, created); compErr != nil {
@@ -361,6 +464,29 @@ func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequ
 
 func generateOrderNumber() string {
 	return fmt.Sprintf("SV-%s-%s", time.Now().UTC().Format("20060102150405"), strings.ToUpper(uuid.New().String()[:8]))
+}
+
+func snapRequestFromOrder(order *entity.Order, user *memberentity.User) midtrans.SnapRequest {
+	items := make([]midtrans.SnapItem, 0, len(order.Items))
+	for _, item := range order.Items {
+		items = append(items, midtrans.SnapItem{
+			ID:       item.ProductVariantID.String(),
+			Name:     truncateSnapName(fmt.Sprintf("%s EU %s", item.ProductNameSnapshot, item.SizeSnapshot)),
+			Price:    item.UnitPrice,
+			Quantity: int32(item.Quantity),
+		})
+	}
+	customer := midtrans.SnapCustomer{Phone: order.ShippingAddressSnapshot.Phone}
+	if user != nil {
+		customer.FirstName = user.Name
+		customer.Email = user.Email
+	}
+	return midtrans.SnapRequest{
+		OrderID:     order.OrderNumber,
+		GrossAmount: order.TotalAmount,
+		Customer:    customer,
+		Items:       items,
+	}
 }
 
 func truncateSnapName(name string) string {

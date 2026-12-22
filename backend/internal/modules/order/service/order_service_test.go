@@ -104,6 +104,19 @@ func (r *memoryOrderRepo) UpdatePaymentOutcome(_ context.Context, orderID uuid.U
 	return nil
 }
 
+func (r *memoryOrderRepo) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error {
+	order, ok := r.orders[orderID]
+	if !ok {
+		return apperrors.NotFound("order not found")
+	}
+	order.Status = status
+	order.TrackingNumber = trackingNumber
+	if shippedAt != nil {
+		order.ShippedAt = shippedAt
+	}
+	return nil
+}
+
 func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error) {
 	matched := make([]entity.Order, 0)
 	for _, order := range r.orders {
@@ -252,9 +265,12 @@ func (passthroughTX) WithinTransaction(ctx context.Context, fn func(ctx context.
 }
 
 type stubSnap struct {
-	result *midtrans.SnapResult
-	err    error
-	calls  int
+	result          *midtrans.SnapResult
+	err             error
+	calls           int
+	expireErr       error
+	expireCalls     int
+	expiredOrderIDs []string
 }
 
 func (s *stubSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
@@ -263,6 +279,12 @@ func (s *stubSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapReque
 		return nil, s.err
 	}
 	return s.result, nil
+}
+
+func (s *stubSnap) ExpireTransaction(_ context.Context, req midtrans.SnapRequest) error {
+	s.expireCalls++
+	s.expiredOrderIDs = append(s.expiredOrderIDs, req.OrderID)
+	return s.expireErr
 }
 
 func TestCheckoutCalculatesTotalFromCatalogPrices(t *testing.T) {
@@ -676,7 +698,12 @@ func TestAdminListOrdersFiltersByStatusAndOrderNumber(t *testing.T) {
 		t.Fatalf("order number search: %#v meta=%#v err=%v", search, searchMeta, err)
 	}
 
-	_, _, err = svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "SHIPPED"}, 1, 20)
+	shipped, shippedMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "SHIPPED"}, 1, 20)
+	if err != nil || len(shipped) != 0 || shippedMeta.TotalItems != 0 {
+		t.Fatalf("shipped filter should be valid and empty: %#v meta=%#v err=%v", shipped, shippedMeta, err)
+	}
+
+	_, _, err = svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "REFUNDED"}, 1, 20)
 	appErr, ok := apperrors.AsAppError(err)
 	if !ok || appErr.Kind != apperrors.KindValidation {
 		t.Fatalf("expected invalid status, got %v", err)
@@ -712,6 +739,27 @@ func TestAdminGetOrderDetailWithoutOwnership(t *testing.T) {
 	}
 	if detail.ShippingAddressSnapshot.City != "Jakarta" {
 		t.Fatalf("missing shipping snapshot: %#v", detail.ShippingAddressSnapshot)
+	}
+
+	pending := &entity.Order{
+		ID:              uuid.New(),
+		OrderNumber:     "SV-ADMIN-PENDING",
+		UserID:          owner,
+		TotalAmount:     150_000,
+		Status:          entity.StatusPending,
+		SnapToken:       "secret-snap-token",
+		SnapRedirectURL: "https://snap.test/pay",
+		Items:           []entity.OrderItem{{ProductVariantID: uuid.New(), Quantity: 1, UnitPrice: 150_000, Subtotal: 150_000}},
+	}
+	if err := orders.Create(context.Background(), pending); err != nil {
+		t.Fatalf("seed pending: %v", err)
+	}
+	pendingDetail, err := svc.GetAdmin(context.Background(), "SV-ADMIN-PENDING")
+	if err != nil {
+		t.Fatalf("admin pending detail: %v", err)
+	}
+	if pendingDetail.SnapToken != "" || pendingDetail.SnapRedirectURL != "" || pendingDetail.CanContinuePay {
+		t.Fatalf("admin detail must omit Snap credentials: %#v", pendingDetail)
 	}
 
 	_, err = svc.GetAdmin(context.Background(), "SV-MISSING")

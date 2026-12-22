@@ -19,7 +19,10 @@ export type OrderSummary = {
   item_count: number;
   created_at: string;
   paid_at?: string | null;
+  shipped_at?: string | null;
+  tracking_number?: string;
   can_continue_pay: boolean;
+  can_cancel: boolean;
 };
 
 export type OrderItem = {
@@ -51,5 +54,8 @@ export type OrderDetail = {
   created_at: string;
   updated_at: string;
   paid_at?: string | null;
+  shipped_at?: string | null;
+  tracking_number?: string;
   can_continue_pay: boolean;
+  can_cancel: boolean;
 };

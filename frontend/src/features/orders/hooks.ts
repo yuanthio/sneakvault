@@ -1,8 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getOrder, listOrders } from "./api";
+import { catalogKeys } from "@/features/catalog";
+
+import { cancelOrder, getOrder, listOrders } from "./api";
 
 export const orderKeys = {
   all: ["orders"] as const,
@@ -25,5 +27,18 @@ export function useOrderDetailQuery(orderNumber: string, enabled: boolean) {
     queryFn: () => getOrder(orderNumber),
     enabled: enabled && Boolean(orderNumber),
     staleTime: 15_000,
+  });
+}
+
+export function useCancelOrderMutation(orderNumber: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => cancelOrder(orderNumber),
+    onSuccess: (order) => {
+      queryClient.setQueryData(orderKeys.detail(orderNumber), order);
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      // Cancel restores reserved size stock, so catalog availability must refresh.
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+    },
   });
 }

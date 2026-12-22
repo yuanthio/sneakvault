@@ -30,6 +30,12 @@ type LowStockVariant struct {
 	Stock       int    `json:"stock"`
 }
 
+// FulfillmentRequest is the admin payload for PUT /admin/orders/:order_number/fulfillment.
+type FulfillmentRequest struct {
+	Status         string `json:"status" binding:"required"`
+	TrackingNumber string `json:"tracking_number"`
+}
+
 // OrderSummary is returned by GET /orders (list).
 type OrderSummary struct {
 	OrderNumber    string     `json:"order_number"`
@@ -39,7 +45,10 @@ type OrderSummary struct {
 	ItemCount      int        `json:"item_count"`
 	CreatedAt      time.Time  `json:"created_at"`
 	PaidAt         *time.Time `json:"paid_at,omitempty"`
+	ShippedAt      *time.Time `json:"shipped_at,omitempty"`
+	TrackingNumber string     `json:"tracking_number,omitempty"`
 	CanContinuePay bool       `json:"can_continue_pay"`
+	CanCancel      bool       `json:"can_cancel"`
 }
 
 // OrderDetail is returned by GET /orders/:order_number.
@@ -55,7 +64,10 @@ type OrderDetail struct {
 	CreatedAt               time.Time                      `json:"created_at"`
 	UpdatedAt               time.Time                      `json:"updated_at"`
 	PaidAt                  *time.Time                     `json:"paid_at,omitempty"`
+	ShippedAt               *time.Time                     `json:"shipped_at,omitempty"`
+	TrackingNumber          string                         `json:"tracking_number,omitempty"`
 	CanContinuePay          bool                           `json:"can_continue_pay"`
+	CanCancel               bool                           `json:"can_cancel"`
 }
 
 func ToOrderSummary(order entity.Order) OrderSummary {
@@ -67,7 +79,10 @@ func ToOrderSummary(order entity.Order) OrderSummary {
 		ItemCount:      len(order.Items),
 		CreatedAt:      order.CreatedAt,
 		PaidAt:         order.PaidAt,
+		ShippedAt:      order.ShippedAt,
+		TrackingNumber: order.TrackingNumber,
 		CanContinuePay: order.Status == entity.StatusPending && order.SnapToken != "",
+		CanCancel:      order.Status == entity.StatusPending,
 	}
 }
 
@@ -94,12 +109,24 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 		CreatedAt:               order.CreatedAt,
 		UpdatedAt:               order.UpdatedAt,
 		PaidAt:                  order.PaidAt,
+		ShippedAt:               order.ShippedAt,
+		TrackingNumber:          order.TrackingNumber,
 		CanContinuePay:          order.Status == entity.StatusPending && order.SnapToken != "",
+		CanCancel:               order.Status == entity.StatusPending,
 	}
 	// Only expose Snap credentials while the order is still payable.
 	if order.Status == entity.StatusPending {
 		detail.SnapToken = order.SnapToken
 		detail.SnapRedirectURL = order.SnapRedirectURL
 	}
+	return detail
+}
+
+// ToAdminOrderDetail returns store order detail without Snap payment credentials.
+func ToAdminOrderDetail(order entity.Order) OrderDetail {
+	detail := ToOrderDetail(order)
+	detail.SnapToken = ""
+	detail.SnapRedirectURL = ""
+	detail.CanContinuePay = false
 	return detail
 }
