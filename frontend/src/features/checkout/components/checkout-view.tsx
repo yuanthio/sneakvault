@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -8,6 +9,7 @@ import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
 import { CheckoutAddressSection } from "@/features/auth";
 import { useCartStore, validateCartAgainstCatalog } from "@/features/cart";
+import { refreshNotificationsAfterPayment } from "@/features/notification";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 import { resolveProductImageSrc } from "@/lib/product-image";
@@ -28,6 +30,7 @@ export function CheckoutView() {
   const [validating, startValidate] = useTransition();
   const validatedRef = useRef(false);
   const checkoutMutation = useCheckoutMutation();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const unsub = useCartStore.persist.onFinishHydration(() => setHydrated(true));
@@ -97,6 +100,7 @@ export function CheckoutView() {
       await payWithSnap(result.snap_token, {
         onSuccess: () => {
           setPayMessage(`Payment submitted for ${result.order_number}. Status will update via Midtrans.`);
+          refreshNotificationsAfterPayment(queryClient);
         },
         onPending: () => {
           setPayMessage(`Order ${result.order_number} is pending payment confirmation.`);

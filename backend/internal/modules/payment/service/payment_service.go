@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	paymentdto "github.com/yuanthio/sneakvault/backend/internal/modules/payment/dto"
@@ -19,14 +20,45 @@ import (
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
 
+const notificationWriteTimeout = 3 * time.Second
+
 // PaymentService exposes Midtrans Snap creation and webhook reconciliation.
 type PaymentService struct {
 	gateway  midtrans.PaymentGateway
 	verifier midtrans.SignatureVerifier
 	orders   orderrepo.OrderRepository
 	stock    catalogcontracts.StockReserver
+	notifier notificationcontracts.OrderStatusNotifier
 	tx       postgres.TransactionManager
 	log      zerolog.Logger
+}
+
+// SetNotifier attaches the in-app notification writer used after payment status commits.
+func (s *PaymentService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
+	s.notifier = notifier
+}
+
+// notifyOrderStatus records a member notification after the payment status is committed.
+// A notification failure is logged and never fails the Midtrans webhook.
+func (s *PaymentService) notifyOrderStatus(ctx context.Context, order *entity.Order) {
+	if s.notifier == nil || order == nil {
+		return
+	}
+	notifyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notificationWriteTimeout)
+	defer cancel()
+	err := s.notifier.NotifyOrderStatus(notifyCtx, notificationcontracts.OrderStatusChange{
+		UserID:         order.UserID,
+		OrderNumber:    order.OrderNumber,
+		Status:         string(order.Status),
+		TrackingNumber: order.TrackingNumber,
+	})
+	if err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Str("status", string(order.Status)).
+			Msg("failed to record order status notification")
+	}
 }
 
 func NewPaymentService(
@@ -86,7 +118,8 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 		return apperrors.Unauthorized("invalid midtrans signature")
 	}
 
-	return s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+	var changed *entity.Order
+	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
 		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, note.OrderID)
 		if err != nil {
 			return err
@@ -111,8 +144,10 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 			return nil
 		}
 
-		// Idempotent: already at the same terminal state (or paid) → no-op.
+		// Idempotent: already at the same state. Still notify so a notification
+		// that failed after the first commit can be recorded on retry.
 		if order.Status == target {
+			changed = order
 			return nil
 		}
 		// Fulfillment already started; never let Midtrans rewrite PROCESSING/SHIPPED/DELIVERED.
@@ -143,18 +178,29 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 			return nil
 		}
 
+		var paidAt *time.Time
 		if releaseStock {
 			for _, item := range order.Items {
 				if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
 					return err
 				}
 			}
-			return s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, note.PaymentType, nil)
+		} else {
+			now := time.Now().UTC()
+			paidAt = &now
 		}
-
-		paidAt := time.Now().UTC()
-		return s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, note.PaymentType, &paidAt)
+		if err := s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, note.PaymentType, paidAt); err != nil {
+			return err
+		}
+		order.Status = target
+		changed = order
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.notifyOrderStatus(ctx, changed)
+	return nil
 }
 
 func mapMidtransStatus(transactionStatus, fraudStatus string) (entity.Status, bool, bool) {

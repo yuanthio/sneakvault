@@ -11,6 +11,7 @@ import (
 
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
 	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
+	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
@@ -40,6 +41,8 @@ const maxTrackingNumberLength = 64
 
 const defaultLowStockThreshold = 3
 
+const notificationWriteTimeout = 3 * time.Second
+
 // OrderService orchestrates atomic checkout: lock stock, persist PENDING order, create Snap.
 type OrderService struct {
 	orders    repository.OrderRepository
@@ -49,8 +52,46 @@ type OrderService struct {
 	stock     catalogcontracts.StockReserver
 	inventory catalogcontracts.InventoryReader
 	payments  SnapPayment
+	notifier  notificationcontracts.OrderStatusNotifier
 	tx        postgres.TransactionManager
 	log       zerolog.Logger
+}
+
+// SetNotifier attaches the in-app notification writer used after order status commits.
+func (s *OrderService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
+	s.notifier = notifier
+}
+
+// notifyOrderStatus records a member notification after the order status is committed.
+// A notification failure is logged and never undoes the order change.
+func (s *OrderService) notifyOrderStatus(ctx context.Context, order *entity.Order) {
+	if s.notifier == nil || order == nil {
+		return
+	}
+	notifyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notificationWriteTimeout)
+	defer cancel()
+	err := s.notifier.NotifyOrderStatus(notifyCtx, notificationcontracts.OrderStatusChange{
+		UserID:         order.UserID,
+		OrderNumber:    order.OrderNumber,
+		Status:         string(order.Status),
+		TrackingNumber: order.TrackingNumber,
+	})
+	if err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Str("status", string(order.Status)).
+			Msg("failed to record order status notification")
+	}
+}
+
+// recoverOrderNotification recreates a missed notification when the member reads the order.
+// PENDING is skipped because that status is not notifiable.
+func (s *OrderService) recoverOrderNotification(ctx context.Context, order *entity.Order) {
+	if order == nil || order.Status == entity.StatusPending {
+		return
+	}
+	s.notifyOrderStatus(ctx, order)
 }
 
 func NewOrderService(
@@ -83,6 +124,9 @@ func (s *OrderService) List(ctx context.Context, userID uuid.UUID, page, pageSiz
 	orders, total, err := s.orders.ListByUserID(ctx, userID, pagination.PageSize, pagination.Offset())
 	if err != nil {
 		return nil, response.Meta{}, err
+	}
+	for i := range orders {
+		s.recoverOrderNotification(ctx, &orders[i])
 	}
 	return summarizeOrders(orders), response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
 }
@@ -234,6 +278,8 @@ func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber
 		return nil, err
 	}
 
+	// Also runs for an already-cancelled order so a missed notification can be recorded.
+	s.notifyOrderStatus(ctx, cancelled)
 	s.log.Info().Str("order_number", cancelled.OrderNumber).Msg("pending order cancelled by member")
 	detail := dto.ToOrderDetail(*cancelled)
 	return &detail, nil
@@ -256,10 +302,18 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 	}
 
 	var updated *entity.Order
+	alreadyApplied := false
 	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
 		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, orderNumber)
 		if err != nil {
 			return err
+		}
+
+		// Repeating the current fulfillment status is a no-op that can recover a missed notification.
+		if order.Status == requested && order.IsFulfillment() {
+			updated = order
+			alreadyApplied = true
+			return nil
 		}
 
 		next, canAdvance := entity.NextFulfillmentStatus(order.Status)
@@ -293,10 +347,18 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 		return nil, err
 	}
 
-	s.log.Info().
-		Str("order_number", updated.OrderNumber).
-		Str("status", string(updated.Status)).
-		Msg("admin advanced order fulfillment")
+	s.notifyOrderStatus(ctx, updated)
+	if alreadyApplied {
+		s.log.Info().
+			Str("order_number", updated.OrderNumber).
+			Str("status", string(updated.Status)).
+			Msg("admin repeated current fulfillment status")
+	} else {
+		s.log.Info().
+			Str("order_number", updated.OrderNumber).
+			Str("status", string(updated.Status)).
+			Msg("admin advanced order fulfillment")
+	}
 	detail := dto.ToAdminOrderDetail(*updated)
 	return &detail, nil
 }
@@ -314,6 +376,7 @@ func (s *OrderService) Get(ctx context.Context, userID uuid.UUID, orderNumber st
 	if !order.BelongsTo(userID) {
 		return nil, apperrors.Forbidden("order does not belong to the authenticated member")
 	}
+	s.recoverOrderNotification(ctx, order)
 	detail := dto.ToOrderDetail(*order)
 	return &detail, nil
 }
@@ -422,7 +485,7 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 }
 
 func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.Order) error {
-	return s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
+	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
 		for _, item := range order.Items {
 			if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
 				return err
@@ -430,6 +493,12 @@ func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.O
 		}
 		return s.orders.UpdateStatus(txCtx, order.ID, entity.StatusFailed)
 	})
+	if err != nil {
+		return err
+	}
+	order.Status = entity.StatusFailed
+	s.notifyOrderStatus(ctx, order)
+	return nil
 }
 
 func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequest, error) {

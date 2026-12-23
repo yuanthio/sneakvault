@@ -3,9 +3,11 @@ import {
   DEFAULT_CATALOG_FILTERS,
   catalogFiltersToQuery,
   catalogFiltersToSearchParams,
+  catalogInitialData,
   filtersEqual,
   parseCatalogFilters,
 } from "./filters";
+import type { ProductPage } from "./types";
 
 describe("parseCatalogFilters", () => {
   it("applies defaults for empty params", () => {
@@ -73,6 +75,33 @@ describe("catalogFiltersToQuery", () => {
       page_size: 20,
       sort: "newest",
     });
+  });
+});
+
+describe("catalogInitialData", () => {
+  const initialData: ProductPage = {
+    items: [],
+    meta: { page: 1, page_size: 20, total_items: 25, total_pages: 2 },
+  };
+
+  it("reuses server data for the filters that produced it", () => {
+    expect(catalogInitialData(DEFAULT_CATALOG_FILTERS, { ...DEFAULT_CATALOG_FILTERS }, initialData)).toBe(
+      initialData,
+    );
+  });
+
+  it("does not reuse server data for another page or filter set", () => {
+    expect(
+      catalogInitialData({ ...DEFAULT_CATALOG_FILTERS, page: 2 }, DEFAULT_CATALOG_FILTERS, initialData),
+    ).toBeUndefined();
+    expect(
+      catalogInitialData(
+        { ...DEFAULT_CATALOG_FILTERS, category: "running" },
+        DEFAULT_CATALOG_FILTERS,
+        initialData,
+      ),
+    ).toBeUndefined();
+    expect(catalogInitialData(DEFAULT_CATALOG_FILTERS, DEFAULT_CATALOG_FILTERS, undefined)).toBeUndefined();
   });
 });
 

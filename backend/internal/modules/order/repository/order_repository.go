@@ -27,6 +27,7 @@ type OrderRepository interface {
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
 	ListByUserID(ctx context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error)
+	ListRecentNotifiable(ctx context.Context, userID uuid.UUID, limit int) ([]entity.Order, error)
 	ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error)
 	CountByStatus(ctx context.Context) (map[entity.Status]int64, error)
 }
@@ -261,6 +262,21 @@ func (r *orderRepository) ListByUserID(ctx context.Context, userID uuid.UUID, li
 		return nil, 0, err
 	}
 	return orders, total, nil
+}
+
+func (r *orderRepository) ListRecentNotifiable(ctx context.Context, userID uuid.UUID, limit int) ([]entity.Order, error) {
+	if limit < 1 {
+		limit = 20
+	}
+	q := `
+		SELECT ` + orderSelectColumns + `
+		FROM orders
+		WHERE user_id = $1
+		  AND status IN ('PAID', 'CANCELLED', 'EXPIRED', 'FAILED', 'PROCESSING', 'SHIPPED', 'DELIVERED')
+		ORDER BY updated_at DESC, created_at DESC
+		LIMIT $2
+	`
+	return r.scanOrderPage(ctx, q, userID, limit)
 }
 
 func (r *orderRepository) ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error) {

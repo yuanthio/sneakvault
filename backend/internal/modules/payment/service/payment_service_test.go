@@ -106,6 +106,10 @@ func (m *memoryOrders) GetByOrderNumber(_ context.Context, orderNumber string) (
 func (m *memoryOrders) GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error) {
 	return m.GetByOrderNumber(ctx, orderNumber)
 }
+func (m *memoryOrders) ListRecentNotifiable(context.Context, uuid.UUID, int) ([]entity.Order, error) {
+	return nil, nil
+}
+
 func (m *memoryOrders) ListByUserID(context.Context, uuid.UUID, int, int) ([]entity.Order, int64, error) {
 	return nil, 0, nil
 }

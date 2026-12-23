@@ -93,22 +93,30 @@ func (c *Client) Delete(ctx context.Context, keys ...string) error {
 	return nil
 }
 
+// allowScript increments a fixed window and sets TTL only when the window starts.
+// Refreshing TTL on every hit would keep a limited key alive while clients keep polling.
+var allowScript = redis.NewScript(`
+local count = redis.call("INCR", KEYS[1])
+local ttl = redis.call("TTL", KEYS[1])
+if count == 1 or ttl < 0 then
+  redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return count
+`)
+
 // Allow implements a fixed-window counter limiter in Redis.
 func (c *Client) Allow(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
 	if limit <= 0 {
 		return false, fmt.Errorf("rate limit must be positive")
 	}
-
-	pipe := c.rdb.TxPipeline()
-	incr := pipe.Incr(ctx, key)
-	pipe.Expire(ctx, key, window)
-	if _, err := pipe.Exec(ctx); err != nil {
-		return false, fmt.Errorf("redis rate limit: %w", err)
+	seconds := int(window.Seconds())
+	if seconds < 1 {
+		seconds = 1
 	}
 
-	count, err := incr.Result()
+	count, err := allowScript.Run(ctx, c.rdb, []string{key}, seconds).Int64()
 	if err != nil {
-		return false, fmt.Errorf("redis rate limit count: %w", err)
+		return false, fmt.Errorf("redis rate limit: %w", err)
 	}
 	return count <= int64(limit), nil
 }

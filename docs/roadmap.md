@@ -288,18 +288,18 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Menggantikan opsi notifikasi yang ditunda di Fase 7. Member mendapat kabar perubahan status pesanan di dalam aplikasi, tanpa email/push berbayar. Kerjakan backend dulu, lalu frontend.
 
 ### 12A — Backend (`backend/internal/modules/notification`)
-- [ ] Buat modul `notification` (`entity/`, `dto/`, `repository/`, `service/`, `handler/`) dan migrasi tabel `notifications`.
-- [ ] Buat notifikasi saat status order berubah: webhook (`PAID` / `EXPIRED` / `FAILED` / `CANCELLED`), cancel member, dan fulfillment admin.
-- [ ] Implementasikan `GET /api/v1/notifications` (pagination), `GET /api/v1/notifications/unread-count`, `PUT /api/v1/notifications/:id/read`, dan `PUT /api/v1/notifications/read-all` dengan cek kepemilikan.
-- [ ] Pastikan pembuatan notifikasi tidak menggagalkan transaksi order/webhook jika insert notifikasi gagal setelah status order tersimpan; catat error di log tanpa secret.
-- [ ] Perbarui Swagger.
-- [ ] Unit test pembuatan notifikasi per jenis status, ownership read, dan unread count.
+- [x] Buat modul `notification` (`entity/`, `dto/`, `repository/`, `service/`, `handler/`) dan migrasi tabel `notifications`.
+- [x] Buat notifikasi saat status order berubah: webhook (`PAID` / `EXPIRED` / `FAILED` / `CANCELLED`), cancel member, dan fulfillment admin.
+- [x] Implementasikan `GET /api/v1/notifications` (pagination), `GET /api/v1/notifications/unread-count`, `PUT /api/v1/notifications/:id/read`, dan `PUT /api/v1/notifications/read-all` dengan cek kepemilikan.
+- [x] Pastikan pembuatan notifikasi tidak menggagalkan transaksi order/webhook jika insert notifikasi gagal setelah status order tersimpan; catat error di log tanpa secret.
+- [x] Perbarui Swagger.
+- [x] Unit test pembuatan notifikasi per jenis status, ownership read, dan unread count.
 
 ### 12B — Frontend (`frontend/src/features/notification`)
-- [ ] Tampilkan ikon lonceng + badge unread di header toko untuk member yang login.
-- [ ] Buat panel/halaman daftar notifikasi, tandai satu atau semua sudah dibaca, dan tautkan ke detail order terkait.
-- [ ] Polling ringan atau refetch saat fokus jendela; jangan memakai layanan pihak ketiga.
-- [ ] Unit test helper label notifikasi dan unread badge.
-- [ ] Verifikasi di browser: bayar/cancel/fulfillment memunculkan notifikasi, badge berkurang setelah dibaca, member lain tidak melihat notifikasi orang lain.
+- [x] Tampilkan ikon lonceng + badge unread di header toko untuk member yang login.
+- [x] Buat panel/halaman daftar notifikasi, tandai satu atau semua sudah dibaca, dan tautkan ke detail order terkait.
+- [x] Polling ringan atau refetch saat fokus jendela; jangan memakai layanan pihak ketiga.
+- [x] Unit test helper label notifikasi dan unread badge.
+- [x] Verifikasi di browser: bayar/cancel/fulfillment memunculkan notifikasi, badge berkurang setelah dibaca, member lain tidak melihat notifikasi orang lain.
 
 **Catatan Fase 12:** notifikasi hanya in-app. Email/SMS/push eksternal tidak masuk fase ini.

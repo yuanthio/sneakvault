@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { catalogKeys } from "@/features/catalog";
 import { listCategories } from "@/features/catalog/api";
+import { notificationKeys } from "@/features/notification";
 
 import {
   createCategory,
@@ -98,6 +99,7 @@ export function useUpdateAdminOrderFulfillmentMutation(orderNumber: string) {
       queryClient.setQueryData(adminKeys.order(orderNumber), order);
       void queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
     },
   });
 }

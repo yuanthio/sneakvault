@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { catalogKeys } from "@/features/catalog";
+import { notificationKeys } from "@/features/notification";
 
 import { cancelOrder, getOrder, listOrders } from "./api";
 
@@ -39,6 +40,7 @@ export function useCancelOrderMutation(orderNumber: string) {
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
       // Cancel restores reserved size stock, so catalog availability must refresh.
       void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
     },
   });
 }

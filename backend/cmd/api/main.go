@@ -20,6 +20,9 @@ import (
 	memberhandler "github.com/yuanthio/sneakvault/backend/internal/modules/member/handler"
 	memberrepo "github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
 	memberservice "github.com/yuanthio/sneakvault/backend/internal/modules/member/service"
+	notificationhandler "github.com/yuanthio/sneakvault/backend/internal/modules/notification/handler"
+	notificationrepo "github.com/yuanthio/sneakvault/backend/internal/modules/notification/repository"
+	notificationservice "github.com/yuanthio/sneakvault/backend/internal/modules/notification/service"
 	orderhandler "github.com/yuanthio/sneakvault/backend/internal/modules/order/handler"
 	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	orderservice "github.com/yuanthio/sneakvault/backend/internal/modules/order/service"
@@ -39,8 +42,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.11.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, and order fulfillment).
+// @version 0.12.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, and in-app notifications).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -94,7 +97,12 @@ func main() {
 	catalogService := catalogservice.NewCatalogService(catalogRepository, rdb, log)
 	catalogHTTPHandler := cataloghandler.NewCatalogHandler(catalogService)
 
+	notificationRepository := notificationrepo.NewNotificationRepository(pg)
+	notificationService := notificationservice.NewNotificationService(notificationRepository)
+	notificationHTTPHandler := notificationhandler.NewNotificationHandler(notificationService)
+
 	orderRepository := orderrepo.NewOrderRepository(pg)
+	notificationService.SetRecovery(orderrepo.NewMemberOrderReader(orderRepository), log)
 	paymentService := paymentservice.NewPaymentService(
 		paymentGateway,
 		paymentGateway,
@@ -103,6 +111,7 @@ func main() {
 		pg,
 		log,
 	)
+	paymentService.SetNotifier(notificationService)
 	orderService := orderservice.NewOrderService(
 		orderRepository,
 		addressRepo,
@@ -114,6 +123,7 @@ func main() {
 		pg,
 		log,
 	)
+	orderService.SetNotifier(notificationService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
 	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
 
@@ -155,6 +165,7 @@ func main() {
 	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
 	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb)
+	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -213,7 +224,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.11.0-phase11",
+			"version": "0.12.0-phase12",
 			"checks":  checks,
 		}
 		if !healthy {

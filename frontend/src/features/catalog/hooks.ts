@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getProductBySlug, listCategories, listProducts } from "./api";
+import { catalogInitialData } from "./filters";
 import type { CatalogFilters, ProductPage } from "./types";
 
 export const catalogKeys = {
@@ -21,11 +22,15 @@ export function useCategoriesQuery(initialData?: Awaited<ReturnType<typeof listC
   });
 }
 
-export function useProductsQuery(filters: CatalogFilters, initialData?: ProductPage) {
+export function useProductsQuery(
+  filters: CatalogFilters,
+  initialData?: ProductPage,
+  initialFilters?: CatalogFilters,
+) {
   return useQuery({
     queryKey: catalogKeys.products(filters),
     queryFn: () => listProducts(filters),
-    initialData,
+    initialData: initialFilters ? catalogInitialData(filters, initialFilters, initialData) : undefined,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });

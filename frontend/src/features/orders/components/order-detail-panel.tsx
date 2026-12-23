@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/features/auth";
 import { useCartStore } from "@/features/cart";
 import { payWithSnap } from "@/features/checkout";
+import { notificationKeys, refreshNotificationsAfterPayment } from "@/features/notification";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
@@ -38,6 +39,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
   const refreshOrders = () => {
     void orderQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
   };
 
   const busy = paying || cancelMutation.isPending;
@@ -62,6 +64,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
           setPayMessage("Payment submitted. Status will sync via Midtrans webhook.");
           refreshOrders();
           window.setTimeout(() => refreshOrders(), 2500);
+          refreshNotificationsAfterPayment(queryClient);
         },
         onPending: () => {
           clearCart();

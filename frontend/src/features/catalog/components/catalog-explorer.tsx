@@ -42,7 +42,7 @@ export function CatalogExplorer({
   }, [initialFilters]);
 
   const categoriesQuery = useCategoriesQuery(categories);
-  const productsQuery = useProductsQuery(filters, initialProducts);
+  const productsQuery = useProductsQuery(filters, initialProducts, initialFilters);
 
   const items = productsQuery.data?.items ?? [];
   const meta = productsQuery.data?.meta;
@@ -185,19 +185,19 @@ export function CatalogExplorer({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={meta.page <= 1 || productsQuery.isFetching}
-                  onClick={() => goToPage(meta.page - 1)}
+                  disabled={filters.page <= 1 || productsQuery.isFetching}
+                  onClick={() => goToPage(filters.page - 1)}
                 >
                   Previous
                 </Button>
                 <p className="text-sm text-muted-foreground">
-                  Page {meta.page} of {meta.total_pages}
+                  Page {filters.page} of {meta.total_pages}
                 </p>
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={meta.page >= meta.total_pages || productsQuery.isFetching}
-                  onClick={() => goToPage(meta.page + 1)}
+                  disabled={filters.page >= meta.total_pages || productsQuery.isFetching}
+                  onClick={() => goToPage(filters.page + 1)}
                 >
                   Next
                 </Button>

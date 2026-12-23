@@ -1,4 +1,4 @@
-import type { CatalogFilters, ProductSort } from "./types";
+import type { CatalogFilters, ProductPage, ProductSort } from "./types";
 
 export const DEFAULT_CATALOG_FILTERS: CatalogFilters = {
   page: 1,
@@ -81,6 +81,19 @@ export function catalogFiltersToQuery(filters: CatalogFilters): Record<string, s
   if (filters.maxPrice) query.max_price = filters.maxPrice;
   if (filters.inStock) query.in_stock = true;
   return query;
+}
+
+// Server-rendered products belong only to the filters that produced them.
+// Reusing that payload for another page would cache the previous page under the new key.
+export function catalogInitialData(
+  filters: CatalogFilters,
+  initialFilters: CatalogFilters,
+  initialData: ProductPage | undefined,
+): ProductPage | undefined {
+  if (!initialData || !filtersEqual(filters, initialFilters)) {
+    return undefined;
+  }
+  return initialData;
 }
 
 export function filtersEqual(a: CatalogFilters, b: CatalogFilters): boolean {

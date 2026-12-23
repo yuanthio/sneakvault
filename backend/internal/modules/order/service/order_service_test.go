@@ -129,6 +129,22 @@ func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID, limi
 	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
 }
 
+func (r *memoryOrderRepo) ListRecentNotifiable(_ context.Context, userID uuid.UUID, limit int) ([]entity.Order, error) {
+	matched := make([]entity.Order, 0)
+	for _, order := range r.orders {
+		if order.UserID != userID || order.Status == entity.StatusPending {
+			continue
+		}
+		clone := *order
+		clone.Items = append([]entity.OrderItem(nil), order.Items...)
+		matched = append(matched, clone)
+	}
+	if limit < 1 || limit > len(matched) {
+		return matched, nil
+	}
+	return matched[:limit], nil
+}
+
 func (r *memoryOrderRepo) ListAll(_ context.Context, filter repository.AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error) {
 	matched := make([]entity.Order, 0, len(r.orders))
 	needle := strings.ToLower(strings.TrimSpace(filter.OrderNumber))
