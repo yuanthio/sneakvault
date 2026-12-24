@@ -129,6 +129,28 @@ func (r *memoryOrderRepo) ListByUserID(_ context.Context, userID uuid.UUID, limi
 	return paginateOrders(matched, limit, offset), int64(len(matched)), nil
 }
 
+func (r *memoryOrderRepo) ListPendingOrders(_ context.Context, cursor repository.PendingReconcileCursor, limit int) ([]repository.PendingOrder, error) {
+	pending := make([]repository.PendingOrder, 0)
+	for _, order := range r.orders {
+		if order.Status != entity.StatusPending {
+			continue
+		}
+		if cursor.Set {
+			if order.CreatedAt.Before(cursor.CreatedAt) {
+				continue
+			}
+			if order.CreatedAt.Equal(cursor.CreatedAt) && order.OrderNumber <= cursor.OrderNumber {
+				continue
+			}
+		}
+		pending = append(pending, repository.PendingOrder{OrderNumber: order.OrderNumber, CreatedAt: order.CreatedAt})
+	}
+	if limit > 0 && len(pending) > limit {
+		return pending[:limit], nil
+	}
+	return pending, nil
+}
+
 func (r *memoryOrderRepo) ListRecentNotifiable(_ context.Context, userID uuid.UUID, limit int) ([]entity.Order, error) {
 	matched := make([]entity.Order, 0)
 	for _, order := range r.orders {
@@ -287,6 +309,9 @@ type stubSnap struct {
 	expireErr       error
 	expireCalls     int
 	expiredOrderIDs []string
+	reconcileErr    error
+	reconcileCalls  int
+	onReconcile     func(orderNumber string)
 }
 
 func (s *stubSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
@@ -301,6 +326,14 @@ func (s *stubSnap) ExpireTransaction(_ context.Context, req midtrans.SnapRequest
 	s.expireCalls++
 	s.expiredOrderIDs = append(s.expiredOrderIDs, req.OrderID)
 	return s.expireErr
+}
+
+func (s *stubSnap) ReconcilePendingOrder(_ context.Context, orderNumber string) error {
+	s.reconcileCalls++
+	if s.onReconcile != nil {
+		s.onReconcile(orderNumber)
+	}
+	return s.reconcileErr
 }
 
 func TestCheckoutCalculatesTotalFromCatalogPrices(t *testing.T) {

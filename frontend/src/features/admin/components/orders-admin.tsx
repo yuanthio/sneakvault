@@ -79,6 +79,11 @@ export function OrdersAdmin() {
       {ordersQuery.isError ? (
         <p className="text-sm text-destructive">{getErrorMessage(ordersQuery.error)}</p>
       ) : null}
+      {ordersQuery.data && ordersQuery.isFetching ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Refreshing order statuses…
+        </p>
+      ) : null}
       <div className="space-y-3">
         {ordersQuery.data?.items.map((order) => (
           <div

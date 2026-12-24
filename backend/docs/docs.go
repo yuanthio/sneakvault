@@ -556,7 +556,7 @@ const docTemplate = `{
                 "tags": [
                     "admin"
                 ],
-                "summary": "Get store order detail without Snap payment credentials",
+                "summary": "Get store order detail and reconcile a pending Midtrans payment",
                 "parameters": [
                     {
                         "type": "string",
@@ -1853,7 +1853,7 @@ const docTemplate = `{
                 "tags": [
                     "orders"
                 ],
-                "summary": "List member orders",
+                "summary": "List member orders and reconcile pending Midtrans payments",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1899,7 +1899,7 @@ const docTemplate = `{
                 "tags": [
                     "orders"
                 ],
-                "summary": "Get member order detail",
+                "summary": "Get member order detail and reconcile a pending Midtrans payment",
                 "parameters": [
                     {
                         "type": "string",
@@ -2670,12 +2670,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.12.0",
+	Version:          "0.13.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "SneakVault API",
-	Description:      "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, and in-app notifications).",
+	Description:      "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, and payment reconciliation).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

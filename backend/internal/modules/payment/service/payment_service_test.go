@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sort"
 	"testing"
 	"time"
 
@@ -32,6 +33,14 @@ func (f *fakeGateway) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRe
 
 func (f *fakeGateway) ExpireTransaction(_ context.Context, _ midtrans.SnapRequest) error {
 	return f.expireErr
+}
+
+func (f *fakeGateway) CheckTransaction(_ context.Context, _ string) (*midtrans.TransactionStatus, error) {
+	return &midtrans.TransactionStatus{Found: false}, nil
+}
+
+func (f *fakeGateway) CheckSnapTransaction(_ context.Context, _, orderID string) (*midtrans.TransactionStatus, error) {
+	return &midtrans.TransactionStatus{Found: false, OrderID: orderID}, nil
 }
 
 type fakeVerifier struct {
@@ -109,6 +118,33 @@ func (m *memoryOrders) GetByOrderNumberForUpdate(ctx context.Context, orderNumbe
 func (m *memoryOrders) ListRecentNotifiable(context.Context, uuid.UUID, int) ([]entity.Order, error) {
 	return nil, nil
 }
+func (m *memoryOrders) ListPendingOrders(_ context.Context, cursor orderrepo.PendingReconcileCursor, limit int) ([]orderrepo.PendingOrder, error) {
+	pending := make([]orderrepo.PendingOrder, 0)
+	for _, order := range m.byNumber {
+		if order.Status != entity.StatusPending {
+			continue
+		}
+		if cursor.Set {
+			if order.CreatedAt.Before(cursor.CreatedAt) {
+				continue
+			}
+			if order.CreatedAt.Equal(cursor.CreatedAt) && order.OrderNumber <= cursor.OrderNumber {
+				continue
+			}
+		}
+		pending = append(pending, orderrepo.PendingOrder{OrderNumber: order.OrderNumber, CreatedAt: order.CreatedAt})
+	}
+	sort.Slice(pending, func(i, j int) bool {
+		if pending[i].CreatedAt.Equal(pending[j].CreatedAt) {
+			return pending[i].OrderNumber < pending[j].OrderNumber
+		}
+		return pending[i].CreatedAt.Before(pending[j].CreatedAt)
+	})
+	if limit > 0 && len(pending) > limit {
+		return pending[:limit], nil
+	}
+	return pending, nil
+}
 
 func (m *memoryOrders) ListByUserID(context.Context, uuid.UUID, int, int) ([]entity.Order, int64, error) {
 	return nil, 0, nil
@@ -150,6 +186,8 @@ func seedPendingOrder(total int64) (*memoryOrders, uuid.UUID, string) {
 			UserID:      uuid.New(),
 			TotalAmount: total,
 			Status:      entity.StatusPending,
+			SnapToken:   "snap-token",
+			CreatedAt:   time.Now().UTC(),
 			Items: []entity.OrderItem{{
 				ID:               uuid.New(),
 				OrderID:          orderID,
@@ -474,6 +512,26 @@ func TestHandleMidtransNotificationDoesNotOverwriteFulfillment(t *testing.T) {
 				t.Fatalf("fulfillment must not release stock, got %d", stock.released[variantID])
 			}
 		})
+	}
+}
+
+func TestHandleMidtransNotificationFailureMarksFailed(t *testing.T) {
+	t.Parallel()
+	orders, variantID, orderNumber := seedPendingOrder(150_000)
+	stock := &memoryStock{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, stock, passthroughTX{}, zerolog.Nop())
+
+	if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "202", GrossAmount: "150000",
+		SignatureKey: "ok", TransactionStatus: "failure",
+	}); err != nil {
+		t.Fatalf("failure: %v", err)
+	}
+	if orders.byNumber[orderNumber].Status != entity.StatusFailed {
+		t.Fatalf("status=%s", orders.byNumber[orderNumber].Status)
+	}
+	if stock.released[variantID] != 2 {
+		t.Fatalf("released=%d", stock.released[variantID])
 	}
 }
 

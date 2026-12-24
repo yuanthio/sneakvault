@@ -41,6 +41,18 @@ func (stubSnap) ExpireTransaction(_ context.Context, _ midtrans.SnapRequest) err
 	return nil
 }
 
+func (stubSnap) CheckTransaction(_ context.Context, orderID string) (*midtrans.TransactionStatus, error) {
+	return &midtrans.TransactionStatus{Found: false, OrderID: orderID}, nil
+}
+
+func (stubSnap) CheckSnapTransaction(_ context.Context, _, orderID string) (*midtrans.TransactionStatus, error) {
+	return &midtrans.TransactionStatus{Found: false, OrderID: orderID}, nil
+}
+
+func (stubSnap) ReconcilePendingOrder(context.Context, string) error {
+	return nil
+}
+
 type alwaysOKVerifier struct{}
 
 func (alwaysOKVerifier) VerifySignature(_, _, _, _ string) bool { return true }

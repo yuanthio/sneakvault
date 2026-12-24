@@ -25,8 +25,14 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - **Fase 10:** Operasional Admin (Dashboard, Detail Order & Stok)
 - **Fase 11:** Siklus Pesanan setelah Bayar (Batal PENDING & Pemenuhan)
 - **Fase 12:** Notifikasi In-App Status Pesanan
+- **Fase 13:** Rekonsiliasi Pembayaran
+- **Fase 14:** Pemulihan Password
+- **Fase 15:** Ulasan Produk
+- **Fase 16:** Ongkir
+- **Fase 17:** Kupon
+- **Fase 18:** Laporan Admin
 
-> **Cara cicil Fase 9–12:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau.
+> **Cara cicil Fase 9–18:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau. Jangan mulai fase berikutnya sebelum subfase backend dan frontend fase berjalan selesai.
 
 ---
 
@@ -303,3 +309,158 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Verifikasi di browser: bayar/cancel/fulfillment memunculkan notifikasi, badge berkurang setelah dibaca, member lain tidak melihat notifikasi orang lain.
 
 **Catatan Fase 12:** notifikasi hanya in-app. Email/SMS/push eksternal tidak masuk fase ini.
+
+---
+
+## Fase 13: Rekonsiliasi Pembayaran
+
+**Tujuan:** Order `PENDING` tetap bisa berubah status jika webhook Midtrans tidak sampai. Status diambil dari Midtrans, bukan dari client. Kerjakan backend dulu, lalu frontend.
+
+### 13A — Backend (`backend/internal/modules/payment` & `order`)
+- [x] Saat member membuka detail order `PENDING`, daftar order, atau admin membuka detail order `PENDING`, backend mengecek status transaksi ke Midtrans Core API.
+- [x] Terapkan hasil status dengan aturan webhook yang sudah ada: `settlement` / `capture` menjadi `PAID`, sedangkan `expire` / `cancel` / `deny` / `failure` mengembalikan stok.
+- [x] Pastikan rekonsiliasi idempoten dan tidak bentrok dengan webhook yang datang belakangan.
+- [x] Abaikan settlement terlambat setelah order `CANCELLED`, `EXPIRED`, atau `FAILED`.
+- [x] Jika Midtrans gagal dihubungi, detail order tetap dikembalikan dengan status lokal dan error dicatat tanpa secret.
+- [x] Jalankan pemeriksaan berkala untuk order `PENDING` yang sudah lewat batas waktu bayar.
+- [x] Buat notifikasi in-app setelah rekonsiliasi mengubah status, tanpa menggagalkan pembacaan order jika notifikasi gagal.
+- [x] Perbarui Swagger.
+- [x] Unit test rekonsiliasi sukses, status masih pending, Midtrans gagal, idempotensi, dan settlement terlambat.
+
+### 13B — Frontend (`frontend/src/features/orders`)
+- [x] Detail order `PENDING` menampilkan status terbaru setelah halaman dibuka atau dimuat ulang.
+- [x] Jika status sudah `PAID`, tombol lanjut bayar dan batalkan hilang.
+- [x] Jika status sudah `EXPIRED`, `FAILED`, atau `CANCELLED`, tampilkan status itu dan jangan tawarkan pembayaran ulang pada order yang sama.
+- [x] Unit test helper tampilan status order `PENDING` setelah rekonsiliasi.
+- [x] Verifikasi di browser: order yang sudah settlement di Midtrans berubah menjadi `PAID` setelah detail order dibuka, meskipun webhook sempat tidak masuk.
+
+**Catatan Fase 13:** client tidak boleh mengirim status pembayaran. Harga, stok, dan status tetap ditentukan backend.
+
+---
+
+## Fase 14: Pemulihan Password
+
+**Tujuan:** Member yang lupa password menerima tautan reset lewat Gmail SMTP, lalu membuat password baru. Kerjakan backend dulu, lalu frontend.
+
+### 14A — Backend (`backend/internal/modules/member`)
+- [ ] Buat migrasi tabel `password_reset_tokens`.
+- [ ] Implementasikan `POST /api/v1/auth/forgot-password` dengan respons generik, rate limit Redis, token sekali pakai, dan masa berlaku 30 menit.
+- [ ] Simpan token dalam bentuk hash. Jangan simpan atau log token mentah.
+- [ ] Implementasikan `POST /api/v1/auth/reset-password`: validasi token, hash password baru dengan bcrypt, lalu tandai token terpakai.
+- [ ] Setelah reset berhasil, refresh token lama akun itu tidak boleh dipakai lagi.
+- [ ] Kirim tautan reset memakai Gmail SMTP (`smtp.gmail.com:587`, STARTTLS) dan App Password dari `.env`. Jangan memakai password akun Gmail.
+- [ ] Jangan kembalikan token atau tautan reset di respons API. Jangan tulis App Password, token, atau tautan reset ke log.
+- [ ] Jika email tidak terdaftar, jangan kirim email dan tetap kembalikan respons generik.
+- [ ] Unit test memakai mailer palsu, tanpa memanggil Gmail sungguhan.
+- [ ] Perbarui Swagger dan `.env.example` untuk `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, dan `SMTP_FROM`.
+- [ ] Unit test forgot password generik, token kedaluwarsa, token dipakai ulang, dan reset sukses.
+
+### 14B — Frontend (`frontend/src/features/auth`)
+- [ ] Tambah tautan lupa password di halaman login.
+- [ ] Buat halaman permintaan reset dan halaman password baru dengan React Hook Form + Zod.
+- [ ] Setelah reset berhasil, arahkan member ke login.
+- [ ] Unit test Zod schema lupa password dan reset password.
+- [ ] Verifikasi di browser: email reset masuk ke inbox, tautan bisa dipakai sekali, token lama ditolak, dan login memakai password baru.
+
+**Catatan Fase 14:** pengiriman email memakai Gmail SMTP gratis dengan App Password. Jangan memakai layanan email/SMS berbayar. Jangan bocorkan apakah sebuah email terdaftar.
+
+---
+
+## Fase 15: Ulasan Produk
+
+**Tujuan:** Member dapat mengulas sepatu setelah pesanannya `DELIVERED`. Kerjakan backend dulu, lalu frontend.
+
+### 15A — Backend (`backend/internal/modules/review`)
+- [ ] Buat modul `review` dan migrasi tabel `product_reviews`.
+- [ ] Implementasikan `POST /api/v1/reviews` hanya untuk pemilik order `DELIVERED` yang berisi produk itu.
+- [ ] Batasi satu ulasan per member per produk. Rating wajib 1–5, komentar maksimal 500 karakter.
+- [ ] Implementasikan `PUT /api/v1/reviews/:id` dan `DELETE /api/v1/reviews/:id` dengan cek kepemilikan.
+- [ ] Implementasikan `GET /api/v1/products/:slug/reviews` untuk ulasan publik, rata-rata rating, dan jumlah ulasan.
+- [ ] Implementasikan `GET /api/v1/admin/reviews` dan `PUT /api/v1/admin/reviews/:id/visibility`.
+- [ ] Ulasan tersembunyi tidak tampil di publik dan tidak masuk rata-rata.
+- [ ] Perbarui Swagger.
+- [ ] Unit test ulasan sukses, order belum delivered, produk tidak ada di order, ulasan ganda, ownership, dan ulasan tersembunyi.
+
+### 15B — Frontend (`frontend/src/features/review`)
+- [ ] Tampilkan rata-rata rating dan daftar ulasan di halaman detail produk.
+- [ ] Di detail order `DELIVERED`, tampilkan form ulasan untuk produk yang belum diulas.
+- [ ] Member dapat mengubah atau menghapus ulasannya sendiri.
+- [ ] Admin dapat menyembunyikan atau menampilkan kembali ulasan.
+- [ ] Unit test schema ulasan dan helper rata-rata rating.
+- [ ] Verifikasi di browser: ulasan muncul setelah `DELIVERED`, member lain tidak bisa mengubah ulasan itu, dan ulasan tersembunyi hilang dari halaman produk.
+
+**Catatan Fase 15:** ulasan hanya untuk pembelian yang sudah diterima. Guest boleh membaca ulasan, tetapi tidak boleh menulis.
+
+---
+
+## Fase 16: Ongkir
+
+**Tujuan:** Checkout menagih ongkir berdasarkan kota alamat, dihitung di backend. Kerjakan backend dulu, lalu frontend.
+
+### 16A — Backend (`backend/internal/modules/order`)
+- [ ] Buat migrasi `shipping_rates` dan kolom order `items_subtotal` serta `shipping_fee`.
+- [ ] Isi tarif default. Kota tanpa tarif memakai tarif default itu.
+- [ ] Implementasikan CRUD tarif ongkir admin. Hanya satu tarif default, dan tarif default tidak dihapus.
+- [ ] Implementasikan `POST /api/v1/checkout/quote` untuk subtotal, ongkir, dan total tanpa membuat order.
+- [ ] Saat checkout, hitung ongkir dari kota alamat milik member. Abaikan ongkir yang dikirim client.
+- [ ] `total_amount` yang dikirim ke Midtrans sama dengan subtotal produk ditambah ongkir.
+- [ ] Detail order member dan admin mengembalikan rincian subtotal, ongkir, dan total.
+- [ ] Perbarui Swagger.
+- [ ] Unit test tarif kota, tarif default, quote, dan checkout yang menolak ongkir dari client.
+
+### 16B — Frontend (`frontend/src/features/checkout` & `admin`)
+- [ ] Checkout menampilkan subtotal, ongkir, dan total setelah alamat dipilih.
+- [ ] Detail order member dan admin menampilkan rincian yang sama.
+- [ ] Admin dapat menambah, mengubah, dan menghapus tarif kota, serta mengubah tarif default.
+- [ ] Unit test helper format rincian ongkir.
+- [ ] Verifikasi di browser: ganti alamat mengubah ongkir, total Snap mengikuti total backend, dan member tidak bisa membuka pengaturan tarif.
+
+**Catatan Fase 16:** jangan memakai API kurir berbayar. Ongkir adalah tarif toko per kota.
+
+---
+
+## Fase 17: Kupon
+
+**Tujuan:** Admin membuat kupon, member memakainya saat checkout, dan diskon dihitung di backend. Kerjakan backend dulu, lalu frontend.
+
+### 17A — Backend (`backend/internal/modules/coupon` & `order`)
+- [ ] Buat modul `coupon` serta migrasi `coupons`, `coupon_redemptions`, dan kolom order `coupon_code` plus `discount_amount`.
+- [ ] Implementasikan daftar, buat, dan ubah kupon admin.
+- [ ] Perluas `POST /api/v1/checkout/quote` agar menerima kode kupon dan mengembalikan diskon.
+- [ ] Saat checkout, hitung diskon dari subtotal produk. Ongkir tidak didiskon. Satu checkout hanya satu kupon.
+- [ ] Tolak kupon nonaktif, kedaluwarsa, di bawah minimum, atau habis kuota.
+- [ ] Catat pemakaian saat order dibuat. Kembalikan pemakaian jika order `CANCELLED`, `EXPIRED`, atau `FAILED`.
+- [ ] `total_amount` Midtrans sama dengan subtotal dikurangi diskon, ditambah ongkir.
+- [ ] Perbarui Swagger.
+- [ ] Unit test diskon persen, diskon nominal, batas diskon, kuota, kupon kedaluwarsa, dan pengembalian pemakaian.
+
+### 17B — Frontend (`frontend/src/features/checkout` & `admin`)
+- [ ] Checkout punya kolom kode kupon dan menampilkan diskon dari hasil quote backend.
+- [ ] Detail order member dan admin menampilkan kode kupon dan nominal diskon.
+- [ ] Admin dapat membuat, mengubah, dan menonaktifkan kupon.
+- [ ] Unit test schema kupon dan helper tampilan diskon.
+- [ ] Verifikasi di browser: kupon sah mengurangi total, kupon tidak sah ditolak, dan member tidak bisa membuka pengelolaan kupon.
+
+**Catatan Fase 17:** diskon dari client tidak dipercaya. Total akhir tetap dihitung backend sebelum Snap dibuat.
+
+---
+
+## Fase 18: Laporan Admin
+
+**Tujuan:** Admin melihat omzet dan produk yang bergerak pada rentang tanggal. Kerjakan backend dulu, lalu frontend.
+
+### 18A — Backend (`backend/internal/modules/order`)
+- [ ] Implementasikan `GET /api/v1/admin/reports` dengan filter tanggal mulai dan akhir.
+- [ ] Omzet hanya dari order `PAID`, `PROCESSING`, `SHIPPED`, dan `DELIVERED`.
+- [ ] Kembalikan jumlah order dibayar, produk terlaris, dan ukuran yang paling sering habis.
+- [ ] Tolak akses member dan guest.
+- [ ] Perbarui Swagger.
+- [ ] Unit test rentang tanggal, status yang masuk omzet, dan penolakan akses non-admin.
+
+### 18B — Frontend (`frontend/src/features/admin`)
+- [ ] Tambah menu Reports di shell admin.
+- [ ] Tampilkan filter tanggal, kartu omzet, daftar produk terlaris, dan ukuran yang sering habis.
+- [ ] Unit test helper rentang tanggal laporan.
+- [ ] Verifikasi di browser: admin melihat laporan, member ditolak dari `/admin/reports`, dan order yang belum dibayar tidak masuk omzet.
+
+**Catatan Fase 18:** laporan hanya membaca data. Jangan mengubah status order atau stok dari halaman ini.

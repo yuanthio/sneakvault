@@ -82,6 +82,11 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
             {order.payment_type ? <Badge variant="outline">{order.payment_type}</Badge> : null}
             <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
           </div>
+          {order.status === "PENDING" && orderQuery.isFetching ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Checking the latest payment status…
+            </p>
+          ) : null}
 
           <section className="space-y-3 border border-border bg-white p-6">
             <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold">Items</h2>

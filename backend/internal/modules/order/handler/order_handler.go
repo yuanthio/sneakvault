@@ -55,7 +55,7 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 }
 
 // List godoc
-// @Summary List member orders
+// @Summary List member orders and reconcile pending Midtrans payments
 // @Tags orders
 // @Security BearerAuth
 // @Produce json
@@ -81,7 +81,7 @@ func (h *OrderHandler) List(c *gin.Context) {
 }
 
 // Get godoc
-// @Summary Get member order detail
+// @Summary Get member order detail and reconcile a pending Midtrans payment
 // @Tags orders
 // @Security BearerAuth
 // @Produce json
@@ -161,7 +161,7 @@ func (h *OrderHandler) ListAllAdmin(c *gin.Context) {
 }
 
 // GetAdmin godoc
-// @Summary Get store order detail without Snap payment credentials
+// @Summary Get store order detail and reconcile a pending Midtrans payment
 // @Tags admin
 // @Security BearerAuth
 // @Produce json

@@ -3,10 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   canMemberCancelOrder,
   canMemberContinuePay,
+  closedUnpaidOrderNotice,
   fulfillmentActionLabel,
+  isClosedUnpaidStatus,
+  isPendingPaymentRefresh,
+  memberOrderActions,
   nextFulfillmentStatus,
   orderStatusBadgeVariant,
   orderStatusLabel,
+  paymentStatusSyncMessage,
 } from "./status";
 
 describe("orderStatusLabel", () => {
@@ -43,6 +48,68 @@ describe("member order actions", () => {
 
   it("hides cancel when the API does not allow it", () => {
     expect(canMemberCancelOrder({ status: "PENDING", can_cancel: false })).toBe(false);
+  });
+});
+
+describe("reconciled pending order display", () => {
+  it("keeps pay and cancel only while the reconciled order is still pending", () => {
+    expect(
+      memberOrderActions({ status: "PENDING", can_cancel: true, can_continue_pay: true }),
+    ).toEqual({
+      canContinuePay: true,
+      canCancel: true,
+      showClosedUnpaidNotice: false,
+    });
+  });
+
+  it("hides pay and cancel after reconciliation marks the order paid", () => {
+    expect(
+      memberOrderActions({ status: "PAID", can_cancel: true, can_continue_pay: true }),
+    ).toEqual({
+      canContinuePay: false,
+      canCancel: false,
+      showClosedUnpaidNotice: false,
+    });
+    expect(paymentStatusSyncMessage("PAID")).toBe("Payment received.");
+  });
+
+  it("shows the closed status and blocks repayment for expired, failed, or cancelled orders", () => {
+    for (const status of ["EXPIRED", "FAILED", "CANCELLED"] as const) {
+      expect(isClosedUnpaidStatus(status)).toBe(true);
+      expect(memberOrderActions({ status, can_cancel: true, can_continue_pay: true })).toEqual({
+        canContinuePay: false,
+        canCancel: false,
+        showClosedUnpaidNotice: true,
+      });
+      expect(closedUnpaidOrderNotice(status)).toMatch(/cannot be retried on the same order/);
+      expect(orderStatusLabel(status)).not.toBe("Pending payment");
+    }
+  });
+
+  it("hides pay and cancel while a cached pending order is still being refreshed", () => {
+    expect(isPendingPaymentRefresh("PENDING", true)).toBe(true);
+    expect(isPendingPaymentRefresh("PENDING", false)).toBe(false);
+    expect(isPendingPaymentRefresh("PAID", true)).toBe(false);
+    expect(
+      memberOrderActions(
+        { status: "PENDING", can_cancel: true, can_continue_pay: true },
+        { isFetching: true },
+      ),
+    ).toEqual({
+      canContinuePay: false,
+      canCancel: false,
+      showClosedUnpaidNotice: false,
+    });
+    expect(
+      memberOrderActions(
+        { status: "PENDING", can_cancel: true, can_continue_pay: true },
+        { isFetching: false },
+      ),
+    ).toEqual({
+      canContinuePay: true,
+      canCancel: true,
+      showClosedUnpaidNotice: false,
+    });
   });
 });
 

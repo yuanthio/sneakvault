@@ -1,10 +1,10 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, and in-app notifications).",
+        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, and payment reconciliation).",
         "title": "SneakVault API",
         "contact": {},
-        "version": "0.12.0"
+        "version": "0.13.0"
     },
     "basePath": "/api/v1",
     "paths": {
@@ -549,7 +549,7 @@
                 "tags": [
                     "admin"
                 ],
-                "summary": "Get store order detail without Snap payment credentials",
+                "summary": "Get store order detail and reconcile a pending Midtrans payment",
                 "parameters": [
                     {
                         "type": "string",
@@ -1846,7 +1846,7 @@
                 "tags": [
                     "orders"
                 ],
-                "summary": "List member orders",
+                "summary": "List member orders and reconcile pending Midtrans payments",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1892,7 +1892,7 @@
                 "tags": [
                     "orders"
                 ],
-                "summary": "Get member order detail",
+                "summary": "Get member order detail and reconcile a pending Midtrans payment",
                 "parameters": [
                     {
                         "type": "string",

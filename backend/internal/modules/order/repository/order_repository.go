@@ -28,6 +28,7 @@ type OrderRepository interface {
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
 	ListByUserID(ctx context.Context, userID uuid.UUID, limit, offset int) ([]entity.Order, int64, error)
 	ListRecentNotifiable(ctx context.Context, userID uuid.UUID, limit int) ([]entity.Order, error)
+	ListPendingOrders(ctx context.Context, cursor PendingReconcileCursor, limit int) ([]PendingOrder, error)
 	ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error)
 	CountByStatus(ctx context.Context) (map[entity.Status]int64, error)
 }
@@ -36,6 +37,19 @@ type OrderRepository interface {
 type AdminOrderFilter struct {
 	Status      string
 	OrderNumber string
+}
+
+// PendingReconcileCursor resumes a periodic scan after the last processed PENDING order.
+type PendingReconcileCursor struct {
+	CreatedAt   time.Time
+	OrderNumber string
+	Set         bool
+}
+
+// PendingOrder is the minimum order identity needed for payment reconciliation.
+type PendingOrder struct {
+	OrderNumber string
+	CreatedAt   time.Time
 }
 
 const orderSelectColumns = `
@@ -277,6 +291,51 @@ func (r *orderRepository) ListRecentNotifiable(ctx context.Context, userID uuid.
 		LIMIT $2
 	`
 	return r.scanOrderPage(ctx, q, userID, limit)
+}
+
+func (r *orderRepository) ListPendingOrders(ctx context.Context, cursor PendingReconcileCursor, limit int) ([]PendingOrder, error) {
+	if limit < 1 {
+		limit = 50
+	}
+
+	query := `
+		SELECT order_number, created_at
+		FROM orders
+		WHERE status = 'PENDING'
+		ORDER BY created_at ASC, order_number ASC
+		LIMIT $1
+	`
+	args := []any{limit}
+	if cursor.Set {
+		query = `
+			SELECT order_number, created_at
+			FROM orders
+			WHERE status = 'PENDING'
+			  AND (created_at, order_number) > ($1, $2)
+			ORDER BY created_at ASC, order_number ASC
+			LIMIT $3
+		`
+		args = []any{cursor.CreatedAt, cursor.OrderNumber, limit}
+	}
+
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, query, args...)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list pending orders", err)
+	}
+	defer rows.Close()
+
+	orders := make([]PendingOrder, 0)
+	for rows.Next() {
+		var item PendingOrder
+		if err := rows.Scan(&item.OrderNumber, &item.CreatedAt); err != nil {
+			return nil, apperrors.Internal("failed to scan pending order", err)
+		}
+		orders = append(orders, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed to iterate pending orders", err)
+	}
+	return orders, nil
 }
 
 func (r *orderRepository) ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error) {

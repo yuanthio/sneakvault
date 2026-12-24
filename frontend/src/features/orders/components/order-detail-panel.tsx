@@ -15,7 +15,14 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
 import { orderKeys, useCancelOrderMutation, useOrderDetailQuery } from "../hooks";
-import { canMemberCancelOrder, canMemberContinuePay } from "../status";
+import {
+  canMemberCancelOrder,
+  canMemberContinuePay,
+  closedUnpaidOrderNotice,
+  isPendingPaymentRefresh,
+  memberOrderActions,
+  paymentStatusSyncMessage,
+} from "../status";
 import { OrderFulfillmentInfo } from "./order-fulfillment-info";
 import { OrderStatusBadge } from "./order-status-badge";
 
@@ -43,10 +50,17 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
   };
 
   const busy = paying || cancelMutation.isPending;
+  const waitingForLatestStatus = orderQuery.data
+    ? isPendingPaymentRefresh(orderQuery.data.status, orderQuery.isFetching)
+    : false;
+  const orderActions = orderQuery.data
+    ? memberOrderActions(orderQuery.data, { isFetching: orderQuery.isFetching })
+    : null;
+  const closedNotice = orderQuery.data ? closedUnpaidOrderNotice(orderQuery.data.status) : null;
 
   const onContinuePay = async () => {
     const order = orderQuery.data;
-    if (confirmCancel) {
+    if (confirmCancel || waitingForLatestStatus) {
       return;
     }
     if (!order || !canMemberContinuePay(order) || !order.snap_token) {
@@ -61,7 +75,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
         onSuccess: () => {
           // Cart may still hold lines if checkout Snap was closed before clear; drop them once paid.
           clearCart();
-          setPayMessage("Payment submitted. Status will sync via Midtrans webhook.");
+          setPayMessage("Payment submitted. Checking the latest payment status.");
           refreshOrders();
           window.setTimeout(() => refreshOrders(), 2500);
           refreshNotificationsAfterPayment(queryClient);
@@ -74,7 +88,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
         },
         onError: () => {
           setPayError(
-            "Midtrans reported a payment error. If Midtrans later shows settlement, wait for the webhook or use Resend notification.",
+            "Midtrans reported a payment error. Reload this page to check the latest payment status.",
           );
           refreshOrders();
         },
@@ -89,6 +103,9 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
 
   const onConfirmCancel = async () => {
     const order = orderQuery.data;
+    if (waitingForLatestStatus) {
+      return;
+    }
     if (!order || !canMemberCancelOrder(order)) {
       setCancelError("Only pending orders can be cancelled.");
       setConfirmCancel(false);
@@ -142,6 +159,14 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
               {formatIDR(orderQuery.data.total_amount)}
             </p>
           </div>
+          {waitingForLatestStatus ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Checking the latest payment status…
+            </p>
+          ) : null}
+          {closedNotice ? (
+            <p className="text-sm text-muted-foreground">{closedNotice}</p>
+          ) : null}
 
           <section className="space-y-3">
             <h2 className="font-[family-name:var(--font-display)] text-xl font-bold">Items</h2>
@@ -183,13 +208,13 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
           />
 
           <div className="flex flex-wrap gap-3">
-            {canMemberContinuePay(orderQuery.data) && !confirmCancel ? (
+            {orderActions?.canContinuePay && !confirmCancel ? (
               <Button type="button" size="lg" disabled={busy} onClick={() => void onContinuePay()}>
                 {paying ? "Opening Snap…" : "Continue payment"}
               </Button>
             ) : null}
 
-            {canMemberCancelOrder(orderQuery.data) && !confirmCancel ? (
+            {orderActions?.canCancel && !confirmCancel ? (
               <Button
                 type="button"
                 size="lg"
@@ -205,7 +230,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
             ) : null}
           </div>
 
-          {canMemberCancelOrder(orderQuery.data) && confirmCancel ? (
+          {orderActions?.canCancel && confirmCancel ? (
             <div className="space-y-3 rounded-xl border border-border/80 px-4 py-4" role="alertdialog" aria-labelledby="cancel-order-title">
               <p id="cancel-order-title" className="text-sm font-medium">
                 Cancel this pending order?
@@ -236,7 +261,9 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
           ) : null}
           {payMessage ? (
             <p className="text-sm text-foreground" role="status">
-              {payMessage}
+              {orderQuery.data.status === "PENDING"
+                ? payMessage
+                : paymentStatusSyncMessage(orderQuery.data.status)}
             </p>
           ) : null}
           {cancelError ? (

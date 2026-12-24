@@ -13,12 +13,19 @@ export const orderKeys = {
   detail: (orderNumber: string) => [...orderKeys.all, "detail", orderNumber] as const,
 };
 
+const latestOrderQuery = {
+  // Opening, reloading, or returning to the tab must hit GET so PENDING rows can reconcile.
+  staleTime: 0,
+  refetchOnMount: "always" as const,
+  refetchOnWindowFocus: true,
+};
+
 export function useOrdersQuery(page: number, enabled: boolean) {
   return useQuery({
     queryKey: orderKeys.list(page),
     queryFn: () => listOrders(page),
     enabled,
-    staleTime: 30_000,
+    ...latestOrderQuery,
   });
 }
 
@@ -27,7 +34,7 @@ export function useOrderDetailQuery(orderNumber: string, enabled: boolean) {
     queryKey: orderKeys.detail(orderNumber),
     queryFn: () => getOrder(orderNumber),
     enabled: enabled && Boolean(orderNumber),
-    staleTime: 15_000,
+    ...latestOrderQuery,
   });
 }
 

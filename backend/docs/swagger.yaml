@@ -244,9 +244,9 @@ definitions:
 info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
-    member account, order fulfillment, and in-app notifications).
+    member account, order fulfillment, in-app notifications, and payment reconciliation).
   title: SneakVault API
-  version: 0.12.0
+  version: 0.13.0
 paths:
   /addresses:
     get:
@@ -624,7 +624,7 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Get store order detail without Snap payment credentials
+      summary: Get store order detail and reconcile a pending Midtrans payment
       tags:
       - admin
   /admin/orders/{order_number}/fulfillment:
@@ -1461,7 +1461,7 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: List member orders
+      summary: List member orders and reconcile pending Midtrans payments
       tags:
       - orders
   /orders/{order_number}:
@@ -1497,7 +1497,7 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Get member order detail
+      summary: Get member order detail and reconcile a pending Midtrans payment
       tags:
       - orders
   /orders/{order_number}/cancel:

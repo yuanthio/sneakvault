@@ -59,6 +59,61 @@ export function canMemberContinuePay(order: { status: string; can_continue_pay?:
   return order.status === "PENDING" && order.can_continue_pay === true;
 }
 
+export function isClosedUnpaidStatus(status: string): boolean {
+  return status === "EXPIRED" || status === "FAILED" || status === "CANCELLED";
+}
+
+export function closedUnpaidOrderNotice(status: string): string | null {
+  switch (status) {
+    case "EXPIRED":
+      return "This order expired. Payment cannot be retried on the same order.";
+    case "FAILED":
+      return "This payment failed. Payment cannot be retried on the same order.";
+    case "CANCELLED":
+      return "This order was cancelled. Payment cannot be retried on the same order.";
+    default:
+      return null;
+  }
+}
+
+export type MemberOrderActions = {
+  canContinuePay: boolean;
+  canCancel: boolean;
+  showClosedUnpaidNotice: boolean;
+};
+
+export function isPendingPaymentRefresh(status: string, isFetching: boolean): boolean {
+  // Cached PENDING data can be stale until GET reconciliation finishes.
+  return status === "PENDING" && isFetching;
+}
+
+// Display flags follow the latest API status after backend reconciliation.
+export function memberOrderActions(
+  order: {
+    status: string;
+    can_cancel?: boolean;
+    can_continue_pay?: boolean;
+  },
+  options?: { isFetching?: boolean },
+): MemberOrderActions {
+  const waitingForLatestStatus = isPendingPaymentRefresh(order.status, options?.isFetching === true);
+  return {
+    canContinuePay: !waitingForLatestStatus && canMemberContinuePay(order),
+    canCancel: !waitingForLatestStatus && canMemberCancelOrder(order),
+    showClosedUnpaidNotice: isClosedUnpaidStatus(order.status),
+  };
+}
+
+export function paymentStatusSyncMessage(status: string): string {
+  if (status === "PAID" || isFulfillmentStatus(status)) {
+    return "Payment received.";
+  }
+  if (isClosedUnpaidStatus(status)) {
+    return closedUnpaidOrderNotice(status) ?? "This order can no longer be paid.";
+  }
+  return "Checking the latest payment status.";
+}
+
 export function isFulfillmentStatus(status: string): boolean {
   return status === "PROCESSING" || status === "SHIPPED" || status === "DELIVERED";
 }

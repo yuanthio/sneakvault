@@ -74,11 +74,19 @@ export function useAdminDashboardQuery(enabled: boolean) {
   });
 }
 
+const latestAdminOrderQuery = {
+  // Admin order screens must not keep a 60s cache after the periodic payment scan updates status.
+  staleTime: 0,
+  refetchOnMount: "always" as const,
+  refetchOnWindowFocus: true,
+};
+
 export function useAdminOrdersQuery(page: number, filters: AdminOrderFilters, enabled: boolean) {
   return useQuery({
     queryKey: adminKeys.orders(page, filters),
     queryFn: () => listAdminOrders(page, 20, filters),
     enabled,
+    ...latestAdminOrderQuery,
   });
 }
 
@@ -87,6 +95,8 @@ export function useAdminOrderQuery(orderNumber: string, enabled: boolean) {
     queryKey: adminKeys.order(orderNumber),
     queryFn: () => getAdminOrder(orderNumber),
     enabled: enabled && Boolean(orderNumber),
+    // Admin detail also reconciles a PENDING Midtrans payment on read.
+    ...latestAdminOrderQuery,
   });
 }
 

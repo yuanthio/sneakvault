@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 
@@ -42,8 +43,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.12.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, and in-app notifications).
+// @version 0.13.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, and payment reconciliation).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -112,6 +113,7 @@ func main() {
 		log,
 	)
 	paymentService.SetNotifier(notificationService)
+	paymentService.SetLocker(rdb)
 	orderService := orderservice.NewOrderService(
 		orderRepository,
 		addressRepo,
@@ -126,6 +128,8 @@ func main() {
 	orderService.SetNotifier(notificationService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
 	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
+
+	go runPendingPaymentReconciliation(ctx, paymentService, log)
 
 	adminCatalogService := catalogservice.NewAdminCatalogService(catalogRepository, catalogService, objectStore, log)
 	adminCatalogHandler := cataloghandler.NewAdminCatalogHandler(adminCatalogService)
@@ -190,6 +194,28 @@ func main() {
 	}
 }
 
+func runPendingPaymentReconciliation(ctx context.Context, payments *paymentservice.PaymentService, log zerolog.Logger) {
+	reconcile := func() {
+		runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		if err := payments.ReconcilePendingOrders(runCtx); err != nil {
+			log.Error().Err(err).Msg("pending payment reconciliation failed")
+		}
+	}
+
+	reconcile()
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			reconcile()
+		}
+	}
+}
+
 // healthHandler godoc
 // @Summary Dependency health check
 // @Tags system
@@ -224,7 +250,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.12.0-phase12",
+			"version": "0.13.0-phase13",
 			"checks":  checks,
 		}
 		if !healthy {

@@ -29,12 +29,19 @@ export function OrdersPanel() {
           Orders
         </h1>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">
-          Track payment and fulfillment status. Pending orders can still be paid or cancelled.
+          Track payment and fulfillment status. Opening this page refreshes pending payments.
         </p>
       </div>
 
       {ordersQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading orders…</p>
+      ) : null}
+      {ordersQuery.data &&
+      ordersQuery.isFetching &&
+      orders.some((order) => order.status === "PENDING") ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Checking the latest payment status…
+        </p>
       ) : null}
       {ordersQuery.isError ? (
         <p className="text-sm text-destructive" role="alert">

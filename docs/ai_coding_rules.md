@@ -113,9 +113,9 @@ AI wajib secara aktif mencegah celah keamanan pada setiap kode yang ditulis atau
 
 ---
 
-## 5. Aturan Domain Fase 9–12
+## 5. Aturan Domain Fase 9–14
 
-Aturan ini mengikat saat mengerjakan akun member, operasional admin, siklus pesanan, dan notifikasi. Detail checklist tetap ada di `docs/roadmap.md` dan `docs/prd.md`.
+Aturan ini mengikat saat mengerjakan akun member, operasional admin, siklus pesanan, notifikasi, dan pemulihan password. Detail checklist tetap ada di `docs/roadmap.md` dan `docs/prd.md`.
 
 ### 5.1 Akun member (Fase 9)
 - Hanya **satu** alamat `is_default = true` per member.
@@ -132,6 +132,7 @@ Aturan ini mengikat saat mengerjakan akun member, operasional admin, siklus pesa
 ### 5.3 Siklus pesanan (Fase 11)
 - Member hanya boleh membatalkan order miliknya yang berstatus `PENDING`.
 - Transisi pemenuhan admin berurutan: `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`. `tracking_number` wajib saat `SHIPPED`.
+- Webhook Midtrans memetakan `deny` dan `failure` menjadi `FAILED`, lalu mengembalikan stok jika order masih `PENDING`.
 - Webhook Midtrans tidak boleh menimpa status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`).
 - Status pemenuhan tidak mengembalikan stok. Stok hanya kembali pada pembatalan/expire/fail order yang masih menahan reservasi (`PENDING`).
 - Refund Midtrans untuk order `PAID` di luar cakupan, kecuali PRD diubah.
@@ -140,6 +141,13 @@ Aturan ini mengikat saat mengerjakan akun member, operasional admin, siklus pesa
 - Notifikasi hanya in-app dan tersimpan di PostgreSQL. Jangan menambah email/SMS/push berbayar.
 - Member hanya boleh membaca/menandai notifikasi miliknya.
 - Gagal menulis notifikasi setelah status order tersimpan **tidak boleh** membatalkan transaksi order/webhook; catat error di log tanpa secret.
+
+### 5.5 Pemulihan password (Fase 14)
+- Tautan reset dikirim lewat Gmail SMTP (`smtp.gmail.com:587`, STARTTLS) memakai App Password dari `.env`. Jangan memakai password akun Gmail.
+- `SMTP_PASSWORD` dan App Password tidak boleh masuk kode, log, atau response API.
+- Token reset disimpan sebagai hash, sekali pakai, dan kedaluwarsa 30 menit. Jangan log token atau tautan reset.
+- Respons `forgot-password` selalu generik, baik email terdaftar maupun tidak.
+- Unit test memakai mailer palsu. Jangan memanggil Gmail sungguhan di unit test.
 
 ---
 

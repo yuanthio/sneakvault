@@ -8,11 +8,16 @@ export {
   ORDER_STATUSES,
   canMemberCancelOrder,
   canMemberContinuePay,
+  closedUnpaidOrderNotice,
   fulfillmentActionLabel,
+  isClosedUnpaidStatus,
   isFulfillmentStatus,
+  isPendingPaymentRefresh,
+  memberOrderActions,
   nextFulfillmentStatus,
   orderStatusBadgeVariant,
   orderStatusLabel,
+  paymentStatusSyncMessage,
 } from "./status";
 export type { OrderDetail, OrderSummary } from "./types";
 export type { OrderStatus } from "./status";

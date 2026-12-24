@@ -31,10 +31,11 @@ type UserReader interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*memberentity.User, error)
 }
 
-// SnapPayment creates Midtrans Snap tokens and expires unpaid transactions.
+// SnapPayment creates Midtrans Snap tokens, expires unpaid transactions, and reconciles PENDING payments.
 type SnapPayment interface {
 	CreateSnapTransaction(ctx context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error)
 	ExpireTransaction(ctx context.Context, req midtrans.SnapRequest) error
+	ReconcilePendingOrder(ctx context.Context, orderNumber string) error
 }
 
 const maxTrackingNumberLength = 64
@@ -126,6 +127,11 @@ func (s *OrderService) List(ctx context.Context, userID uuid.UUID, page, pageSiz
 		return nil, response.Meta{}, err
 	}
 	for i := range orders {
+		if orders[i].Status == entity.StatusPending {
+			if refreshed := s.reconcilePendingOrder(ctx, &orders[i]); refreshed != nil {
+				orders[i] = *refreshed
+			}
+		}
 		s.recoverOrderNotification(ctx, &orders[i])
 	}
 	return summarizeOrders(orders), response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
@@ -154,6 +160,9 @@ func (s *OrderService) GetAdmin(ctx context.Context, orderNumber string) (*dto.O
 	order, err := s.orders.GetByOrderNumber(ctx, orderNumber)
 	if err != nil {
 		return nil, err
+	}
+	if order.Status == entity.StatusPending {
+		order = s.reconcilePendingOrder(ctx, order)
 	}
 	detail := dto.ToAdminOrderDetail(*order)
 	return &detail, nil
@@ -376,9 +385,36 @@ func (s *OrderService) Get(ctx context.Context, userID uuid.UUID, orderNumber st
 	if !order.BelongsTo(userID) {
 		return nil, apperrors.Forbidden("order does not belong to the authenticated member")
 	}
+	if order.Status == entity.StatusPending {
+		order = s.reconcilePendingOrder(ctx, order)
+	}
 	s.recoverOrderNotification(ctx, order)
 	detail := dto.ToOrderDetail(*order)
 	return &detail, nil
+}
+
+// reconcilePendingOrder asks Midtrans for the official status of a PENDING order.
+// A Midtrans failure is logged and the local order is still returned.
+func (s *OrderService) reconcilePendingOrder(ctx context.Context, order *entity.Order) *entity.Order {
+	if s.payments == nil || order == nil {
+		return order
+	}
+	if err := s.payments.ReconcilePendingOrder(ctx, order.OrderNumber); err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Msg("failed to reconcile pending payment")
+		return order
+	}
+	refreshed, err := s.orders.GetByOrderNumber(ctx, order.OrderNumber)
+	if err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Msg("failed to reload order after payment reconciliation")
+		return order
+	}
+	return refreshed
 }
 
 // Checkout validates ownership, reserves size stock under row locks, and returns a Snap token.
@@ -555,6 +591,7 @@ func snapRequestFromOrder(order *entity.Order, user *memberentity.User) midtrans
 		GrossAmount: order.TotalAmount,
 		Customer:    customer,
 		Items:       items,
+		SnapToken:   order.SnapToken,
 	}
 }
 

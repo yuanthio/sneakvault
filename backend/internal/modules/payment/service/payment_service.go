@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -22,6 +24,21 @@ import (
 
 const notificationWriteTimeout = 3 * time.Second
 
+// snapPaymentWindow is the default Midtrans Snap checkout lifetime when no charge expiry exists yet.
+const snapPaymentWindow = 24 * time.Hour
+
+const pendingReconcileBatch = 50
+
+const pendingReconcileLockKey = "payment:reconcile:pending"
+
+const pendingReconcileLockTTL = 50 * time.Second
+
+// ReconcileLocker grants a short exclusive lock for the periodic payment scan.
+type ReconcileLocker interface {
+	TryLock(ctx context.Context, key string, ttl time.Duration) (token string, acquired bool, err error)
+	Unlock(ctx context.Context, key, token string) error
+}
+
 // PaymentService exposes Midtrans Snap creation and webhook reconciliation.
 type PaymentService struct {
 	gateway  midtrans.PaymentGateway
@@ -29,13 +46,22 @@ type PaymentService struct {
 	orders   orderrepo.OrderRepository
 	stock    catalogcontracts.StockReserver
 	notifier notificationcontracts.OrderStatusNotifier
+	locker   ReconcileLocker
 	tx       postgres.TransactionManager
 	log      zerolog.Logger
+
+	reconcileMu     sync.Mutex
+	reconcileCursor orderrepo.PendingReconcileCursor
 }
 
 // SetNotifier attaches the in-app notification writer used after payment status commits.
 func (s *PaymentService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
 	s.notifier = notifier
+}
+
+// SetLocker attaches the Redis lock used by the periodic reconciliation job.
+func (s *PaymentService) SetLocker(locker ReconcileLocker) {
+	s.locker = locker
 }
 
 // notifyOrderStatus records a member notification after the payment status is committed.
@@ -118,29 +144,54 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 		return apperrors.Unauthorized("invalid midtrans signature")
 	}
 
+	return s.applyPaymentTransition(ctx, paymentTransition{
+		orderNumber:       note.OrderID,
+		transactionStatus: note.TransactionStatus,
+		fraudStatus:       note.FraudStatus,
+		paymentType:       note.PaymentType,
+		grossAmount:       note.GrossAmount,
+		requireGrossMatch: true,
+		source:            "webhook",
+	})
+}
+
+type paymentTransition struct {
+	orderNumber       string
+	transactionStatus string
+	fraudStatus       string
+	paymentType       string
+	grossAmount       string
+	requireGrossMatch bool
+	source            string
+}
+
+// applyPaymentTransition applies one Midtrans status with the same idempotent rules for webhook and reconciliation.
+func (s *PaymentService) applyPaymentTransition(ctx context.Context, change paymentTransition) error {
 	var changed *entity.Order
 	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
-		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, note.OrderID)
+		order, err := s.orders.GetByOrderNumberForUpdate(txCtx, change.orderNumber)
 		if err != nil {
 			return err
 		}
 
-		if !grossAmountMatches(note.GrossAmount, order.TotalAmount) {
+		if change.requireGrossMatch && !grossAmountMatches(change.grossAmount, order.TotalAmount) {
 			s.log.Warn().
 				Str("order_number", order.OrderNumber).
-				Str("gross_amount", note.GrossAmount).
+				Str("gross_amount", change.grossAmount).
 				Int64("total_amount", order.TotalAmount).
-				Msg("midtrans webhook gross amount mismatch")
+				Str("source", change.source).
+				Msg("midtrans gross amount mismatch")
 			return apperrors.Validation("gross amount does not match order total")
 		}
 
-		target, releaseStock, apply := mapMidtransStatus(note.TransactionStatus, note.FraudStatus)
+		target, releaseStock, apply := mapMidtransStatus(change.transactionStatus, change.fraudStatus)
 		if !apply {
 			s.log.Info().
 				Str("order_number", order.OrderNumber).
-				Str("transaction_status", note.TransactionStatus).
-				Str("fraud_status", note.FraudStatus).
-				Msg("midtrans webhook ignored (no status transition)")
+				Str("transaction_status", change.transactionStatus).
+				Str("fraud_status", change.fraudStatus).
+				Str("source", change.source).
+				Msg("midtrans status ignored (no status transition)")
 			return nil
 		}
 
@@ -156,7 +207,8 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 				Str("order_number", order.OrderNumber).
 				Str("current_status", string(order.Status)).
 				Str("ignored_target", string(target)).
-				Msg("midtrans webhook ignored for fulfillment order")
+				Str("source", change.source).
+				Msg("midtrans status ignored for fulfillment order")
 			return nil
 		}
 		// Never regress a paid order from later expire/cancel noise.
@@ -164,7 +216,8 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 			s.log.Info().
 				Str("order_number", order.OrderNumber).
 				Str("ignored_target", string(target)).
-				Msg("midtrans webhook ignored for already paid order")
+				Str("source", change.source).
+				Msg("midtrans status ignored for already paid order")
 			return nil
 		}
 		// Cancel/expire/fail already restored size stock. A late settlement must not
@@ -174,7 +227,8 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 				Str("order_number", order.OrderNumber).
 				Str("current_status", string(order.Status)).
 				Str("ignored_target", string(target)).
-				Msg("midtrans webhook ignored because reserved stock was already released")
+				Str("source", change.source).
+				Msg("midtrans status ignored because reserved stock was already released")
 			return nil
 		}
 
@@ -189,7 +243,7 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 			now := time.Now().UTC()
 			paidAt = &now
 		}
-		if err := s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, note.PaymentType, paidAt); err != nil {
+		if err := s.orders.UpdatePaymentOutcome(txCtx, order.ID, target, change.paymentType, paidAt); err != nil {
 			return err
 		}
 		order.Status = target
@@ -201,6 +255,287 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 	}
 	s.notifyOrderStatus(ctx, changed)
 	return nil
+}
+
+// ReconcilePendingOrder aligns one PENDING order with the official Midtrans status.
+func (s *PaymentService) ReconcilePendingOrder(ctx context.Context, orderNumber string) error {
+	orderNumber = strings.TrimSpace(orderNumber)
+	if orderNumber == "" {
+		return apperrors.Validation("order_number is required")
+	}
+	if s.gateway == nil {
+		return apperrors.Internal("payment gateway is not configured", nil)
+	}
+
+	order, err := s.orders.GetByOrderNumber(ctx, orderNumber)
+	if err != nil {
+		return err
+	}
+	if order.Status != entity.StatusPending {
+		return nil
+	}
+
+	status, err := s.lookupPaymentStatus(ctx, order)
+	if err != nil {
+		return err
+	}
+	if err := validateReconcileStatus(order.OrderNumber, status); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	if status == nil || !status.Found {
+		if now.Sub(order.CreatedAt) < snapPaymentWindow {
+			return nil
+		}
+		return s.expireOverduePending(ctx, order)
+	}
+	if !grossAmountMatches(status.GrossAmount, order.TotalAmount) {
+		s.log.Warn().
+			Str("order_number", order.OrderNumber).
+			Str("gross_amount", status.GrossAmount).
+			Int64("total_amount", order.TotalAmount).
+			Msg("midtrans reconciliation gross amount mismatch")
+		if midtransLooksPaid(status.TransactionStatus, status.FraudStatus) {
+			return nil
+		}
+		if paymentDeadlinePassed(status, order, now) {
+			return s.expireOverduePending(ctx, order)
+		}
+		return nil
+	}
+
+	_, _, apply := mapMidtransStatus(status.TransactionStatus, status.FraudStatus)
+	if apply {
+		return s.applyPaymentTransition(ctx, paymentTransition{
+			orderNumber:       order.OrderNumber,
+			transactionStatus: status.TransactionStatus,
+			fraudStatus:       status.FraudStatus,
+			paymentType:       status.PaymentType,
+			grossAmount:       status.GrossAmount,
+			requireGrossMatch: true,
+			source:            "reconciliation",
+		})
+	}
+	if paymentDeadlinePassed(status, order, now) {
+		return s.expireOverduePending(ctx, order)
+	}
+	return nil
+}
+
+// ReconcilePendingOrders checks a rotating batch of PENDING orders whose payment webhook may have been missed.
+func (s *PaymentService) ReconcilePendingOrders(ctx context.Context) error {
+	unlock, acquired, err := s.acquireReconcileLock(ctx)
+	if err != nil {
+		return err
+	}
+	if !acquired {
+		return nil
+	}
+	defer unlock()
+
+	cursor := s.currentReconcileCursor()
+	pending, err := s.orders.ListPendingOrders(ctx, cursor, pendingReconcileBatch)
+	if err != nil {
+		return err
+	}
+	if len(pending) == 0 && cursor.Set {
+		s.storeReconcileCursor(orderrepo.PendingReconcileCursor{})
+		pending, err = s.orders.ListPendingOrders(ctx, orderrepo.PendingReconcileCursor{}, pendingReconcileBatch)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, item := range pending {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := s.ReconcilePendingOrder(ctx, item.OrderNumber); err != nil {
+			s.log.Error().
+				Err(err).
+				Str("order_number", item.OrderNumber).
+				Msg("pending payment reconciliation failed")
+		}
+		s.storeReconcileCursor(orderrepo.PendingReconcileCursor{
+			CreatedAt:   item.CreatedAt,
+			OrderNumber: item.OrderNumber,
+			Set:         true,
+		})
+	}
+	if len(pending) < pendingReconcileBatch {
+		s.storeReconcileCursor(orderrepo.PendingReconcileCursor{})
+	}
+	return nil
+}
+
+func (s *PaymentService) acquireReconcileLock(ctx context.Context) (func(), bool, error) {
+	if s.locker == nil {
+		return func() {}, true, nil
+	}
+	token, acquired, err := s.locker.TryLock(ctx, pendingReconcileLockKey, pendingReconcileLockTTL)
+	if err != nil {
+		return func() {}, false, err
+	}
+	if !acquired {
+		return func() {}, false, nil
+	}
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if err := s.locker.Unlock(unlockCtx, pendingReconcileLockKey, token); err != nil {
+			s.log.Error().Err(err).Msg("failed to release pending payment reconciliation lock")
+		}
+	}, true, nil
+}
+
+func (s *PaymentService) currentReconcileCursor() orderrepo.PendingReconcileCursor {
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+	return s.reconcileCursor
+}
+
+func (s *PaymentService) storeReconcileCursor(cursor orderrepo.PendingReconcileCursor) {
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+	s.reconcileCursor = cursor
+}
+
+func (s *PaymentService) expireOverduePending(ctx context.Context, order *entity.Order) error {
+	err := s.gateway.ExpireTransaction(ctx, midtrans.SnapRequest{
+		OrderID:     order.OrderNumber,
+		GrossAmount: order.TotalAmount,
+		SnapToken:   order.SnapToken,
+	})
+	if err != nil {
+		if errors.Is(err, midtrans.ErrTransactionAlreadyPaid) {
+			return s.applyPaidAfterExpireRace(ctx, order.OrderNumber)
+		}
+		return err
+	}
+
+	// Re-read Midtrans after expire so a crash between the two steps can recover from the official status.
+	status, checkErr := s.lookupPaymentStatus(ctx, order)
+	if checkErr != nil {
+		s.log.Error().
+			Err(checkErr).
+			Str("order_number", order.OrderNumber).
+			Msg("failed to re-check Midtrans after expire; applying local expire")
+		return s.applyLocalExpire(ctx, order.OrderNumber)
+	}
+	if err := validateReconcileStatus(order.OrderNumber, status); err != nil {
+		return err
+	}
+	if status != nil && status.Found {
+		if midtransLooksPaid(status.TransactionStatus, status.FraudStatus) {
+			if !grossAmountMatches(status.GrossAmount, order.TotalAmount) {
+				s.log.Warn().
+					Str("order_number", order.OrderNumber).
+					Str("gross_amount", status.GrossAmount).
+					Int64("total_amount", order.TotalAmount).
+					Msg("midtrans reconciliation gross amount mismatch")
+				return nil
+			}
+			return s.applyPaymentTransition(ctx, paymentTransition{
+				orderNumber:       order.OrderNumber,
+				transactionStatus: status.TransactionStatus,
+				fraudStatus:       status.FraudStatus,
+				paymentType:       status.PaymentType,
+				grossAmount:       status.GrossAmount,
+				requireGrossMatch: true,
+				source:            "reconciliation",
+			})
+		}
+		_, _, apply := mapMidtransStatus(status.TransactionStatus, status.FraudStatus)
+		if apply {
+			return s.applyPaymentTransition(ctx, paymentTransition{
+				orderNumber:       order.OrderNumber,
+				transactionStatus: status.TransactionStatus,
+				fraudStatus:       status.FraudStatus,
+				paymentType:       status.PaymentType,
+				grossAmount:       status.GrossAmount,
+				requireGrossMatch: false,
+				source:            "reconciliation",
+			})
+		}
+		if strings.EqualFold(strings.TrimSpace(status.TransactionStatus), "pending") {
+			return fmt.Errorf("midtrans transaction still pending after expire")
+		}
+	}
+	return s.applyLocalExpire(ctx, order.OrderNumber)
+}
+
+func (s *PaymentService) applyLocalExpire(ctx context.Context, orderNumber string) error {
+	return s.applyPaymentTransition(ctx, paymentTransition{
+		orderNumber:       orderNumber,
+		transactionStatus: "expire",
+		source:            "reconciliation",
+	})
+}
+
+func (s *PaymentService) applyPaidAfterExpireRace(ctx context.Context, orderNumber string) error {
+	order, err := s.orders.GetByOrderNumber(ctx, orderNumber)
+	if err != nil {
+		return err
+	}
+	status, err := s.lookupPaymentStatus(ctx, order)
+	if err != nil {
+		return err
+	}
+	if err := validateReconcileStatus(orderNumber, status); err != nil {
+		return err
+	}
+	if status == nil || !status.Found {
+		return midtrans.ErrTransactionAlreadyPaid
+	}
+	return s.applyPaymentTransition(ctx, paymentTransition{
+		orderNumber:       orderNumber,
+		transactionStatus: status.TransactionStatus,
+		fraudStatus:       status.FraudStatus,
+		paymentType:       status.PaymentType,
+		grossAmount:       status.GrossAmount,
+		requireGrossMatch: true,
+		source:            "reconciliation",
+	})
+}
+
+func (s *PaymentService) lookupPaymentStatus(ctx context.Context, order *entity.Order) (*midtrans.TransactionStatus, error) {
+	status, err := s.gateway.CheckTransaction(ctx, order.OrderNumber)
+	if err != nil {
+		return nil, err
+	}
+	if status != nil && status.Found {
+		return status, nil
+	}
+	if strings.TrimSpace(order.SnapToken) == "" {
+		if status == nil {
+			return &midtrans.TransactionStatus{Found: false, OrderID: order.OrderNumber}, nil
+		}
+		return status, nil
+	}
+	return s.gateway.CheckSnapTransaction(ctx, order.SnapToken, order.OrderNumber)
+}
+
+func validateReconcileStatus(orderNumber string, status *midtrans.TransactionStatus) error {
+	if status == nil || !status.Found {
+		return nil
+	}
+	if !strings.EqualFold(strings.TrimSpace(status.OrderID), orderNumber) {
+		return fmt.Errorf("midtrans order id mismatch")
+	}
+	return nil
+}
+
+func midtransLooksPaid(transactionStatus, fraudStatus string) bool {
+	target, _, apply := mapMidtransStatus(transactionStatus, fraudStatus)
+	return apply && target == entity.StatusPaid
+}
+
+func paymentDeadlinePassed(status *midtrans.TransactionStatus, order *entity.Order, now time.Time) bool {
+	if status != nil && status.HasExpiry {
+		return !now.Before(status.ExpiryTime)
+	}
+	return now.Sub(order.CreatedAt) >= snapPaymentWindow
 }
 
 func mapMidtransStatus(transactionStatus, fraudStatus string) (entity.Status, bool, bool) {
@@ -217,7 +552,7 @@ func mapMidtransStatus(transactionStatus, fraudStatus string) (entity.Status, bo
 		return entity.StatusExpired, true, true
 	case "cancel":
 		return entity.StatusCancelled, true, true
-	case "deny":
+	case "deny", "failure":
 		return entity.StatusFailed, true, true
 	default:
 		return "", false, false
