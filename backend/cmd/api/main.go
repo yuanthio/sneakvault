@@ -33,6 +33,7 @@ import (
 	wishlistrepo "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/repository"
 	wishlistservice "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/service"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
+	"github.com/yuanthio/sneakvault/backend/internal/platform/mail"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/midtrans"
 	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/postgres"
@@ -43,8 +44,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.13.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, and payment reconciliation).
+// @version 0.14.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, and password recovery).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -89,10 +90,14 @@ func main() {
 
 	userRepo := memberrepo.NewUserRepository(pg)
 	addressRepo := memberrepo.NewAddressRepository(pg)
+	resetRepo := memberrepo.NewPasswordResetRepository(pg)
+	mailer := mail.NewSMTPMailer(cfg.SMTP)
 	authService := memberservice.NewAuthService(userRepo, rdb, cfg.JWT, log)
+	resetService := memberservice.NewPasswordResetService(userRepo, resetRepo, pg, mailer, cfg.App.FrontendURL, log)
 	addressService := memberservice.NewAddressService(addressRepo, pg)
-	authHandler := memberhandler.NewAuthHandler(authService)
+	authHandler := memberhandler.NewAuthHandler(authService, resetService)
 	addressHandler := memberhandler.NewAddressHandler(addressService)
+	tokenVersions := memberrepo.NewTokenVersionReader(userRepo)
 
 	catalogRepository := catalogrepo.NewCatalogRepository(pg)
 	catalogService := catalogservice.NewCatalogService(catalogRepository, rdb, log)
@@ -163,13 +168,13 @@ func main() {
 		healthHandler(pg, rdb, objectStore),
 	)
 
-	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb)
+	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
-	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb)
-	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb)
+	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
-	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb)
-	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb)
+	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -250,7 +255,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.13.0-phase13",
+			"version": "0.14.0-phase14",
 			"checks":  checks,
 		}
 		if !healthy {

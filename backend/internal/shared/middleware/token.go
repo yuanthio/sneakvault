@@ -17,18 +17,20 @@ const (
 
 // RefreshClaims is the JWT payload for refresh tokens.
 type RefreshClaims struct {
-	UserID string `json:"uid"`
-	Type   string `json:"typ"`
+	UserID       string `json:"uid"`
+	Type         string `json:"typ"`
+	TokenVersion int    `json:"tv"`
 	jwt.RegisteredClaims
 }
 
 // IssueRefreshToken creates a signed HS256 refresh token.
-func IssueRefreshToken(secret string, userID string, ttl time.Duration) (tokenString string, jti string, expiresAt time.Time, err error) {
+func IssueRefreshToken(secret string, userID string, tokenVersion int, ttl time.Duration) (tokenString string, jti string, expiresAt time.Time, err error) {
 	jti = uuid.NewString()
 	expiresAt = time.Now().UTC().Add(ttl)
 	claims := RefreshClaims{
-		UserID: userID,
-		Type:   TokenTypeRefresh,
+		UserID:       userID,
+		Type:         TokenTypeRefresh,
+		TokenVersion: tokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        jti,
 			Subject:   userID,

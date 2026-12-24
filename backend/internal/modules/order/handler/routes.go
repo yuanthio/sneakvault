@@ -16,9 +16,10 @@ func RegisterRoutes(
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
+	versions middleware.TokenVersionReader,
 ) {
 	secured := v1.Group("")
-	secured.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	secured.Use(middleware.JWTAuth(jwtSecret, blacklist, versions))
 	{
 		secured.POST(
 			"/checkout",
@@ -43,7 +44,7 @@ func RegisterRoutes(
 	}
 
 	admin := v1.Group("/admin")
-	admin.Use(middleware.JWTAuth(jwtSecret, blacklist), middleware.RequireAdmin())
+	admin.Use(middleware.JWTAuth(jwtSecret, blacklist, versions), middleware.RequireAdmin())
 	{
 		admin.GET(
 			"/dashboard",

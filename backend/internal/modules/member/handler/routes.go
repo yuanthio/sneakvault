@@ -17,6 +17,7 @@ func RegisterRoutes(
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
+	versions middleware.TokenVersionReader,
 ) {
 	auth := v1.Group("/auth")
 	{
@@ -32,7 +33,7 @@ func RegisterRoutes(
 		)
 		auth.POST(
 			"/logout",
-			middleware.JWTAuth(jwtSecret, blacklist),
+			middleware.JWTAuth(jwtSecret, blacklist, versions),
 			authHandler.Logout,
 		)
 		auth.POST(
@@ -40,10 +41,20 @@ func RegisterRoutes(
 			middleware.RateLimit(limiter, "auth-refresh", 20, time.Minute),
 			authHandler.Refresh,
 		)
+		auth.POST(
+			"/forgot-password",
+			middleware.RateLimit(limiter, "auth-forgot-password", 5, time.Minute),
+			authHandler.ForgotPassword,
+		)
+		auth.POST(
+			"/reset-password",
+			middleware.RateLimit(limiter, "auth-reset-password", 10, time.Minute),
+			authHandler.ResetPassword,
+		)
 	}
 
 	me := v1.Group("/me")
-	me.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	me.Use(middleware.JWTAuth(jwtSecret, blacklist, versions))
 	{
 		me.GET("", authHandler.GetMe)
 		me.PUT("", authHandler.UpdateMe)
@@ -51,7 +62,7 @@ func RegisterRoutes(
 	}
 
 	addresses := v1.Group("/addresses")
-	addresses.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	addresses.Use(middleware.JWTAuth(jwtSecret, blacklist, versions))
 	{
 		addresses.GET("", addressHandler.List)
 		addresses.POST("", addressHandler.Create)

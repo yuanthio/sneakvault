@@ -37,3 +37,10 @@ export function getErrorCode(error: unknown): string | undefined {
   const data = error.response?.data as ApiErrorShape | undefined;
   return data?.error?.code;
 }
+
+export function isUncertainNetworkError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) {
+    return false;
+  }
+  return error.code === "ECONNABORTED" || error.code === "ERR_NETWORK" || !error.response;
+}

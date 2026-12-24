@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { FadeIn } from "@/components/motion/fade-in";
@@ -10,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/errors";
+import { safeInternalPath } from "@/lib/safe-path";
 
 import { useLoginMutation } from "../hooks";
+import { clearPasswordResetComplete, peekPasswordResetComplete } from "../reset-session";
 import { loginSchema, type LoginValues } from "../schemas";
 
 export function LoginForm() {
@@ -19,6 +22,11 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next");
   const loginMutation = useLoginMutation();
+  const [resetComplete, setResetComplete] = useState(false);
+
+  useEffect(() => {
+    setResetComplete(peekPasswordResetComplete());
+  }, []);
 
   const {
     register,
@@ -35,8 +43,9 @@ export function LoginForm() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       const tokens = await loginMutation.mutateAsync(values);
+      clearPasswordResetComplete();
       const fallback = tokens.user.role === "admin" ? "/admin" : "/account/addresses";
-      router.replace(nextPath?.startsWith("/") ? nextPath : fallback);
+      router.replace(safeInternalPath(nextPath) ?? fallback);
     } catch {
       // Error surface via mutation.error
     }
@@ -56,6 +65,12 @@ export function LoginForm() {
         </p>
       </div>
 
+      {resetComplete ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Password updated. Sign in with your new password.
+        </p>
+      ) : null}
+
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         <div className="space-y-2">
           <Label htmlFor="login-email">Email</Label>
@@ -72,7 +87,15 @@ export function LoginForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="login-password">Password</Label>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="login-password">Password</Label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <Input
             id="login-password"
             type="password"

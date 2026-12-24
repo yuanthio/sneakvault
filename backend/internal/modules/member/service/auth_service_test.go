@@ -89,6 +89,17 @@ func (r *memoryUserRepo) UpdatePassword(_ context.Context, id uuid.UUID, passwor
 	return nil
 }
 
+func (r *memoryUserRepo) UpdatePasswordAndBumpTokenVersion(_ context.Context, id uuid.UUID, passwordHash string) error {
+	user, ok := r.byID[id]
+	if !ok {
+		return apperrors.NotFound("user not found")
+	}
+	user.PasswordHash = passwordHash
+	user.TokenVersion++
+	r.byEmail[strings.ToLower(user.Email)] = user
+	return nil
+}
+
 type memoryBlacklist struct {
 	items map[string]time.Time
 }
@@ -277,6 +288,7 @@ func TestAuthServiceRefreshRejectsExpiredToken(t *testing.T) {
 	expired, _, _, err := middleware.IssueRefreshToken(
 		"ci-test-jwt-secret-change-me-32chars!!",
 		registered.User.ID,
+		0,
 		-time.Hour,
 	)
 	if err != nil {
@@ -364,5 +376,11 @@ func TestAuthServiceUpdateProfileAndPassword(t *testing.T) {
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(stored.PasswordHash), []byte("newsecret1")); err != nil {
 		t.Fatal("new password was not bcrypt-hashed")
+	}
+	if stored.TokenVersion != 1 {
+		t.Fatalf("token_version=%d want 1", stored.TokenVersion)
+	}
+	if _, err := svc.Refresh(context.Background(), registered.RefreshToken); err == nil {
+		t.Fatal("expected old refresh token to fail after password change")
 	}
 }

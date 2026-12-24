@@ -13,11 +13,12 @@ import (
 
 // AuthHandler exposes member authentication HTTP endpoints.
 type AuthHandler struct {
-	auth *service.AuthService
+	auth  *service.AuthService
+	reset *service.PasswordResetService
 }
 
-func NewAuthHandler(auth *service.AuthService) *AuthHandler {
-	return &AuthHandler{auth: auth}
+func NewAuthHandler(auth *service.AuthService, reset *service.PasswordResetService) *AuthHandler {
+	return &AuthHandler{auth: auth, reset: reset}
 }
 
 // Register godoc
@@ -198,6 +199,55 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	if err := h.auth.ChangePassword(c.Request.Context(), userID, req); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, dto.MessageResponse{Message: "password updated"})
+}
+
+// ForgotPassword godoc
+// @Summary Request a password reset email
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body dto.ForgotPasswordRequest true "Forgot password payload"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 429 {object} map[string]interface{}
+// @Router /auth/forgot-password [post]
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req dto.ForgotPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailMessage(c, http.StatusBadRequest, "validation", "invalid forgot-password payload")
+		return
+	}
+
+	result, err := h.reset.ForgotPassword(c.Request.Context(), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// ResetPassword godoc
+// @Summary Reset a password with a one-time token
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body dto.ResetPasswordRequest true "Reset password payload"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 429 {object} map[string]interface{}
+// @Router /auth/reset-password [post]
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req dto.ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.FailMessage(c, http.StatusBadRequest, "validation", "invalid reset-password payload")
+		return
+	}
+
+	if err := h.reset.ResetPassword(c.Request.Context(), req); err != nil {
 		response.Fail(c, err)
 		return
 	}

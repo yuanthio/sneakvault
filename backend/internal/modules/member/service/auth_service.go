@@ -15,8 +15,8 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
 	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
-	"github.com/yuanthio/sneakvault/backend/internal/shared/middleware"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
+	"github.com/yuanthio/sneakvault/backend/internal/shared/middleware"
 )
 
 const bcryptCost = 12
@@ -210,6 +210,10 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*dto.Au
 		s.log.Warn().Str("user_id", claims.UserID).Msg("refresh failed: user not found")
 		return nil, apperrors.Unauthorized("invalid or expired refresh token")
 	}
+	if claims.TokenVersion != user.TokenVersion {
+		s.log.Warn().Str("user_id", claims.UserID).Msg("refresh failed: token version mismatch")
+		return nil, apperrors.Unauthorized("refresh token has been revoked")
+	}
 
 	// Rotate first so a stolen copy of the old refresh token cannot be reused.
 	if err := s.blacklist.Blacklist(ctx, claims.ID, middleware.RemainingTTL(claims.ExpiresAt)); err != nil {
@@ -265,7 +269,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req 
 	if err != nil {
 		return apperrors.Internal("failed to hash password", err)
 	}
-	if err := s.users.UpdatePassword(ctx, userID, string(hash)); err != nil {
+	if err := s.users.UpdatePasswordAndBumpTokenVersion(ctx, userID, string(hash)); err != nil {
 		return err
 	}
 	s.log.Info().Str("user_id", userID.String()).Msg("member password changed")
@@ -286,6 +290,7 @@ func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, e
 		s.jwt.Secret,
 		user.ID.String(),
 		user.Role,
+		user.TokenVersion,
 		s.jwt.AccessTTL,
 	)
 	if err != nil {
@@ -295,6 +300,7 @@ func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, e
 	refreshToken, _, _, err := middleware.IssueRefreshToken(
 		s.jwt.Secret,
 		user.ID.String(),
+		user.TokenVersion,
 		s.jwt.RefreshTTL,
 	)
 	if err != nil {
@@ -311,6 +317,6 @@ func (s *AuthService) issueTokens(user *entity.User) (*dto.AuthTokensResponse, e
 		RefreshToken: refreshToken,
 		TokenType:    "Bearer",
 		ExpiresIn:    expiresIn,
-		User: toUserResponse(user),
+		User:         toUserResponse(user),
 	}, nil
 }

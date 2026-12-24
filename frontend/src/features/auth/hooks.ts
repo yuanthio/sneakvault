@@ -6,10 +6,12 @@ import {
   changePassword,
   createAddress,
   deleteAddress,
+  forgotPassword,
   getProfile,
   listAddresses,
   loginMember,
   registerMember,
+  resetPassword,
   setDefaultAddress,
   updateAddress,
   updateProfile,
@@ -17,9 +19,11 @@ import {
 import type {
   AddressValues,
   ChangePasswordValues,
+  ForgotPasswordValues,
   LoginValues,
   ProfileValues,
   RegisterValues,
+  ResetPasswordValues,
 } from "./schemas";
 import { useAuthStore } from "./store";
 
@@ -155,5 +159,23 @@ export function useChangePasswordMutation() {
         current_password: values.current_password,
         new_password: values.new_password,
       }),
+  });
+}
+
+export function useForgotPasswordMutation() {
+  return useMutation({
+    mutationFn: (values: ForgotPasswordValues) => forgotPassword({ email: values.email }),
+  });
+}
+
+export function useResetPasswordMutation() {
+  const clearSession = useAuthStore((state) => state.clearSession);
+  return useMutation({
+    mutationFn: ({ token, values }: { token: string; values: ResetPasswordValues }) =>
+      resetPassword({ token, new_password: values.password }),
+    onSuccess: () => {
+      // Reset revokes existing refresh/access tokens, so drop any leftover local session.
+      clearSession();
+    },
   });
 }

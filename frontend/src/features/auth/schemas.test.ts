@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   addressSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   profileSchema,
   registerSchema,
+  resetPasswordSchema,
 } from "./schemas";
 
 describe("loginSchema", () => {
@@ -54,6 +56,50 @@ describe("profileSchema", () => {
   it("rejects a short name", () => {
     const parsed = profileSchema.safeParse({ name: "A" });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe("forgotPasswordSchema", () => {
+  it("accepts a valid email", () => {
+    const parsed = forgotPasswordSchema.safeParse({ email: "ada@example.com" });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("trims surrounding spaces before validating email", () => {
+    const parsed = forgotPasswordSchema.safeParse({ email: "  ada@example.com  " });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.email).toBe("ada@example.com");
+    }
+  });
+
+  it("rejects an invalid email", () => {
+    const parsed = forgotPasswordSchema.safeParse({ email: "not-an-email" });
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("resetPasswordSchema", () => {
+  it("accepts a matching new password", () => {
+    const parsed = resetPasswordSchema.safeParse({
+      password: "newsecret1",
+      confirmPassword: "newsecret1",
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a short password or mismatch", () => {
+    const shortPassword = resetPasswordSchema.safeParse({
+      password: "short",
+      confirmPassword: "short",
+    });
+    expect(shortPassword.success).toBe(false);
+
+    const mismatch = resetPasswordSchema.safeParse({
+      password: "newsecret1",
+      confirmPassword: "newsecret2",
+    });
+    expect(mismatch.success).toBe(false);
   });
 });
 

@@ -40,6 +40,18 @@ export async function changePassword(payload: {
   await api.put("/me/password", payload);
 }
 
+export async function forgotPassword(payload: { email: string }): Promise<string> {
+  const { data } = await api.post<ApiSuccess<{ message: string }>>("/auth/forgot-password", payload);
+  return data.data.message;
+}
+
+export async function resetPassword(payload: {
+  token: string;
+  new_password: string;
+}): Promise<void> {
+  await api.post("/auth/reset-password", payload);
+}
+
 export async function listAddresses(): Promise<Address[]> {
   const { data } = await api.get<ApiSuccess<Address[]>>("/addresses");
   return data.data;

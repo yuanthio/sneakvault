@@ -23,9 +23,10 @@ func RegisterAdminRoutes(
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
+	versions middleware.TokenVersionReader,
 ) {
 	admin := v1.Group("/admin")
-	admin.Use(middleware.JWTAuth(jwtSecret, blacklist), middleware.RequireAdmin())
+	admin.Use(middleware.JWTAuth(jwtSecret, blacklist, versions), middleware.RequireAdmin())
 	admin.Use(middleware.RateLimit(limiter, "admin-catalog", 60, time.Minute))
 	{
 		admin.POST("/categories", adminHandler.CreateCategory)

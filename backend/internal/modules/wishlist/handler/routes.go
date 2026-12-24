@@ -16,9 +16,10 @@ func RegisterRoutes(
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
+	versions middleware.TokenVersionReader,
 ) {
 	group := v1.Group("/wishlist")
-	group.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	group.Use(middleware.JWTAuth(jwtSecret, blacklist, versions))
 	group.Use(middleware.RateLimit(limiter, "wishlist", 60, time.Minute))
 	{
 		group.GET("", wishlistHandler.List)

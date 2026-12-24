@@ -343,24 +343,24 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Member yang lupa password menerima tautan reset lewat Gmail SMTP, lalu membuat password baru. Kerjakan backend dulu, lalu frontend.
 
 ### 14A — Backend (`backend/internal/modules/member`)
-- [ ] Buat migrasi tabel `password_reset_tokens`.
-- [ ] Implementasikan `POST /api/v1/auth/forgot-password` dengan respons generik, rate limit Redis, token sekali pakai, dan masa berlaku 30 menit.
-- [ ] Simpan token dalam bentuk hash. Jangan simpan atau log token mentah.
-- [ ] Implementasikan `POST /api/v1/auth/reset-password`: validasi token, hash password baru dengan bcrypt, lalu tandai token terpakai.
-- [ ] Setelah reset berhasil, refresh token lama akun itu tidak boleh dipakai lagi.
-- [ ] Kirim tautan reset memakai Gmail SMTP (`smtp.gmail.com:587`, STARTTLS) dan App Password dari `.env`. Jangan memakai password akun Gmail.
-- [ ] Jangan kembalikan token atau tautan reset di respons API. Jangan tulis App Password, token, atau tautan reset ke log.
-- [ ] Jika email tidak terdaftar, jangan kirim email dan tetap kembalikan respons generik.
-- [ ] Unit test memakai mailer palsu, tanpa memanggil Gmail sungguhan.
-- [ ] Perbarui Swagger dan `.env.example` untuk `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, dan `SMTP_FROM`.
-- [ ] Unit test forgot password generik, token kedaluwarsa, token dipakai ulang, dan reset sukses.
+- [x] Buat migrasi tabel `password_reset_tokens`.
+- [x] Implementasikan `POST /api/v1/auth/forgot-password` dengan respons generik, rate limit Redis, token sekali pakai, dan masa berlaku 30 menit.
+- [x] Simpan token dalam bentuk hash. Jangan simpan atau log token mentah.
+- [x] Implementasikan `POST /api/v1/auth/reset-password`: validasi token, hash password baru dengan bcrypt, lalu tandai token terpakai.
+- [x] Setelah reset berhasil, refresh token lama akun itu tidak boleh dipakai lagi.
+- [x] Kirim tautan reset memakai Gmail SMTP (`smtp.gmail.com:587`, STARTTLS) dan App Password dari `.env`. Jangan memakai password akun Gmail.
+- [x] Jangan kembalikan token atau tautan reset di respons API. Jangan tulis App Password, token, atau tautan reset ke log.
+- [x] Jika email tidak terdaftar, jangan kirim email dan tetap kembalikan respons generik.
+- [x] Unit test memakai mailer palsu, tanpa memanggil Gmail sungguhan.
+- [x] Perbarui Swagger dan `.env.example` untuk `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, dan `SMTP_FROM`.
+- [x] Unit test forgot password generik, token kedaluwarsa, token dipakai ulang, dan reset sukses.
 
 ### 14B — Frontend (`frontend/src/features/auth`)
-- [ ] Tambah tautan lupa password di halaman login.
-- [ ] Buat halaman permintaan reset dan halaman password baru dengan React Hook Form + Zod.
-- [ ] Setelah reset berhasil, arahkan member ke login.
-- [ ] Unit test Zod schema lupa password dan reset password.
-- [ ] Verifikasi di browser: email reset masuk ke inbox, tautan bisa dipakai sekali, token lama ditolak, dan login memakai password baru.
+- [x] Tambah tautan lupa password di halaman login.
+- [x] Buat halaman permintaan reset dan halaman password baru dengan React Hook Form + Zod.
+- [x] Setelah reset berhasil, arahkan member ke login.
+- [x] Unit test Zod schema lupa password dan reset password.
+- [x] Verifikasi di browser: email reset masuk ke inbox, tautan bisa dipakai sekali, token lama ditolak, dan login memakai password baru.
 
 **Catatan Fase 14:** pengiriman email memakai Gmail SMTP gratis dengan App Password. Jangan memakai layanan email/SMS berbayar. Jangan bocorkan apakah sebuah email terdaftar.
 

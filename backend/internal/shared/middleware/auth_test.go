@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type memoryBlacklist struct {
@@ -20,14 +21,27 @@ func (m *memoryBlacklist) IsBlacklisted(_ context.Context, jti string) (bool, er
 	return ok, nil
 }
 
+type memoryTokenVersions struct {
+	versions map[string]int
+}
+
+func (m *memoryTokenVersions) CurrentTokenVersion(_ context.Context, userID string) (int, error) {
+	if m == nil || m.versions == nil {
+		return 0, nil
+	}
+	return m.versions[userID], nil
+}
+
 func TestJWTAuthRejectsMissingAndInvalidTokens(t *testing.T) {
 	t.Parallel()
 
 	secret := "phase6-test-jwt-secret-at-least-32chars"
 	blacklist := &memoryBlacklist{blocked: map[string]struct{}{}}
+	userID := uuid.NewString()
+	versions := &memoryTokenVersions{versions: map[string]int{userID: 0}}
 
 	router := gin.New()
-	router.GET("/secure", JWTAuth(secret, blacklist), func(c *gin.Context) {
+	router.GET("/secure", JWTAuth(secret, blacklist, versions), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	})
 
@@ -46,7 +60,7 @@ func TestJWTAuthRejectsMissingAndInvalidTokens(t *testing.T) {
 		t.Fatalf("invalid token: status=%d", rec.Code)
 	}
 
-	token, jti, _, err := IssueAccessToken(secret, "user-1", "member", time.Hour)
+	token, jti, _, err := IssueAccessToken(secret, userID, "member", 0, time.Hour)
 	if err != nil {
 		t.Fatalf("issue token: %v", err)
 	}
@@ -65,5 +79,31 @@ func TestJWTAuthRejectsMissingAndInvalidTokens(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("blacklisted token: status=%d", rec.Code)
+	}
+}
+
+func TestJWTAuthRejectsStaleTokenVersion(t *testing.T) {
+	t.Parallel()
+
+	secret := "phase6-test-jwt-secret-at-least-32chars"
+	blacklist := &memoryBlacklist{blocked: map[string]struct{}{}}
+	userID := uuid.NewString()
+	versions := &memoryTokenVersions{versions: map[string]int{userID: 1}}
+
+	router := gin.New()
+	router.GET("/secure", JWTAuth(secret, blacklist, versions), func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+
+	token, _, _, err := IssueAccessToken(secret, userID, "member", 0, time.Hour)
+	if err != nil {
+		t.Fatalf("issue token: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/secure", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("stale token version: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

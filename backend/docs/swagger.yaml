@@ -92,6 +92,14 @@ definitions:
     - recipient_name
     - street_address
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ForgotPasswordRequest:
+    properties:
+      email:
+        maxLength: 255
+        type: string
+    required:
+    - email
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.LoginRequest:
     properties:
       email:
@@ -133,6 +141,18 @@ definitions:
     - email
     - name
     - password
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ResetPasswordRequest:
+    properties:
+      new_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      token:
+        type: string
+    required:
+    - new_password
+    - token
     type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.UpdateAddressRequest:
     properties:
@@ -244,9 +264,10 @@ definitions:
 info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
-    member account, order fulfillment, in-app notifications, and payment reconciliation).
+    member account, order fulfillment, in-app notifications, payment reconciliation,
+    and password recovery).
   title: SneakVault API
-  version: 0.13.0
+  version: 0.14.0
 paths:
   /addresses:
     get:
@@ -1044,6 +1065,38 @@ paths:
       summary: Update a size variant and stock
       tags:
       - admin
+  /auth/forgot-password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Forgot password payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Request a password reset email
+      tags:
+      - auth
   /auth/login:
     post:
       consumes:
@@ -1171,6 +1224,38 @@ paths:
             additionalProperties: true
             type: object
       summary: Register a new member
+      tags:
+      - auth
+  /auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reset password payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Reset a password with a one-time token
       tags:
       - auth
   /categories:

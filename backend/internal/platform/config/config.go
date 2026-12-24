@@ -18,6 +18,20 @@ type Config struct {
 	Midtrans MidtransConfig
 	CORS     CORSConfig
 	Admin    AdminConfig
+	SMTP     SMTPConfig
+}
+
+// SMTPConfig holds Gmail SMTP settings for password-reset mail.
+type SMTPConfig struct {
+	Host     string
+	Port     string
+	Username string
+	Password string
+	From     string
+}
+
+func (c SMTPConfig) Enabled() bool {
+	return c.Host != "" && c.Port != "" && c.Username != "" && c.Password != "" && c.From != ""
 }
 
 // AdminConfig optionally bootstraps a local/store admin account on startup.
@@ -61,17 +75,17 @@ type MinIOConfig struct {
 }
 
 type JWTConfig struct {
-	Secret        string
-	AccessTTL     time.Duration
-	RefreshTTL    time.Duration
+	Secret     string
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
 }
 
 type MidtransConfig struct {
-	IsProduction        bool
-	ServerKey           string
-	ClientKey           string
-	MerchantID          string
-	SignatureSecretKey  string // SHA512 webhook verify; falls back to ServerKey if empty
+	IsProduction       bool
+	ServerKey          string
+	ClientKey          string
+	MerchantID         string
+	SignatureSecretKey string // SHA512 webhook verify; falls back to ServerKey if empty
 }
 
 type CORSConfig struct {
@@ -170,6 +184,13 @@ func Load() (*Config, error) {
 			Email:    strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))),
 			Password: os.Getenv("ADMIN_PASSWORD"),
 			Name:     getEnv("ADMIN_NAME", "SneakVault Admin"),
+		},
+		SMTP: SMTPConfig{
+			Host:     getEnv("SMTP_HOST", "smtp.gmail.com"),
+			Port:     getEnv("SMTP_PORT", "587"),
+			Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+			Password: strings.ReplaceAll(strings.TrimSpace(os.Getenv("SMTP_PASSWORD")), " ", ""),
+			From:     strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		},
 	}
 

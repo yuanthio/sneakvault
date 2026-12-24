@@ -16,9 +16,10 @@ func RegisterRoutes(
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
+	versions middleware.TokenVersionReader,
 ) {
 	group := v1.Group("/notifications")
-	group.Use(middleware.JWTAuth(jwtSecret, blacklist))
+	group.Use(middleware.JWTAuth(jwtSecret, blacklist, versions))
 	// Headroom for light polling of the unread badge.
 	group.Use(middleware.RateLimit(limiter, "notifications", 120, time.Minute))
 	{

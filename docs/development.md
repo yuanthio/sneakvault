@@ -20,7 +20,7 @@ Jangan commit file `.env`. Jangan menuliskan secret, JWT, atau password ke log.
 Copy-Item .env.example .env
 ```
 
-2. Isi nilai lokal di `.env`, terutama `JWT_SECRET`, kunci Midtrans Sandbox, dan akun admin.
+2. Isi nilai lokal di `.env`, terutama `JWT_SECRET`, kunci Midtrans Sandbox, akun admin, dan Gmail SMTP App Password (`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`) jika ingin mengetes pemulihan password.
 3. Nyalakan stack:
 
 ```powershell

@@ -55,3 +55,14 @@ type AuthTokensResponse struct {
 type MessageResponse struct {
 	Message string `json:"message"`
 }
+
+// ForgotPasswordRequest starts a password-reset email when the account exists.
+type ForgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email,max=255"`
+}
+
+// ResetPasswordRequest consumes a one-time reset token and stores a new password.
+type ResetPasswordRequest struct {
+	Token       string `json:"token" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=8,max=72"`
+}

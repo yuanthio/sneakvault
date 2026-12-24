@@ -18,6 +18,7 @@ type User struct {
 	Email        string
 	PasswordHash string
 	Role         string
+	TokenVersion int
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
