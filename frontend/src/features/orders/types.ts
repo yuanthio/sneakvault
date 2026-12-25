@@ -27,6 +27,8 @@ export type OrderSummary = {
 
 export type OrderItem = {
   product_variant_id: string;
+  product_id: string;
+  product_slug: string;
   product_name: string;
   size: string;
   unit_price: number;

@@ -461,6 +461,8 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 			total += subtotal
 			lines = append(lines, entity.OrderItem{
 				ProductVariantID:    item.ProductVariantID,
+				ProductID:           sellable.ProductID,
+				ProductSlug:         sellable.ProductSlug,
 				ProductNameSnapshot: sellable.ProductName,
 				SizeSnapshot:        sellable.Variant.Size,
 				UnitPrice:           sellable.UnitPrice,
@@ -609,6 +611,8 @@ func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
 	for _, item := range order.Items {
 		items = append(items, dto.CheckoutItemResponse{
 			ProductVariantID:    item.ProductVariantID,
+			ProductID:           item.ProductID,
+			ProductSlug:         item.ProductSlug,
 			ProductNameSnapshot: item.ProductNameSnapshot,
 			SizeSnapshot:        item.SizeSnapshot,
 			UnitPrice:           item.UnitPrice,

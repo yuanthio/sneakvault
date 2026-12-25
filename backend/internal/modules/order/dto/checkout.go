@@ -28,6 +28,8 @@ type CheckoutResponse struct {
 // CheckoutItemResponse mirrors persisted order_items for the client.
 type CheckoutItemResponse struct {
 	ProductVariantID    uuid.UUID `json:"product_variant_id"`
+	ProductID           uuid.UUID `json:"product_id"`
+	ProductSlug         string    `json:"product_slug"`
 	ProductNameSnapshot string    `json:"product_name"`
 	SizeSnapshot        string    `json:"size"`
 	UnitPrice           int64     `json:"unit_price"`

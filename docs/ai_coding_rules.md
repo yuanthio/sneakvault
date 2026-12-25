@@ -41,8 +41,8 @@ Dokumen acuan (baca dalam urutan ini sebelum mengubah kode):
 
 ### 3.1 Struktur & Batas Modul
 - **Ikuti Feature-Based Modularity:**
-  - Di `backend/internal/modules/{catalog,member,order,payment,wishlist,notification}`, kelompokkan kode per modul fitur (`entity/`, `dto/`, `handler/`, `service/`, `repository/`). Modul `notification` dibuat saat Fase 12 dikerjakan.
-  - Di `frontend/src/features/{catalog,cart,auth,checkout,orders,wishlist,admin,notification}`, kelompokkan komponen, hook, dan logika fitur secara terisolasi; letakkan elemen umum di `components/ui/`, `components/motion/`, dan `lib/`.
+  - Di `backend/internal/modules/{catalog,member,order,payment,wishlist,notification,review}`, kelompokkan kode per modul fitur (`entity/`, `dto/`, `handler/`, `service/`, `repository/`). Modul `notification` dibuat saat Fase 12 dikerjakan. Modul `review` dibuat saat Fase 15 dikerjakan.
+  - Di `frontend/src/features/{catalog,cart,auth,checkout,orders,wishlist,admin,notification,review}`, kelompokkan komponen, hook, dan logika fitur secara terisolasi; letakkan elemen umum di `components/ui/`, `components/motion/`, dan `lib/`.
 - **Layout rute Next.js:**
   - Halaman toko/member memakai grup `frontend/src/app/(site)/` + `SiteHeader`.
   - Halaman pengelola memakai grup `frontend/src/app/(admin)/` + shell admin (sidebar + top bar). Jangan menempelkan navbar toko ke `/admin*`.

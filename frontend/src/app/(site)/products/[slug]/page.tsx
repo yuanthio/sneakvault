@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ProductDetailView, fetchProductBySlug } from "@/features/catalog";
+import { fetchProductReviews } from "@/features/review";
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
@@ -25,5 +26,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
   if (!product) {
     notFound();
   }
-  return <ProductDetailView initialProduct={product} />;
+  const reviews = await fetchProductReviews(slug);
+  return <ProductDetailView initialProduct={product} initialReviews={reviews} />;
 }

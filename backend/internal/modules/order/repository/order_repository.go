@@ -502,11 +502,13 @@ func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*e
 
 func (r *orderRepository) listItems(ctx context.Context, orderID uuid.UUID) ([]entity.OrderItem, error) {
 	const q = `
-		SELECT id, order_id, product_variant_id, product_name_snapshot, size_snapshot,
-			unit_price, quantity, subtotal
-		FROM order_items
-		WHERE order_id = $1
-		ORDER BY product_name_snapshot ASC, size_snapshot ASC
+		SELECT oi.id, oi.order_id, oi.product_variant_id, pv.product_id, p.slug,
+			oi.product_name_snapshot, oi.size_snapshot, oi.unit_price, oi.quantity, oi.subtotal
+		FROM order_items oi
+		INNER JOIN product_variants pv ON pv.id = oi.product_variant_id
+		INNER JOIN products p ON p.id = pv.product_id
+		WHERE oi.order_id = $1
+		ORDER BY oi.product_name_snapshot ASC, oi.size_snapshot ASC
 	`
 	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, orderID)
 	if err != nil {
@@ -521,6 +523,8 @@ func (r *orderRepository) listItems(ctx context.Context, orderID uuid.UUID) ([]e
 			&item.ID,
 			&item.OrderID,
 			&item.ProductVariantID,
+			&item.ProductID,
+			&item.ProductSlug,
 			&item.ProductNameSnapshot,
 			&item.SizeSnapshot,
 			&item.UnitPrice,

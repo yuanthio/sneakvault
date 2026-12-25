@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
+import { ProductReviewsSection, type ProductReviewsPage } from "@/features/review";
 import { WishlistButton } from "@/features/wishlist";
 import { formatIDR } from "@/lib/format";
 
@@ -14,9 +15,10 @@ import { SizePicker } from "./size-picker";
 
 type ProductDetailViewProps = {
   initialProduct: ProductDetail;
+  initialReviews: ProductReviewsPage;
 };
 
-export function ProductDetailView({ initialProduct }: ProductDetailViewProps) {
+export function ProductDetailView({ initialProduct, initialReviews }: ProductDetailViewProps) {
   const productQuery = useProductDetailQuery(initialProduct.slug, initialProduct);
   const product = productQuery.data ?? initialProduct;
 
@@ -87,6 +89,8 @@ export function ProductDetailView({ initialProduct }: ProductDetailViewProps) {
           />
         </FadeIn>
       </div>
+
+      <ProductReviewsSection slug={product.slug} initialReviews={initialReviews} />
     </main>
   );
 }

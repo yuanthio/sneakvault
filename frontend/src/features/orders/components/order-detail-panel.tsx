@@ -11,6 +11,7 @@ import { useAuthStore } from "@/features/auth";
 import { useCartStore } from "@/features/cart";
 import { payWithSnap } from "@/features/checkout";
 import { notificationKeys, refreshNotificationsAfterPayment } from "@/features/notification";
+import { OrderReviewSection } from "@/features/review";
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
@@ -206,6 +207,10 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
             trackingNumber={orderQuery.data.tracking_number}
             shippedAt={orderQuery.data.shipped_at}
           />
+
+          {orderQuery.data.status === "DELIVERED" ? (
+            <OrderReviewSection orderNumber={orderQuery.data.order_number} items={orderQuery.data.items} />
+          ) : null}
 
           <div className="flex flex-wrap gap-3">
             {orderActions?.canContinuePay && !confirmCancel ? (

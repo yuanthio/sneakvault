@@ -92,6 +92,8 @@ type OrderItem struct {
 	ID                  uuid.UUID
 	OrderID             uuid.UUID
 	ProductVariantID    uuid.UUID
+	ProductID           uuid.UUID
+	ProductSlug         string
 	ProductNameSnapshot string
 	SizeSnapshot        string
 	UnitPrice           int64

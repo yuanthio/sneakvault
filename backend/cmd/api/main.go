@@ -29,6 +29,9 @@ import (
 	orderservice "github.com/yuanthio/sneakvault/backend/internal/modules/order/service"
 	paymenthandler "github.com/yuanthio/sneakvault/backend/internal/modules/payment/handler"
 	paymentservice "github.com/yuanthio/sneakvault/backend/internal/modules/payment/service"
+	reviewhandler "github.com/yuanthio/sneakvault/backend/internal/modules/review/handler"
+	reviewrepo "github.com/yuanthio/sneakvault/backend/internal/modules/review/repository"
+	reviewservice "github.com/yuanthio/sneakvault/backend/internal/modules/review/service"
 	wishlisthandler "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/handler"
 	wishlistrepo "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/repository"
 	wishlistservice "github.com/yuanthio/sneakvault/backend/internal/modules/wishlist/service"
@@ -44,8 +47,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.14.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, and password recovery).
+// @version 0.15.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, and product reviews).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -143,6 +146,14 @@ func main() {
 	wishlistSvc := wishlistservice.NewWishlistService(wishlistRepository)
 	wishlistHTTPHandler := wishlisthandler.NewWishlistHandler(wishlistSvc)
 
+	reviewRepository := reviewrepo.NewReviewRepository(pg)
+	reviewSvc := reviewservice.NewReviewService(
+		reviewRepository,
+		catalogrepo.NewReviewProductReader(pg),
+		orderrepo.NewReviewPurchaseReader(pg),
+	)
+	reviewHTTPHandler := reviewhandler.NewReviewHandler(reviewSvc)
+
 	if err := authService.EnsureAdmin(ctx, cfg.Admin.Email, cfg.Admin.Password, cfg.Admin.Name); err != nil {
 		log.Fatal().Err(err).Msg("admin bootstrap failed")
 	}
@@ -175,6 +186,7 @@ func main() {
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
 	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	reviewhandler.RegisterRoutes(v1, reviewHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -255,7 +267,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.14.0-phase14",
+			"version": "0.15.0-phase15",
 			"checks":  checks,
 		}
 		if !healthy {

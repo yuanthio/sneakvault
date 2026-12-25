@@ -143,12 +143,14 @@
 - Endpoint lupa password dan reset password memakai rate limit Redis.
 
 ### 4.9 Ulasan Produk (Fase 15)
-- Hanya member pemilik order `DELIVERED` yang boleh mengulas produk yang ada di order itu.
+- Hanya member pemilik order `DELIVERED` yang boleh mengulas produk aktif yang ada di order itu.
 - Satu member hanya boleh punya satu ulasan untuk satu produk.
 - Rating wajib bilangan bulat 1–5. Komentar opsional, maksimal 500 karakter.
 - Ulasan yang disembunyikan admin tidak tampil di halaman publik dan tidak masuk rata-rata rating.
 - Halaman detail produk menampilkan rata-rata rating, jumlah ulasan, dan daftar ulasan yang terlihat.
 - Member hanya boleh mengubah atau menghapus ulasan miliknya.
+- Member dapat membaca ulasannya sendiri, termasuk yang disembunyikan, agar bisa mengubahnya atau mengetahui produk yang sudah diulas.
+- Ulasan yang sudah disembunyikan admin tidak boleh dihapus member, supaya moderasi tidak dilewati dengan hapus lalu kirim ulang.
 
 ### 4.10 Ongkir (Fase 16)
 - Ongkir dihitung di backend dari kota pada alamat pengiriman yang dipilih. Nilai ongkir dari client diabaikan.
@@ -216,7 +218,7 @@
 | `POST` | `/api/v1/checkout` | `order` | Member | Validasi stok ukuran, hitung ongkir dan kupon di backend, buat order, dan generate Midtrans `snap_token`. |
 | `POST` | `/api/v1/checkout/quote` | `order` | Member | Menghitung subtotal, ongkir, diskon, dan total tanpa membuat order. |
 | `GET` | `/api/v1/orders` | `order` | Member | Daftar riwayat pesanan member. Order `PENDING` pada halaman itu direkonsiliasi ke Midtrans. |
-| `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. Untuk order `PENDING`, backend merekonsiliasi status ke Midtrans. |
+| `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. Untuk order `PENDING`, backend merekonsiliasi status ke Midtrans. Item menyertakan `product_id` agar ulasan bisa dikirim. |
 | `POST` | `/api/v1/orders/:order_number/cancel` | `order` | Member | Membatalkan order `PENDING` milik member, menutup transaksi Midtrans yang belum dibayar, dan mengembalikan stok. |
 | `POST` | `/api/v1/payments/midtrans/notification` | `payment` | Webhook | Menerima & memverifikasi notifikasi status dari Midtrans. |
 | `GET` | `/api/v1/wishlist` | `wishlist` | Member | Daftar produk yang disimpan member. |
@@ -226,9 +228,11 @@
 | `GET` | `/api/v1/notifications/unread-count` | `notification` | Member | Jumlah notifikasi yang belum dibaca. |
 | `PUT` | `/api/v1/notifications/:id/read` | `notification` | Member | Menandai satu notifikasi sudah dibaca. |
 | `PUT` | `/api/v1/notifications/read-all` | `notification` | Member | Menandai semua notifikasi member sudah dibaca. |
-| `POST` | `/api/v1/reviews` | `review` | Member | Membuat ulasan untuk produk dari order `DELIVERED` milik member. |
+| `GET` | `/api/v1/reviews` | `review` | Member | Daftar ulasan milik member, termasuk yang disembunyikan. Bisa difilter `product_id`. |
+| `POST` | `/api/v1/reviews` | `review` | Member | Membuat ulasan untuk produk aktif dari order `DELIVERED` milik member. |
+| `GET` | `/api/v1/reviews/:id` | `review` | Member | Detail satu ulasan milik member, termasuk yang disembunyikan. |
 | `PUT` | `/api/v1/reviews/:id` | `review` | Member | Mengubah ulasan milik member. |
-| `DELETE` | `/api/v1/reviews/:id` | `review` | Member | Menghapus ulasan milik member. |
+| `DELETE` | `/api/v1/reviews/:id` | `review` | Member | Menghapus ulasan milik member yang belum disembunyikan. |
 | `POST` | `/api/v1/admin/categories` | `catalog` | Admin | Membuat kategori sepatu. |
 | `PUT` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Mengubah kategori sepatu. |
 | `DELETE` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Menghapus kategori yang tidak punya produk. |

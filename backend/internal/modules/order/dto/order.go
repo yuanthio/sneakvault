@@ -91,6 +91,8 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 	for _, item := range order.Items {
 		items = append(items, CheckoutItemResponse{
 			ProductVariantID:    item.ProductVariantID,
+			ProductID:           item.ProductID,
+			ProductSlug:         item.ProductSlug,
 			ProductNameSnapshot: item.ProductNameSnapshot,
 			SizeSnapshot:        item.SizeSnapshot,
 			UnitPrice:           item.UnitPrice,

@@ -371,23 +371,23 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Member dapat mengulas sepatu setelah pesanannya `DELIVERED`. Kerjakan backend dulu, lalu frontend.
 
 ### 15A — Backend (`backend/internal/modules/review`)
-- [ ] Buat modul `review` dan migrasi tabel `product_reviews`.
-- [ ] Implementasikan `POST /api/v1/reviews` hanya untuk pemilik order `DELIVERED` yang berisi produk itu.
-- [ ] Batasi satu ulasan per member per produk. Rating wajib 1–5, komentar maksimal 500 karakter.
-- [ ] Implementasikan `PUT /api/v1/reviews/:id` dan `DELETE /api/v1/reviews/:id` dengan cek kepemilikan.
-- [ ] Implementasikan `GET /api/v1/products/:slug/reviews` untuk ulasan publik, rata-rata rating, dan jumlah ulasan.
-- [ ] Implementasikan `GET /api/v1/admin/reviews` dan `PUT /api/v1/admin/reviews/:id/visibility`.
-- [ ] Ulasan tersembunyi tidak tampil di publik dan tidak masuk rata-rata.
-- [ ] Perbarui Swagger.
-- [ ] Unit test ulasan sukses, order belum delivered, produk tidak ada di order, ulasan ganda, ownership, dan ulasan tersembunyi.
+- [x] Buat modul `review` dan migrasi tabel `product_reviews`.
+- [x] Implementasikan `POST /api/v1/reviews` hanya untuk pemilik order `DELIVERED` yang berisi produk itu.
+- [x] Batasi satu ulasan per member per produk. Rating wajib 1–5, komentar maksimal 500 karakter.
+- [x] Implementasikan `PUT /api/v1/reviews/:id` dan `DELETE /api/v1/reviews/:id` dengan cek kepemilikan.
+- [x] Implementasikan `GET /api/v1/products/:slug/reviews` untuk ulasan publik, rata-rata rating, dan jumlah ulasan.
+- [x] Implementasikan `GET /api/v1/admin/reviews` dan `PUT /api/v1/admin/reviews/:id/visibility`.
+- [x] Ulasan tersembunyi tidak tampil di publik dan tidak masuk rata-rata.
+- [x] Perbarui Swagger.
+- [x] Unit test ulasan sukses, order belum delivered, produk tidak ada di order, ulasan ganda, ownership, dan ulasan tersembunyi.
 
 ### 15B — Frontend (`frontend/src/features/review`)
-- [ ] Tampilkan rata-rata rating dan daftar ulasan di halaman detail produk.
-- [ ] Di detail order `DELIVERED`, tampilkan form ulasan untuk produk yang belum diulas.
-- [ ] Member dapat mengubah atau menghapus ulasannya sendiri.
-- [ ] Admin dapat menyembunyikan atau menampilkan kembali ulasan.
-- [ ] Unit test schema ulasan dan helper rata-rata rating.
-- [ ] Verifikasi di browser: ulasan muncul setelah `DELIVERED`, member lain tidak bisa mengubah ulasan itu, dan ulasan tersembunyi hilang dari halaman produk.
+- [x] Tampilkan rata-rata rating dan daftar ulasan di halaman detail produk.
+- [x] Di detail order `DELIVERED`, tampilkan form ulasan untuk produk yang belum diulas.
+- [x] Member dapat mengubah atau menghapus ulasannya sendiri.
+- [x] Admin dapat menyembunyikan atau menampilkan kembali ulasan.
+- [x] Unit test schema ulasan dan helper rata-rata rating.
+- [x] Verifikasi di browser: ulasan muncul setelah `DELIVERED`, member lain tidak bisa mengubah ulasan itu, dan ulasan tersembunyi hilang dari halaman produk.
 
 **Catatan Fase 15:** ulasan hanya untuk pembelian yang sudah diterima. Guest boleh membaca ulasan, tetapi tidak boleh menulis.
 
