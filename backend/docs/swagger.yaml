@@ -227,6 +227,18 @@ definitions:
     required:
     - status
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.UpsertShippingRateRequest:
+    properties:
+      city:
+        type: string
+      fee:
+        type: integer
+      is_default:
+        type: boolean
+    required:
+    - city
+    - fee
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_payment_dto.MidtransNotification:
     properties:
       fraud_status:
@@ -296,9 +308,9 @@ info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
     member account, order fulfillment, in-app notifications, payment reconciliation,
-    password recovery, and product reviews).
+    password recovery, product reviews, and shipping rates).
   title: SneakVault API
-  version: 0.15.0
+  version: 0.16.0
 paths:
   /addresses:
     get:
@@ -1135,6 +1147,173 @@ paths:
       summary: Hide or republish a product review
       tags:
       - admin-reviews
+  /admin/shipping-rates:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List store shipping rates
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Shipping rate payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.UpsertShippingRateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Create a city shipping rate or default rate
+      tags:
+      - admin
+  /admin/shipping-rates/{id}:
+    delete:
+      parameters:
+      - description: Shipping rate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a city shipping rate
+      tags:
+      - admin
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Shipping rate ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Shipping rate payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.UpsertShippingRateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Update a shipping rate
+      tags:
+      - admin
   /admin/variants/{variantId}:
     put:
       consumes:
@@ -1421,7 +1600,46 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Checkout cart and create Midtrans Snap payment
+      summary: Checkout cart, apply backend shipping, and create Midtrans Snap payment
+      tags:
+      - orders
+  /checkout/quote:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Quote payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Quote checkout subtotal, shipping, and total
       tags:
       - orders
   /health:

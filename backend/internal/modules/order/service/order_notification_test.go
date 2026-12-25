@@ -243,7 +243,7 @@ func TestCheckoutSnapFailureNotifiesFailed(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{err: errors.New("midtrans down")},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 	notifier := &recordingNotifier{}
@@ -268,7 +268,7 @@ func TestCheckoutSnapFailureNotifiesFailed(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 	pendingNotifier := &recordingNotifier{}

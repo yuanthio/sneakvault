@@ -1,5 +1,11 @@
 export { CheckoutView } from "./components/checkout-view";
-export { useCheckoutMutation } from "./hooks";
-export { createCheckout } from "./api";
+export { useCheckoutMutation, useCheckoutQuoteQuery } from "./hooks";
+export { createCheckout, quoteCheckout } from "./api";
+export {
+  checkoutItemsPayload,
+  checkoutMoneyMatches,
+  checkoutQuoteFingerprint,
+  isCheckoutQuoteReady,
+} from "./quote";
 export { loadMidtransSnap, payWithSnap } from "./lib/midtrans-snap";
-export type { CheckoutRequest, CheckoutResponse } from "./types";
+export type { CheckoutQuoteResponse, CheckoutRequest, CheckoutResponse } from "./types";

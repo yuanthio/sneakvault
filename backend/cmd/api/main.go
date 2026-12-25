@@ -47,8 +47,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.15.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, and product reviews).
+// @version 0.16.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, and shipping rates).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -111,6 +111,7 @@ func main() {
 	notificationHTTPHandler := notificationhandler.NewNotificationHandler(notificationService)
 
 	orderRepository := orderrepo.NewOrderRepository(pg)
+	shippingRateRepository := orderrepo.NewShippingRateRepository(pg)
 	notificationService.SetRecovery(orderrepo.NewMemberOrderReader(orderRepository), log)
 	paymentService := paymentservice.NewPaymentService(
 		paymentGateway,
@@ -130,11 +131,14 @@ func main() {
 		catalogService,
 		catalogService,
 		paymentService,
+		shippingRateRepository,
 		pg,
 		log,
 	)
 	orderService.SetNotifier(notificationService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
+	shippingRateService := orderservice.NewShippingRateService(shippingRateRepository, pg)
+	shippingHTTPHandler := orderhandler.NewShippingHandler(orderService, shippingRateService)
 	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
 
 	go runPendingPaymentReconciliation(ctx, paymentService, log)
@@ -182,7 +186,7 @@ func main() {
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
 	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
-	orderhandler.RegisterRoutes(v1, orderHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	orderhandler.RegisterRoutes(v1, orderHTTPHandler, shippingHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
 	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
@@ -267,7 +271,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.15.0-phase15",
+			"version": "0.16.0-phase16",
 			"checks":  checks,
 		}
 		if !healthy {

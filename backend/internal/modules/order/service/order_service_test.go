@@ -312,10 +312,32 @@ type stubSnap struct {
 	reconcileErr    error
 	reconcileCalls  int
 	onReconcile     func(orderNumber string)
+	lastReq         midtrans.SnapRequest
 }
 
-func (s *stubSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (*midtrans.SnapResult, error) {
+type stubShippingRates struct {
+	fees       map[string]int64
+	defaultFee int64
+	err        error
+}
+
+func (s stubShippingRates) ResolveFee(_ context.Context, city string) (int64, error) {
+	if s.err != nil {
+		return 0, s.err
+	}
+	if fee, ok := s.fees[entity.CityKey(city)]; ok {
+		return fee, nil
+	}
+	return s.defaultFee, nil
+}
+
+func zeroShippingRates() stubShippingRates {
+	return stubShippingRates{fees: map[string]int64{}}
+}
+
+func (s *stubSnap) CreateSnapTransaction(_ context.Context, req midtrans.SnapRequest) (*midtrans.SnapResult, error) {
 	s.calls++
+	s.lastReq = req
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -362,7 +384,7 @@ func TestCheckoutCalculatesTotalFromCatalogPrices(t *testing.T) {
 		catalog,
 		nil,
 		snap,
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -410,7 +432,7 @@ func TestCheckoutRejectsInsufficientStock(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -449,7 +471,7 @@ func TestCheckoutIgnoresClientPriceAndMergesDuplicateVariants(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -493,7 +515,7 @@ func TestCheckoutCompensatesWhenSnapFails(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{err: errors.New("midtrans down")},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -534,7 +556,7 @@ func TestCheckoutCompensatesWhenSnapPersistFails(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "tok", RedirectURL: "https://snap.test"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -572,7 +594,7 @@ func TestCheckoutRejectsInactiveProduct(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -602,7 +624,7 @@ func TestCheckoutRejectsEmptyItemsAndForeignAddress(t *testing.T) {
 		catalog,
 		nil,
 		&stubSnap{result: &midtrans.SnapResult{Token: "t", RedirectURL: "u"}},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -652,7 +674,7 @@ func TestOrderListAndGetEnforceOwnership(t *testing.T) {
 		newMemoryCatalog(),
 		nil,
 		&stubSnap{},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -706,7 +728,7 @@ func TestOrderListPaginatesMemberAndAdmin(t *testing.T) {
 		newMemoryCatalog(),
 		nil,
 		&stubSnap{},
-		passthroughTX{},
+		zeroShippingRates(), passthroughTX{},
 		zerolog.Nop(),
 	)
 
@@ -735,7 +757,7 @@ func TestAdminListOrdersFiltersByStatusAndOrderNumber(t *testing.T) {
 		}
 	}
 
-	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, zeroShippingRates(), passthroughTX{}, zerolog.Nop())
 
 	paid, paidMeta, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{Status: "paid"}, 1, 20)
 	if err != nil || len(paid) != 2 || paidMeta.TotalItems != 2 {
@@ -781,7 +803,7 @@ func TestAdminGetOrderDetailWithoutOwnership(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+	svc := NewOrderService(orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, zeroShippingRates(), passthroughTX{}, zerolog.Nop())
 	detail, err := svc.GetAdmin(context.Background(), "SV-ADMIN-1")
 	if err != nil || detail.OrderNumber != "SV-ADMIN-1" || detail.PaymentType != "gopay" || len(detail.Items) != 1 {
 		t.Fatalf("admin detail: %#v err=%v", detail, err)
@@ -861,7 +883,7 @@ func TestAdminDashboardIncludesLowStockAndStatusCounts(t *testing.T) {
 	svc := NewOrderService(
 		orders, stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(),
 		stubInventory{productCount: 4, lowStock: []catalogcontracts.LowStockVariant{low, healthy}},
-		&stubSnap{}, passthroughTX{}, zerolog.Nop(),
+		&stubSnap{}, zeroShippingRates(), passthroughTX{}, zerolog.Nop(),
 	)
 
 	dashboard, err := svc.Dashboard(context.Background())
@@ -880,7 +902,7 @@ func TestAdminDashboardIncludesLowStockAndStatusCounts(t *testing.T) {
 }
 
 func TestAdminDashboardRequiresInventoryReader(t *testing.T) {
-	svc := NewOrderService(newMemoryOrderRepo(), stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, passthroughTX{}, zerolog.Nop())
+	svc := NewOrderService(newMemoryOrderRepo(), stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, zeroShippingRates(), passthroughTX{}, zerolog.Nop())
 	_, err := svc.Dashboard(context.Background())
 	appErr, ok := apperrors.AsAppError(err)
 	if !ok || appErr.Kind != apperrors.KindInternal {

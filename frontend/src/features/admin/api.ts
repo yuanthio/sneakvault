@@ -4,7 +4,13 @@ import type { ApiSuccess, CatalogMeta, Category, ProductDetail } from "@/feature
 import type { OrderDetail, OrderSummary } from "@/features/orders";
 
 import { buildAdminOrdersPath, type AdminOrderFilters } from "./order-filters";
-import type { AdminDashboard, AdminProductDetail, AdminProductListItem } from "./types";
+import type {
+  AdminDashboard,
+  AdminProductDetail,
+  AdminProductListItem,
+  ShippingRate,
+  UpsertShippingRatePayload,
+} from "./types";
 
 export async function createCategory(payload: {
   name: string;
@@ -136,4 +142,31 @@ export async function updateAdminOrderFulfillment(
     payload,
   );
   return data.data;
+}
+
+export async function listAdminShippingRates(): Promise<ShippingRate[]> {
+  const { data } = await api.get<ApiSuccess<ShippingRate[]>>("/admin/shipping-rates");
+  return data.data;
+}
+
+export async function createAdminShippingRate(
+  payload: UpsertShippingRatePayload,
+): Promise<ShippingRate> {
+  const { data } = await api.post<ApiSuccess<ShippingRate>>("/admin/shipping-rates", payload);
+  return data.data;
+}
+
+export async function updateAdminShippingRate(
+  id: string,
+  payload: UpsertShippingRatePayload,
+): Promise<ShippingRate> {
+  const { data } = await api.put<ApiSuccess<ShippingRate>>(
+    `/admin/shipping-rates/${encodeURIComponent(id)}`,
+    payload,
+  );
+  return data.data;
+}
+
+export async function deleteAdminShippingRate(id: string): Promise<void> {
+  await api.delete(`/admin/shipping-rates/${encodeURIComponent(id)}`);
 }

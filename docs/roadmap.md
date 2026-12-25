@@ -398,22 +398,22 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Checkout menagih ongkir berdasarkan kota alamat, dihitung di backend. Kerjakan backend dulu, lalu frontend.
 
 ### 16A — Backend (`backend/internal/modules/order`)
-- [ ] Buat migrasi `shipping_rates` dan kolom order `items_subtotal` serta `shipping_fee`.
-- [ ] Isi tarif default. Kota tanpa tarif memakai tarif default itu.
-- [ ] Implementasikan CRUD tarif ongkir admin. Hanya satu tarif default, dan tarif default tidak dihapus.
-- [ ] Implementasikan `POST /api/v1/checkout/quote` untuk subtotal, ongkir, dan total tanpa membuat order.
-- [ ] Saat checkout, hitung ongkir dari kota alamat milik member. Abaikan ongkir yang dikirim client.
-- [ ] `total_amount` yang dikirim ke Midtrans sama dengan subtotal produk ditambah ongkir.
-- [ ] Detail order member dan admin mengembalikan rincian subtotal, ongkir, dan total.
-- [ ] Perbarui Swagger.
-- [ ] Unit test tarif kota, tarif default, quote, dan checkout yang menolak ongkir dari client.
+- [x] Buat migrasi `shipping_rates` dan kolom order `items_subtotal` serta `shipping_fee`.
+- [x] Isi tarif default. Kota tanpa tarif memakai tarif default itu.
+- [x] Implementasikan CRUD tarif ongkir admin. Hanya satu tarif default, dan tarif default tidak dihapus.
+- [x] Implementasikan `POST /api/v1/checkout/quote` untuk subtotal, ongkir, dan total tanpa membuat order.
+- [x] Saat checkout, hitung ongkir dari kota alamat milik member. Abaikan ongkir yang dikirim client.
+- [x] `total_amount` yang dikirim ke Midtrans sama dengan subtotal produk ditambah ongkir.
+- [x] Detail order member dan admin mengembalikan rincian subtotal, ongkir, dan total.
+- [x] Perbarui Swagger.
+- [x] Unit test tarif kota, tarif default, quote, dan checkout yang menolak ongkir dari client.
 
 ### 16B — Frontend (`frontend/src/features/checkout` & `admin`)
-- [ ] Checkout menampilkan subtotal, ongkir, dan total setelah alamat dipilih.
-- [ ] Detail order member dan admin menampilkan rincian yang sama.
-- [ ] Admin dapat menambah, mengubah, dan menghapus tarif kota, serta mengubah tarif default.
-- [ ] Unit test helper format rincian ongkir.
-- [ ] Verifikasi di browser: ganti alamat mengubah ongkir, total Snap mengikuti total backend, dan member tidak bisa membuka pengaturan tarif.
+- [x] Checkout menampilkan subtotal, ongkir, dan total setelah alamat dipilih.
+- [x] Detail order member dan admin menampilkan rincian yang sama.
+- [x] Admin dapat menambah, mengubah, dan menghapus tarif kota, serta mengubah tarif default.
+- [x] Unit test helper format rincian ongkir.
+- [x] Verifikasi di browser: ganti alamat mengubah ongkir, total Snap mengikuti total backend, dan member tidak bisa membuka pengaturan tarif.
 
 **Catatan Fase 16:** jangan memakai API kurir berbayar. Ongkir adalah tarif toko per kota.
 

@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/features/auth";
 import {
   OrderFulfillmentInfo,
+  OrderMoneySummary,
   OrderStatusBadge,
   fulfillmentActionLabel,
   nextFulfillmentStatus,
@@ -82,6 +83,13 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
             {order.payment_type ? <Badge variant="outline">{order.payment_type}</Badge> : null}
             <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
           </div>
+          <OrderMoneySummary
+            items_subtotal={order.items_subtotal}
+            shipping_fee={order.shipping_fee}
+            total_amount={order.total_amount}
+            city={order.shipping_address.city}
+            className="space-y-2 border border-border bg-white p-6 text-sm"
+          />
           {order.status === "PENDING" && orderQuery.isFetching ? (
             <p className="text-sm text-muted-foreground" role="status">
               Checking the latest payment status…

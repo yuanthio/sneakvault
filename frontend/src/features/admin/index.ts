@@ -6,3 +6,4 @@ export { OrderAdminDetail } from "./components/order-admin-detail";
 export { OrdersAdmin } from "./components/orders-admin";
 export { ProductAdminDetail } from "./components/product-admin-detail";
 export { ProductsAdmin } from "./components/products-admin";
+export { ShippingRatesAdmin } from "./components/shipping-rates-admin";

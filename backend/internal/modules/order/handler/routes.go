@@ -13,6 +13,7 @@ import (
 func RegisterRoutes(
 	v1 *gin.RouterGroup,
 	orderHandler *OrderHandler,
+	shippingHandler *ShippingHandler,
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
@@ -25,6 +26,11 @@ func RegisterRoutes(
 			"/checkout",
 			middleware.RateLimit(limiter, "checkout", 20, time.Minute),
 			orderHandler.Checkout,
+		)
+		secured.POST(
+			"/checkout/quote",
+			middleware.RateLimit(limiter, "checkout-quote", 30, time.Minute),
+			shippingHandler.Quote,
 		)
 		secured.GET(
 			"/orders",
@@ -65,6 +71,26 @@ func RegisterRoutes(
 			"/orders/:order_number/fulfillment",
 			middleware.RateLimit(limiter, "admin-orders-fulfillment", 30, time.Minute),
 			orderHandler.UpdateFulfillment,
+		)
+		admin.GET(
+			"/shipping-rates",
+			middleware.RateLimit(limiter, "admin-shipping-rates", 60, time.Minute),
+			shippingHandler.ListRates,
+		)
+		admin.POST(
+			"/shipping-rates",
+			middleware.RateLimit(limiter, "admin-shipping-rates-write", 30, time.Minute),
+			shippingHandler.CreateRate,
+		)
+		admin.PUT(
+			"/shipping-rates/:id",
+			middleware.RateLimit(limiter, "admin-shipping-rates-write", 30, time.Minute),
+			shippingHandler.UpdateRate,
+		)
+		admin.DELETE(
+			"/shipping-rates/:id",
+			middleware.RateLimit(limiter, "admin-shipping-rates-write", 30, time.Minute),
+			shippingHandler.DeleteRate,
 		)
 	}
 }

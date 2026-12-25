@@ -25,6 +25,20 @@ export const variantSchema = z.object({
   price_override: z.union([z.number().int().min(0), z.literal("")]).optional(),
 });
 
+export const shippingRateSchema = z.object({
+  city: z.string().trim().min(2, "City is required").max(100),
+  fee: z
+    .string()
+    .trim()
+    .min(1, "Fee is required")
+    .regex(/^\d+$/, "Fee must be a whole rupiah amount")
+    .transform((value) => Number(value))
+    .refine((value) => value <= 50_000_000, "Fee must be between 0 and 50000000"),
+  is_default: z.boolean(),
+});
+
 export type CategoryValues = z.infer<typeof categorySchema>;
 export type ProductValues = z.infer<typeof productSchema>;
 export type VariantValues = z.infer<typeof variantSchema>;
+export type ShippingRateFormValues = z.input<typeof shippingRateSchema>;
+export type ShippingRateValues = z.output<typeof shippingRateSchema>;

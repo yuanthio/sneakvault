@@ -1,11 +1,17 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { notificationKeys } from "@/features/notification";
 
-import { createCheckout } from "./api";
-import type { CheckoutRequest, CheckoutResponse } from "./types";
+import { createCheckout, quoteCheckout } from "./api";
+import { checkoutQuoteFingerprint, type CheckoutQuoteAddress } from "./quote";
+import type { CheckoutItemRequest, CheckoutRequest, CheckoutResponse } from "./types";
+
+export const checkoutKeys = {
+  quote: (addressId: string, fingerprint: string) =>
+    ["checkout", "quote", addressId, fingerprint] as const,
+};
 
 export function useCheckoutMutation() {
   const queryClient = useQueryClient();
@@ -15,6 +21,27 @@ export function useCheckoutMutation() {
       // A failed Snap compensation records a FAILED notification.
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
     },
+  });
+}
+
+export function useCheckoutQuoteQuery(
+  address: CheckoutQuoteAddress | null,
+  items: CheckoutItemRequest[],
+  enabled: boolean,
+) {
+  const addressId = address?.id ?? "";
+  const fingerprint = address ? checkoutQuoteFingerprint(address, items) : "";
+  return useQuery({
+    queryKey: checkoutKeys.quote(addressId, fingerprint),
+    queryFn: () =>
+      quoteCheckout({
+        address_id: addressId,
+        items,
+      }),
+    enabled: enabled && Boolean(addressId) && items.length > 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: false,
   });
 }
 

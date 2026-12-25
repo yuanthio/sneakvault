@@ -53,7 +53,7 @@ type PendingOrder struct {
 }
 
 const orderSelectColumns = `
-	id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+	id, order_number, user_id, shipping_address_snapshot, items_subtotal, shipping_fee, total_amount, status,
 	COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
 	paid_at, created_at, updated_at, COALESCE(tracking_number, ''), shipped_at
 `
@@ -91,11 +91,13 @@ func (r *orderRepository) Create(ctx context.Context, order *entity.Order) error
 
 	const insertOrder = `
 		INSERT INTO orders (
-			id, order_number, user_id, shipping_address_snapshot, total_amount, status,
+			id, order_number, user_id, shipping_address_snapshot,
+			items_subtotal, shipping_fee, total_amount, status,
 			snap_token, snap_redirect_url, payment_type, paid_at, created_at, updated_at
 		) VALUES (
-			$1, $2, $3, $4::jsonb, $5, $6,
-			NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), $10, $11, $12
+			$1, $2, $3, $4::jsonb,
+			$5, $6, $7, $8,
+			NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14
 		)
 	`
 	q := r.store.QuerierFromContext(ctx)
@@ -106,6 +108,8 @@ func (r *orderRepository) Create(ctx context.Context, order *entity.Order) error
 		order.OrderNumber,
 		order.UserID,
 		snapshot,
+		order.ItemsSubtotal,
+		order.ShippingFee,
 		order.TotalAmount,
 		string(order.Status),
 		order.SnapToken,
@@ -429,6 +433,8 @@ func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args 
 			&order.OrderNumber,
 			&order.UserID,
 			&snapshot,
+			&order.ItemsSubtotal,
+			&order.ShippingFee,
 			&order.TotalAmount,
 			&status,
 			&order.SnapToken,
@@ -470,6 +476,8 @@ func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*e
 		&order.OrderNumber,
 		&order.UserID,
 		&snapshot,
+		&order.ItemsSubtotal,
+		&order.ShippingFee,
 		&order.TotalAmount,
 		&status,
 		&order.SnapToken,

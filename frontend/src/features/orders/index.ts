@@ -1,7 +1,13 @@
 export { OrdersPanel } from "./components/orders-panel";
 export { OrderDetailPanel } from "./components/order-detail-panel";
 export { OrderFulfillmentInfo } from "./components/order-fulfillment-info";
+export { OrderMoneySummary } from "./components/order-money-summary";
 export { OrderStatusBadge } from "./components/order-status-badge";
+export {
+  formatOrderMoneyBreakdown,
+  moneyBreakdownMatchesTotal,
+  orderMoneyBreakdown,
+} from "./money";
 export { useOrdersQuery, useOrderDetailQuery, orderKeys } from "./hooks";
 export { listOrders, getOrder, cancelOrder } from "./api";
 export {

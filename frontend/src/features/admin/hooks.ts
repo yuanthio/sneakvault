@@ -7,10 +7,12 @@ import { listCategories } from "@/features/catalog/api";
 import { notificationKeys } from "@/features/notification";
 
 import {
+  createAdminShippingRate,
   createCategory,
   createProduct,
   createVariant,
   deactivateProduct,
+  deleteAdminShippingRate,
   deleteCategory,
   deleteProductImage,
   getAdminDashboard,
@@ -18,14 +20,17 @@ import {
   getAdminProduct,
   listAdminOrders,
   listAdminProducts,
+  listAdminShippingRates,
   reactivateProduct,
   setPrimaryProductImage,
+  updateAdminShippingRate,
   updateCategory,
   updateProduct,
   updateAdminOrderFulfillment,
   updateVariant,
   uploadProductImage,
 } from "./api";
+import type { UpsertShippingRatePayload } from "./types";
 import type { AdminOrderFilters } from "./order-filters";
 
 export const adminKeys = {
@@ -35,6 +40,7 @@ export const adminKeys = {
   order: (orderNumber: string) => ["admin", "orders", orderNumber] as const,
   dashboard: ["admin", "dashboard"] as const,
   categories: ["admin", "categories"] as const,
+  shippingRates: ["admin", "shipping-rates"] as const,
 };
 
 function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>) {
@@ -255,6 +261,45 @@ export function useSetPrimaryImageMutation(productId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.product(productId) });
       invalidateCatalog(queryClient);
+    },
+  });
+}
+
+export function useAdminShippingRatesQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.shippingRates,
+    queryFn: listAdminShippingRates,
+    enabled,
+  });
+}
+
+export function useCreateShippingRateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createAdminShippingRate,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.shippingRates });
+    },
+  });
+}
+
+export function useUpdateShippingRateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpsertShippingRatePayload }) =>
+      updateAdminShippingRate(id, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.shippingRates });
+    },
+  });
+}
+
+export function useDeleteShippingRateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteAdminShippingRate,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.shippingRates });
     },
   });
 }

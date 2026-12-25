@@ -19,6 +19,8 @@ type CheckoutItemRequest struct {
 type CheckoutResponse struct {
 	OrderNumber     string                 `json:"order_number"`
 	Status          string                 `json:"status"`
+	ItemsSubtotal   int64                  `json:"items_subtotal"`
+	ShippingFee     int64                  `json:"shipping_fee"`
 	TotalAmount     int64                  `json:"total_amount"`
 	SnapToken       string                 `json:"snap_token"`
 	SnapRedirectURL string                 `json:"snap_redirect_url"`

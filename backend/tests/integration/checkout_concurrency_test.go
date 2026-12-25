@@ -86,6 +86,7 @@ func TestConcurrentCheckoutAntiOverselling(t *testing.T) {
 		catalogService,
 		catalogService,
 		stubSnap{},
+		orderrepo.NewShippingRateRepository(store),
 		store,
 		zerolog.Nop(),
 	)
@@ -156,11 +157,12 @@ func TestWebhookDuplicateSettlementIdempotent(t *testing.T) {
 	orderNumber := fmt.Sprintf("SV-INT-%s", uuid.NewString()[:8])
 	if _, err := store.Pool().Exec(ctx, `
 		INSERT INTO orders (
-			id, order_number, user_id, shipping_address_snapshot, total_amount, status, created_at, updated_at
+			id, order_number, user_id, shipping_address_snapshot,
+			items_subtotal, shipping_fee, total_amount, status, created_at, updated_at
 		) VALUES (
 			$1, $2, $3,
 			'{"recipient_name":"Ada","phone":"0812","street_address":"Jl","city":"Jkt","postal_code":"10110"}'::jsonb,
-			200000, 'PENDING', NOW(), NOW()
+			200000, 0, 200000, 'PENDING', NOW(), NOW()
 		)
 	`, orderID, orderNumber, userID); err != nil {
 		t.Fatalf("insert order: %v", err)

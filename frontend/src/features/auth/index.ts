@@ -10,3 +10,6 @@ export { RegisterForm } from "./components/register-form";
 export { ResetPasswordForm } from "./components/reset-password-form";
 export { SiteHeader } from "./components/site-header";
 export { useAuthStore } from "./store";
+export { addressKeys, useAddressesQuery } from "./hooks";
+export { listAddresses } from "./api";
+export type { Address } from "./types";

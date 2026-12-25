@@ -74,6 +74,8 @@ type Order struct {
 	OrderNumber             string
 	UserID                  uuid.UUID
 	ShippingAddressSnapshot ShippingAddressSnapshot
+	ItemsSubtotal           int64
+	ShippingFee             int64
 	TotalAmount             int64
 	Status                  Status
 	SnapToken               string
@@ -137,4 +139,31 @@ func (o Order) HoldsReservedStock() bool {
 // LineSubtotal computes unit_price * quantity for a cart line.
 func LineSubtotal(unitPrice int64, quantity int) int64 {
 	return unitPrice * int64(quantity)
+}
+
+// CheckedLineSubtotal rejects negative prices and multiplication overflow.
+func CheckedLineSubtotal(unitPrice int64, quantity int) (int64, bool) {
+	if unitPrice < 0 || quantity < 1 {
+		return 0, false
+	}
+	if unitPrice > 0 && int64(quantity) > (1<<63-1)/unitPrice {
+		return 0, false
+	}
+	return unitPrice * int64(quantity), true
+}
+
+// AddMoney adds two non-negative IDR amounts without overflowing int64.
+func AddMoney(left, right int64) (int64, bool) {
+	if left < 0 || right < 0 {
+		return 0, false
+	}
+	if left > (1<<63-1)-right {
+		return 0, false
+	}
+	return left + right, true
+}
+
+// OrderTotal is the Midtrans charge: product subtotal plus shipping.
+func OrderTotal(itemsSubtotal, shippingFee int64) (int64, bool) {
+	return AddMoney(itemsSubtotal, shippingFee)
 }

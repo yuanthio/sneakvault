@@ -55,6 +55,8 @@ type OrderSummary struct {
 type OrderDetail struct {
 	OrderNumber             string                         `json:"order_number"`
 	Status                  string                         `json:"status"`
+	ItemsSubtotal           int64                          `json:"items_subtotal"`
+	ShippingFee             int64                          `json:"shipping_fee"`
 	TotalAmount             int64                          `json:"total_amount"`
 	PaymentType             string                         `json:"payment_type,omitempty"`
 	SnapToken               string                         `json:"snap_token,omitempty"`
@@ -101,9 +103,12 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 		})
 	}
 
+	itemsSubtotal, shippingFee := orderMoneyBreakdown(order)
 	detail := OrderDetail{
 		OrderNumber:             order.OrderNumber,
 		Status:                  string(order.Status),
+		ItemsSubtotal:           itemsSubtotal,
+		ShippingFee:             shippingFee,
 		TotalAmount:             order.TotalAmount,
 		PaymentType:             order.PaymentType,
 		ShippingAddressSnapshot: order.ShippingAddressSnapshot,
@@ -122,6 +127,13 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 		detail.SnapRedirectURL = order.SnapRedirectURL
 	}
 	return detail
+}
+
+func orderMoneyBreakdown(order entity.Order) (int64, int64) {
+	if order.ItemsSubtotal == 0 && order.ShippingFee == 0 && order.TotalAmount > 0 {
+		return order.TotalAmount, 0
+	}
+	return order.ItemsSubtotal, order.ShippingFee
 }
 
 // ToAdminOrderDetail returns store order detail without Snap payment credentials.

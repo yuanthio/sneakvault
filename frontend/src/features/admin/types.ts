@@ -24,4 +24,19 @@ export type AdminDashboard = {
   low_stock: LowStockVariant[];
 };
 
+export type ShippingRate = {
+  id: string;
+  city: string;
+  fee: number;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type UpsertShippingRatePayload = {
+  city: string;
+  fee: number;
+  is_default?: boolean;
+};
+
 export type { Category, OrderDetail, OrderSummary };

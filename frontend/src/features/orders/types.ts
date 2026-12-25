@@ -47,6 +47,8 @@ export type ShippingAddress = {
 export type OrderDetail = {
   order_number: string;
   status: string;
+  items_subtotal: number;
+  shipping_fee: number;
   total_amount: number;
   payment_type?: string;
   snap_token?: string;

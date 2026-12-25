@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { categorySchema, productSchema, variantSchema } from "./schemas";
+import { categorySchema, productSchema, shippingRateSchema, variantSchema } from "./schemas";
 
 describe("admin schemas", () => {
   it("accepts a valid category", () => {
@@ -37,5 +37,22 @@ describe("admin schemas", () => {
   it("accepts numeric variant stock", () => {
     const result = variantSchema.safeParse({ size: "42", sku: "VR-42", stock: 3 });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("shippingRateSchema", () => {
+  it("accepts an explicit zero fee", () => {
+    const result = shippingRateSchema.parse({ city: "Medan", fee: "0", is_default: false });
+    expect(result.fee).toBe(0);
+  });
+
+  it("rejects a missing fee instead of treating it as zero", () => {
+    const result = shippingRateSchema.safeParse({ city: "Medan", fee: "", is_default: false });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a short city name", () => {
+    const result = shippingRateSchema.safeParse({ city: "J", fee: "15000", is_default: false });
+    expect(result.success).toBe(false);
   });
 });

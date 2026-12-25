@@ -20,9 +20,19 @@ export type CheckoutItemResponse = {
 export type CheckoutResponse = {
   order_number: string;
   status: string;
+  items_subtotal: number;
+  shipping_fee: number;
   total_amount: number;
   snap_token: string;
   snap_redirect_url: string;
+  items: CheckoutItemResponse[];
+};
+
+export type CheckoutQuoteResponse = {
+  items_subtotal: number;
+  shipping_fee: number;
+  total_amount: number;
+  city: string;
   items: CheckoutItemResponse[];
 };
 

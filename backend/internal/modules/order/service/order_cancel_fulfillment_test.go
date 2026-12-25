@@ -29,6 +29,7 @@ func newCancelFulfillmentServiceWithSnap(orders *memoryOrderRepo, catalog *memor
 		catalog,
 		nil,
 		snap,
+		zeroShippingRates(),
 		passthroughTX{},
 		zerolog.Nop(),
 	)

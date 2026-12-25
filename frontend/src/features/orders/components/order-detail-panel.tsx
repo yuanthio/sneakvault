@@ -25,6 +25,7 @@ import {
   paymentStatusSyncMessage,
 } from "../status";
 import { OrderFulfillmentInfo } from "./order-fulfillment-info";
+import { OrderMoneySummary } from "./order-money-summary";
 import { OrderStatusBadge } from "./order-status-badge";
 
 type OrderDetailPanelProps = {
@@ -160,6 +161,13 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
               {formatIDR(orderQuery.data.total_amount)}
             </p>
           </div>
+          <OrderMoneySummary
+            items_subtotal={orderQuery.data.items_subtotal}
+            shipping_fee={orderQuery.data.shipping_fee}
+            total_amount={orderQuery.data.total_amount}
+            city={orderQuery.data.shipping_address.city}
+            className="space-y-2 rounded-xl border border-border/80 px-4 py-3 text-sm"
+          />
           {waitingForLatestStatus ? (
             <p className="text-sm text-muted-foreground" role="status">
               Checking the latest payment status…

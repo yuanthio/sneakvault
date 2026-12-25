@@ -38,6 +38,11 @@ type SnapPayment interface {
 	ReconcilePendingOrder(ctx context.Context, orderNumber string) error
 }
 
+// ShippingRateReader resolves the store shipping fee for a destination city.
+type ShippingRateReader interface {
+	ResolveFee(ctx context.Context, city string) (int64, error)
+}
+
 const maxTrackingNumberLength = 64
 
 const defaultLowStockThreshold = 3
@@ -53,6 +58,7 @@ type OrderService struct {
 	stock     catalogcontracts.StockReserver
 	inventory catalogcontracts.InventoryReader
 	payments  SnapPayment
+	rates     ShippingRateReader
 	notifier  notificationcontracts.OrderStatusNotifier
 	tx        postgres.TransactionManager
 	log       zerolog.Logger
@@ -103,6 +109,7 @@ func NewOrderService(
 	stock catalogcontracts.StockReserver,
 	inventory catalogcontracts.InventoryReader,
 	payments SnapPayment,
+	rates ShippingRateReader,
 	tx postgres.TransactionManager,
 	log zerolog.Logger,
 ) *OrderService {
@@ -114,6 +121,7 @@ func NewOrderService(
 		stock:     stock,
 		inventory: inventory,
 		payments:  payments,
+		rates:     rates,
 		tx:        tx,
 		log:       log,
 	}
@@ -417,6 +425,36 @@ func (s *OrderService) reconcilePendingOrder(ctx context.Context, order *entity.
 	return refreshed
 }
 
+// Quote prices the cart and shipping without reserving stock or creating an order.
+func (s *OrderService) Quote(ctx context.Context, userID uuid.UUID, req dto.CheckoutRequest) (*dto.CheckoutQuoteResponse, error) {
+	merged, err := mergeCheckoutItems(req.Items)
+	if err != nil {
+		return nil, err
+	}
+
+	address, err := s.addresses.GetByIDAndUserID(ctx, req.AddressID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	lines, itemsSubtotal, err := s.priceCheckoutItems(ctx, merged, false)
+	if err != nil {
+		return nil, err
+	}
+	shippingFee, total, err := s.priceShipping(ctx, address.City, itemsSubtotal)
+	if err != nil {
+		return nil, err
+	}
+
+	return &dto.CheckoutQuoteResponse{
+		ItemsSubtotal: itemsSubtotal,
+		ShippingFee:   shippingFee,
+		TotalAmount:   total,
+		City:          address.City,
+		Items:         toCheckoutItems(lines),
+	}, nil
+}
+
 // Checkout validates ownership, reserves size stock under row locks, and returns a Snap token.
 func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.CheckoutRequest) (*dto.CheckoutResponse, error) {
 	merged, err := mergeCheckoutItems(req.Items)
@@ -437,42 +475,13 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 			return err
 		}
 
-		lines := make([]entity.OrderItem, 0, len(merged))
-		var total int64
-
-		for _, item := range merged {
-			sellable, err := s.variants.GetVariantSellable(txCtx, item.ProductVariantID)
-			if err != nil {
-				return err
-			}
-			if !sellable.IsActive {
-				return apperrors.Conflict("product is not available for purchase")
-			}
-			if sellable.UnitPrice < 0 {
-				return apperrors.Internal("invalid unit price from catalog", nil)
-			}
-
-			// FOR UPDATE + decrement happens inside ReserveStock.
-			if err := s.stock.ReserveStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
-				return err
-			}
-
-			subtotal := entity.LineSubtotal(sellable.UnitPrice, item.Quantity)
-			total += subtotal
-			lines = append(lines, entity.OrderItem{
-				ProductVariantID:    item.ProductVariantID,
-				ProductID:           sellable.ProductID,
-				ProductSlug:         sellable.ProductSlug,
-				ProductNameSnapshot: sellable.ProductName,
-				SizeSnapshot:        sellable.Variant.Size,
-				UnitPrice:           sellable.UnitPrice,
-				Quantity:            item.Quantity,
-				Subtotal:            subtotal,
-			})
+		lines, itemsSubtotal, err := s.priceCheckoutItems(txCtx, merged, true)
+		if err != nil {
+			return err
 		}
-
-		if total <= 0 {
-			return apperrors.Validation("order total must be greater than zero")
+		shippingFee, total, err := s.priceShipping(txCtx, address.City, itemsSubtotal)
+		if err != nil {
+			return err
 		}
 
 		order := &entity.Order{
@@ -485,9 +494,11 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 				City:          address.City,
 				PostalCode:    address.PostalCode,
 			},
-			TotalAmount: total,
-			Status:      entity.StatusPending,
-			Items:       lines,
+			ItemsSubtotal: itemsSubtotal,
+			ShippingFee:   shippingFee,
+			TotalAmount:   total,
+			Status:        entity.StatusPending,
+			Items:         lines,
 		}
 		if err := s.orders.Create(txCtx, order); err != nil {
 			return err
@@ -539,6 +550,79 @@ func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.O
 	return nil
 }
 
+func (s *OrderService) priceCheckoutItems(ctx context.Context, items []dto.CheckoutItemRequest, reserve bool) ([]entity.OrderItem, int64, error) {
+	lines := make([]entity.OrderItem, 0, len(items))
+	var itemsSubtotal int64
+
+	for _, item := range items {
+		sellable, err := s.variants.GetVariantSellable(ctx, item.ProductVariantID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !sellable.IsActive {
+			return nil, 0, apperrors.Conflict("product is not available for purchase")
+		}
+		// Quote does not lock rows, but it must still reject quantities checkout cannot reserve.
+		if !reserve && sellable.Variant.Stock < item.Quantity {
+			return nil, 0, apperrors.Conflict("insufficient stock for selected size")
+		}
+
+		subtotal, ok := entity.CheckedLineSubtotal(sellable.UnitPrice, item.Quantity)
+		if !ok {
+			return nil, 0, apperrors.Internal("invalid unit price from catalog", nil)
+		}
+
+		if reserve {
+			// FOR UPDATE + decrement happens inside ReserveStock.
+			if err := s.stock.ReserveStock(ctx, item.ProductVariantID, item.Quantity); err != nil {
+				return nil, 0, err
+			}
+		}
+
+		nextSubtotal, ok := entity.AddMoney(itemsSubtotal, subtotal)
+		if !ok {
+			return nil, 0, apperrors.Internal("order subtotal overflow", nil)
+		}
+		itemsSubtotal = nextSubtotal
+		lines = append(lines, entity.OrderItem{
+			ProductVariantID:    item.ProductVariantID,
+			ProductID:           sellable.ProductID,
+			ProductSlug:         sellable.ProductSlug,
+			ProductNameSnapshot: sellable.ProductName,
+			SizeSnapshot:        sellable.Variant.Size,
+			UnitPrice:           sellable.UnitPrice,
+			Quantity:            item.Quantity,
+			Subtotal:            subtotal,
+		})
+	}
+
+	if itemsSubtotal <= 0 {
+		return nil, 0, apperrors.Validation("order total must be greater than zero")
+	}
+	return lines, itemsSubtotal, nil
+}
+
+func (s *OrderService) priceShipping(ctx context.Context, city string, itemsSubtotal int64) (int64, int64, error) {
+	if s.rates == nil {
+		return 0, 0, apperrors.Internal("shipping rates are not configured", nil)
+	}
+	fee, err := s.rates.ResolveFee(ctx, city)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !entity.ValidateShippingFee(fee) {
+		return 0, 0, apperrors.Internal("invalid shipping fee from store rates", nil)
+	}
+	total, ok := entity.OrderTotal(itemsSubtotal, fee)
+	if !ok {
+		return 0, 0, apperrors.Internal("order total overflow", nil)
+	}
+	if total <= 0 {
+		return 0, 0, apperrors.Validation("order total must be greater than zero")
+	}
+	return fee, total, nil
+}
+
 func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequest, error) {
 	if len(items) == 0 {
 		return nil, apperrors.Validation("checkout items are required")
@@ -574,13 +658,22 @@ func generateOrderNumber() string {
 }
 
 func snapRequestFromOrder(order *entity.Order, user *memberentity.User) midtrans.SnapRequest {
-	items := make([]midtrans.SnapItem, 0, len(order.Items))
+	items := make([]midtrans.SnapItem, 0, len(order.Items)+1)
 	for _, item := range order.Items {
 		items = append(items, midtrans.SnapItem{
 			ID:       item.ProductVariantID.String(),
 			Name:     truncateSnapName(fmt.Sprintf("%s EU %s", item.ProductNameSnapshot, item.SizeSnapshot)),
 			Price:    item.UnitPrice,
 			Quantity: int32(item.Quantity),
+		})
+	}
+	// Midtrans requires item prices to sum to gross_amount, so shipping is a separate line.
+	if order.ShippingFee > 0 {
+		items = append(items, midtrans.SnapItem{
+			ID:       "shipping",
+			Name:     "Shipping",
+			Price:    order.ShippingFee,
+			Quantity: 1,
 		})
 	}
 	customer := midtrans.SnapCustomer{Phone: order.ShippingAddressSnapshot.Phone}
@@ -606,9 +699,9 @@ func truncateSnapName(name string) string {
 	return name[:maxLen]
 }
 
-func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
-	items := make([]dto.CheckoutItemResponse, 0, len(order.Items))
-	for _, item := range order.Items {
+func toCheckoutItems(lines []entity.OrderItem) []dto.CheckoutItemResponse {
+	items := make([]dto.CheckoutItemResponse, 0, len(lines))
+	for _, item := range lines {
 		items = append(items, dto.CheckoutItemResponse{
 			ProductVariantID:    item.ProductVariantID,
 			ProductID:           item.ProductID,
@@ -620,12 +713,18 @@ func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
 			Subtotal:            item.Subtotal,
 		})
 	}
+	return items
+}
+
+func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
 	return &dto.CheckoutResponse{
 		OrderNumber:     order.OrderNumber,
 		Status:          string(order.Status),
+		ItemsSubtotal:   order.ItemsSubtotal,
+		ShippingFee:     order.ShippingFee,
 		TotalAmount:     order.TotalAmount,
 		SnapToken:       order.SnapToken,
 		SnapRedirectURL: order.SnapRedirectURL,
-		Items:           items,
+		Items:           toCheckoutItems(order.Items),
 	}
 }
