@@ -15,8 +15,8 @@ const (
 	MaxCodeLen = 40
 
 	MaxMoney        int64 = 500_000_000
-	MaxUsageLimit         = 1_000_000
-	MaxPerUserLimit       = 1_000
+	MaxUsageLimit   int   = 1_000_000
+	MaxPerUserLimit int   = 1_000
 )
 
 // Coupon is an admin-defined checkout discount.
