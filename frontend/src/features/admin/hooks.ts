@@ -7,6 +7,7 @@ import { listCategories } from "@/features/catalog/api";
 import { notificationKeys } from "@/features/notification";
 
 import {
+  createAdminCoupon,
   createAdminShippingRate,
   createCategory,
   createProduct,
@@ -18,11 +19,13 @@ import {
   getAdminDashboard,
   getAdminOrder,
   getAdminProduct,
+  listAdminCoupons,
   listAdminOrders,
   listAdminProducts,
   listAdminShippingRates,
   reactivateProduct,
   setPrimaryProductImage,
+  updateAdminCoupon,
   updateAdminShippingRate,
   updateCategory,
   updateProduct,
@@ -30,7 +33,7 @@ import {
   updateVariant,
   uploadProductImage,
 } from "./api";
-import type { UpsertShippingRatePayload } from "./types";
+import type { UpsertCouponPayload, UpsertShippingRatePayload } from "./types";
 import type { AdminOrderFilters } from "./order-filters";
 
 export const adminKeys = {
@@ -41,6 +44,7 @@ export const adminKeys = {
   dashboard: ["admin", "dashboard"] as const,
   categories: ["admin", "categories"] as const,
   shippingRates: ["admin", "shipping-rates"] as const,
+  coupons: ["admin", "coupons"] as const,
 };
 
 function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>) {
@@ -300,6 +304,35 @@ export function useDeleteShippingRateMutation() {
     mutationFn: deleteAdminShippingRate,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.shippingRates });
+    },
+  });
+}
+
+export function useAdminCouponsQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.coupons,
+    queryFn: listAdminCoupons,
+    enabled,
+  });
+}
+
+export function useCreateCouponMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createAdminCoupon,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.coupons });
+    },
+  });
+}
+
+export function useUpdateCouponMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpsertCouponPayload }) =>
+      updateAdminCoupon(id, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.coupons });
     },
   });
 }

@@ -6,6 +6,7 @@ export type CheckoutItemRequest = {
 export type CheckoutRequest = {
   address_id: string;
   items: CheckoutItemRequest[];
+  coupon_code?: string;
 };
 
 export type CheckoutItemResponse = {
@@ -22,6 +23,8 @@ export type CheckoutResponse = {
   status: string;
   items_subtotal: number;
   shipping_fee: number;
+  discount_amount: number;
+  coupon_code?: string;
   total_amount: number;
   snap_token: string;
   snap_redirect_url: string;
@@ -31,6 +34,8 @@ export type CheckoutResponse = {
 export type CheckoutQuoteResponse = {
   items_subtotal: number;
   shipping_fee: number;
+  discount_amount: number;
+  coupon_code?: string;
   total_amount: number;
   city: string;
   items: CheckoutItemResponse[];

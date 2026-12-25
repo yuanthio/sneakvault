@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationKeys } from "@/features/notification";
 
 import { createCheckout, quoteCheckout } from "./api";
-import { checkoutQuoteFingerprint, type CheckoutQuoteAddress } from "./quote";
+import { checkoutQuoteFingerprint, checkoutRequestPayload, type CheckoutQuoteAddress } from "./quote";
 import type { CheckoutItemRequest, CheckoutRequest, CheckoutResponse } from "./types";
 
 export const checkoutKeys = {
@@ -28,16 +28,13 @@ export function useCheckoutQuoteQuery(
   address: CheckoutQuoteAddress | null,
   items: CheckoutItemRequest[],
   enabled: boolean,
+  couponCode = "",
 ) {
   const addressId = address?.id ?? "";
-  const fingerprint = address ? checkoutQuoteFingerprint(address, items) : "";
+  const fingerprint = address ? checkoutQuoteFingerprint(address, items, couponCode) : "";
   return useQuery({
     queryKey: checkoutKeys.quote(addressId, fingerprint),
-    queryFn: () =>
-      quoteCheckout({
-        address_id: addressId,
-        items,
-      }),
+    queryFn: () => quoteCheckout(checkoutRequestPayload(addressId, items, couponCode)),
     enabled: enabled && Boolean(addressId) && items.length > 0,
     staleTime: 0,
     refetchOnWindowFocus: true,

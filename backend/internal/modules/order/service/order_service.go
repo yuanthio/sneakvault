@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog"
 
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	couponcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/contracts"
 	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
 	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
@@ -59,6 +60,7 @@ type OrderService struct {
 	inventory catalogcontracts.InventoryReader
 	payments  SnapPayment
 	rates     ShippingRateReader
+	coupons   couponcontracts.CheckoutCoupon
 	notifier  notificationcontracts.OrderStatusNotifier
 	tx        postgres.TransactionManager
 	log       zerolog.Logger
@@ -67,6 +69,11 @@ type OrderService struct {
 // SetNotifier attaches the in-app notification writer used after order status commits.
 func (s *OrderService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
 	s.notifier = notifier
+}
+
+// SetCoupons attaches the checkout coupon pricer and redemption store.
+func (s *OrderService) SetCoupons(coupons couponcontracts.CheckoutCoupon) {
+	s.coupons = coupons
 }
 
 // notifyOrderStatus records a member notification after the order status is committed.
@@ -284,6 +291,9 @@ func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber
 				return err
 			}
 		}
+		if err := s.restoreCoupon(txCtx, order.ID); err != nil {
+			return err
+		}
 		if err := s.orders.UpdateStatus(txCtx, order.ID, entity.StatusCancelled); err != nil {
 			return err
 		}
@@ -441,17 +451,27 @@ func (s *OrderService) Quote(ctx context.Context, userID uuid.UUID, req dto.Chec
 	if err != nil {
 		return nil, err
 	}
-	shippingFee, total, err := s.priceShipping(ctx, address.City, itemsSubtotal)
+	shippingFee, err := s.resolveShippingFee(ctx, address.City)
+	if err != nil {
+		return nil, err
+	}
+	discount, couponCode, err := s.quoteCoupon(ctx, userID, req.CouponCode, itemsSubtotal, shippingFee)
+	if err != nil {
+		return nil, err
+	}
+	total, err := chargeTotal(itemsSubtotal, discount, shippingFee)
 	if err != nil {
 		return nil, err
 	}
 
 	return &dto.CheckoutQuoteResponse{
-		ItemsSubtotal: itemsSubtotal,
-		ShippingFee:   shippingFee,
-		TotalAmount:   total,
-		City:          address.City,
-		Items:         toCheckoutItems(lines),
+		ItemsSubtotal:  itemsSubtotal,
+		ShippingFee:    shippingFee,
+		DiscountAmount: discount,
+		CouponCode:     couponCode,
+		TotalAmount:    total,
+		City:           address.City,
+		Items:          toCheckoutItems(lines),
 	}, nil
 }
 
@@ -475,11 +495,29 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 			return err
 		}
 
+		shippingFee, err := s.resolveShippingFee(txCtx, address.City)
+		if err != nil {
+			return err
+		}
+
+		// Price first without locking stock so an invalid coupon cannot hold size inventory.
+		_, previewSubtotal, err := s.priceCheckoutItems(txCtx, merged, false)
+		if err != nil {
+			return err
+		}
+		if _, _, err := s.quoteCoupon(txCtx, userID, req.CouponCode, previewSubtotal, shippingFee); err != nil {
+			return err
+		}
+
 		lines, itemsSubtotal, err := s.priceCheckoutItems(txCtx, merged, true)
 		if err != nil {
 			return err
 		}
-		shippingFee, total, err := s.priceShipping(txCtx, address.City, itemsSubtotal)
+		discount, couponCode, err := s.quoteCoupon(txCtx, userID, req.CouponCode, itemsSubtotal, shippingFee)
+		if err != nil {
+			return err
+		}
+		total, err := chargeTotal(itemsSubtotal, discount, shippingFee)
 		if err != nil {
 			return err
 		}
@@ -494,14 +532,25 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 				City:          address.City,
 				PostalCode:    address.PostalCode,
 			},
-			ItemsSubtotal: itemsSubtotal,
-			ShippingFee:   shippingFee,
-			TotalAmount:   total,
-			Status:        entity.StatusPending,
-			Items:         lines,
+			ItemsSubtotal:  itemsSubtotal,
+			ShippingFee:    shippingFee,
+			DiscountAmount: discount,
+			CouponCode:     couponCode,
+			TotalAmount:    total,
+			Status:         entity.StatusPending,
+			Items:          lines,
 		}
 		if err := s.orders.Create(txCtx, order); err != nil {
 			return err
+		}
+		if couponCode != "" {
+			redeemedDiscount, redeemedCode, err := s.redeemCoupon(txCtx, userID, order.ID, couponCode, itemsSubtotal, shippingFee)
+			if err != nil {
+				return err
+			}
+			if redeemedDiscount != discount || redeemedCode != couponCode {
+				return apperrors.Conflict("coupon changed during checkout")
+			}
 		}
 		created = order
 		return nil
@@ -535,18 +584,35 @@ func (s *OrderService) Checkout(ctx context.Context, userID uuid.UUID, req dto.C
 
 func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.Order) error {
 	err := s.tx.WithinTransaction(ctx, func(txCtx context.Context) error {
-		for _, item := range order.Items {
+		locked, err := s.orders.GetByOrderNumberForUpdate(txCtx, order.OrderNumber)
+		if err != nil {
+			return err
+		}
+		// A webhook may already have paid, expired, or failed this order.
+		if locked.Status != entity.StatusPending {
+			order.Status = locked.Status
+			return nil
+		}
+		for _, item := range locked.Items {
 			if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
 				return err
 			}
 		}
-		return s.orders.UpdateStatus(txCtx, order.ID, entity.StatusFailed)
+		if err := s.restoreCoupon(txCtx, locked.ID); err != nil {
+			return err
+		}
+		if err := s.orders.UpdateStatus(txCtx, locked.ID, entity.StatusFailed); err != nil {
+			return err
+		}
+		order.Status = entity.StatusFailed
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	order.Status = entity.StatusFailed
-	s.notifyOrderStatus(ctx, order)
+	if order.Status == entity.StatusFailed {
+		s.notifyOrderStatus(ctx, order)
+	}
 	return nil
 }
 
@@ -602,25 +668,78 @@ func (s *OrderService) priceCheckoutItems(ctx context.Context, items []dto.Check
 	return lines, itemsSubtotal, nil
 }
 
-func (s *OrderService) priceShipping(ctx context.Context, city string, itemsSubtotal int64) (int64, int64, error) {
+func (s *OrderService) resolveShippingFee(ctx context.Context, city string) (int64, error) {
 	if s.rates == nil {
-		return 0, 0, apperrors.Internal("shipping rates are not configured", nil)
+		return 0, apperrors.Internal("shipping rates are not configured", nil)
 	}
 	fee, err := s.rates.ResolveFee(ctx, city)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	if !entity.ValidateShippingFee(fee) {
-		return 0, 0, apperrors.Internal("invalid shipping fee from store rates", nil)
+		return 0, apperrors.Internal("invalid shipping fee from store rates", nil)
 	}
-	total, ok := entity.OrderTotal(itemsSubtotal, fee)
+	return fee, nil
+}
+
+func chargeTotal(itemsSubtotal, discountAmount, shippingFee int64) (int64, error) {
+	total, ok := entity.OrderTotal(itemsSubtotal, discountAmount, shippingFee)
 	if !ok {
-		return 0, 0, apperrors.Internal("order total overflow", nil)
+		return 0, apperrors.Internal("order total overflow", nil)
 	}
 	if total <= 0 {
-		return 0, 0, apperrors.Validation("order total must be greater than zero")
+		return 0, apperrors.Validation("order total must be greater than zero")
 	}
-	return fee, total, nil
+	return total, nil
+}
+
+func (s *OrderService) quoteCoupon(ctx context.Context, userID uuid.UUID, rawCode string, itemsSubtotal, shippingFee int64) (int64, string, error) {
+	code := strings.TrimSpace(rawCode)
+	if code == "" {
+		return 0, "", nil
+	}
+	if s.coupons == nil {
+		return 0, "", apperrors.Internal("coupon service is not configured", nil)
+	}
+	applied, err := s.coupons.Quote(ctx, userID, code, itemsSubtotal)
+	if err != nil {
+		return 0, "", err
+	}
+	discount, err := payableCouponDiscount(itemsSubtotal, applied.DiscountAmount, shippingFee)
+	if err != nil {
+		return 0, "", err
+	}
+	return discount, applied.Code, nil
+}
+
+func (s *OrderService) redeemCoupon(ctx context.Context, userID, orderID uuid.UUID, code string, itemsSubtotal, shippingFee int64) (int64, string, error) {
+	if s.coupons == nil {
+		return 0, "", apperrors.Internal("coupon service is not configured", nil)
+	}
+	result, err := s.coupons.Redeem(ctx, userID, orderID, code, itemsSubtotal)
+	if err != nil {
+		return 0, "", err
+	}
+	discount, err := payableCouponDiscount(itemsSubtotal, result.DiscountAmount, shippingFee)
+	if err != nil {
+		return 0, "", err
+	}
+	return discount, result.Code, nil
+}
+
+func payableCouponDiscount(itemsSubtotal, discountAmount, shippingFee int64) (int64, error) {
+	capped := entity.CapDiscountForMinPayable(itemsSubtotal, discountAmount, shippingFee)
+	if capped <= 0 {
+		return 0, apperrors.Validation("coupon cannot be applied")
+	}
+	return capped, nil
+}
+
+func (s *OrderService) restoreCoupon(ctx context.Context, orderID uuid.UUID) error {
+	if s.coupons == nil {
+		return nil
+	}
+	return s.coupons.RestoreOrder(ctx, orderID)
 }
 
 func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequest, error) {
@@ -676,6 +795,18 @@ func snapRequestFromOrder(order *entity.Order, user *memberentity.User) midtrans
 			Quantity: 1,
 		})
 	}
+	if order.DiscountAmount > 0 {
+		name := "Coupon"
+		if order.CouponCode != "" {
+			name = truncateSnapName("Coupon " + order.CouponCode)
+		}
+		items = append(items, midtrans.SnapItem{
+			ID:       "discount",
+			Name:     name,
+			Price:    -order.DiscountAmount,
+			Quantity: 1,
+		})
+	}
 	customer := midtrans.SnapCustomer{Phone: order.ShippingAddressSnapshot.Phone}
 	if user != nil {
 		customer.FirstName = user.Name
@@ -722,6 +853,8 @@ func toCheckoutResponse(order *entity.Order) *dto.CheckoutResponse {
 		Status:          string(order.Status),
 		ItemsSubtotal:   order.ItemsSubtotal,
 		ShippingFee:     order.ShippingFee,
+		DiscountAmount:  order.DiscountAmount,
+		CouponCode:      order.CouponCode,
 		TotalAmount:     order.TotalAmount,
 		SnapToken:       order.SnapToken,
 		SnapRedirectURL: order.SnapRedirectURL,

@@ -424,22 +424,22 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Admin membuat kupon, member memakainya saat checkout, dan diskon dihitung di backend. Kerjakan backend dulu, lalu frontend.
 
 ### 17A — Backend (`backend/internal/modules/coupon` & `order`)
-- [ ] Buat modul `coupon` serta migrasi `coupons`, `coupon_redemptions`, dan kolom order `coupon_code` plus `discount_amount`.
-- [ ] Implementasikan daftar, buat, dan ubah kupon admin.
-- [ ] Perluas `POST /api/v1/checkout/quote` agar menerima kode kupon dan mengembalikan diskon.
-- [ ] Saat checkout, hitung diskon dari subtotal produk. Ongkir tidak didiskon. Satu checkout hanya satu kupon.
-- [ ] Tolak kupon nonaktif, kedaluwarsa, di bawah minimum, atau habis kuota.
-- [ ] Catat pemakaian saat order dibuat. Kembalikan pemakaian jika order `CANCELLED`, `EXPIRED`, atau `FAILED`.
-- [ ] `total_amount` Midtrans sama dengan subtotal dikurangi diskon, ditambah ongkir.
-- [ ] Perbarui Swagger.
-- [ ] Unit test diskon persen, diskon nominal, batas diskon, kuota, kupon kedaluwarsa, dan pengembalian pemakaian.
+- [x] Buat modul `coupon` serta migrasi `coupons`, `coupon_redemptions`, dan kolom order `coupon_code` plus `discount_amount`.
+- [x] Implementasikan daftar, buat, dan ubah kupon admin.
+- [x] Perluas `POST /api/v1/checkout/quote` agar menerima kode kupon dan mengembalikan diskon.
+- [x] Saat checkout, hitung diskon dari subtotal produk. Ongkir tidak didiskon. Satu checkout hanya satu kupon.
+- [x] Tolak kupon nonaktif, kedaluwarsa, di bawah minimum, atau habis kuota.
+- [x] Catat pemakaian saat order dibuat. Kembalikan pemakaian jika order `CANCELLED`, `EXPIRED`, atau `FAILED`.
+- [x] `total_amount` Midtrans sama dengan subtotal dikurangi diskon, ditambah ongkir.
+- [x] Perbarui Swagger.
+- [x] Unit test diskon persen, diskon nominal, batas diskon, kuota, kupon kedaluwarsa, dan pengembalian pemakaian.
 
 ### 17B — Frontend (`frontend/src/features/checkout` & `admin`)
-- [ ] Checkout punya kolom kode kupon dan menampilkan diskon dari hasil quote backend.
-- [ ] Detail order member dan admin menampilkan kode kupon dan nominal diskon.
-- [ ] Admin dapat membuat, mengubah, dan menonaktifkan kupon.
-- [ ] Unit test schema kupon dan helper tampilan diskon.
-- [ ] Verifikasi di browser: kupon sah mengurangi total, kupon tidak sah ditolak, dan member tidak bisa membuka pengelolaan kupon.
+- [x] Checkout punya kolom kode kupon dan menampilkan diskon dari hasil quote backend.
+- [x] Detail order member dan admin menampilkan kode kupon dan nominal diskon.
+- [x] Admin dapat membuat, mengubah, dan menonaktifkan kupon.
+- [x] Unit test schema kupon dan helper tampilan diskon.
+- [x] Verifikasi di browser: kupon sah mengurangi total, kupon tidak sah ditolak, dan member tidak bisa membuka pengelolaan kupon.
 
 **Catatan Fase 17:** diskon dari client tidak dipercaya. Total akhir tetap dihitung backend sebelum Snap dibuat.
 

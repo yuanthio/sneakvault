@@ -21,14 +21,23 @@ import { formatIDR, formatShoeSize } from "@/lib/format";
 import { resolveProductImageSrc } from "@/lib/product-image";
 
 import { quoteCheckout } from "../api";
+import {
+  couponDraftNeedsApply,
+  couponQuoteStatus,
+  isValidCouponCode,
+  normalizeCouponCode,
+  quoteMatchesAppliedCoupon,
+} from "../coupon";
 import { checkoutKeys, useCheckoutMutation, useCheckoutQuoteQuery } from "../hooks";
 import { payWithSnap } from "../lib/midtrans-snap";
 import {
   checkoutItemsPayload,
   checkoutMoneyMatches,
   checkoutQuoteFingerprint,
+  checkoutRequestPayload,
   isCheckoutQuoteReady,
 } from "../quote";
+import { CheckoutCouponField } from "./checkout-coupon-field";
 
 export function CheckoutView() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -36,6 +45,9 @@ export function CheckoutView() {
   const replaceItems = useCartStore((state) => state.replaceItems);
   const clearCart = useCartStore((state) => state.clear);
   const [addressId, setAddressId] = useState<string | null>(null);
+  const [couponDraft, setCouponDraft] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [couponFieldError, setCouponFieldError] = useState<string | null>(null);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [payMessage, setPayMessage] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
@@ -59,6 +71,7 @@ export function CheckoutView() {
     selectedAddress,
     quoteItems,
     Boolean(accessToken) && hydrated && !validating,
+    appliedCoupon,
   );
 
   useEffect(() => {
@@ -114,6 +127,27 @@ export function CheckoutView() {
     return lines;
   }, [quoteQuery.data]);
 
+  const applyCoupon = () => {
+    const code = normalizeCouponCode(couponDraft);
+    if (!code) {
+      setCouponFieldError("Enter a coupon code.");
+      return;
+    }
+    if (!isValidCouponCode(code)) {
+      setCouponFieldError("Coupon code is invalid.");
+      return;
+    }
+    setCouponFieldError(null);
+    setCouponDraft(code);
+    setAppliedCoupon(code);
+  };
+
+  const removeCoupon = () => {
+    setCouponDraft("");
+    setAppliedCoupon("");
+    setCouponFieldError(null);
+  };
+
   const onPay = async () => {
     setPayError(null);
     setPayMessage(null);
@@ -126,6 +160,10 @@ export function CheckoutView() {
       setPayError("Your cart is empty.");
       return;
     }
+    if (couponDraftNeedsApply(couponDraft, appliedCoupon)) {
+      setPayError("Apply or remove the coupon before paying.");
+      return;
+    }
     if (
       !isCheckoutQuoteReady({
         hasQuote: Boolean(quoteQuery.data),
@@ -133,7 +171,11 @@ export function CheckoutView() {
         isFetching: quoteQuery.isFetching,
       })
     ) {
-      setPayError("Wait for the server shipping quote before paying.");
+      setPayError("Wait for the server total before paying.");
+      return;
+    }
+    if (quoteQuery.data && !quoteMatchesAppliedCoupon(quoteQuery.data, appliedCoupon)) {
+      setPayError("Coupon totals changed. Review the discount, then pay again.");
       return;
     }
 
@@ -159,33 +201,32 @@ export function CheckoutView() {
       }
 
       const payloadItems = checkoutItemsPayload(validated.items);
-      const fingerprint = checkoutQuoteFingerprint(address, payloadItems);
+      const fingerprint = checkoutQuoteFingerprint(address, payloadItems, appliedCoupon);
       // Re-quote after cart and address refresh so Snap cannot open on a stale displayed total.
       const freshQuote = await queryClient.fetchQuery({
         queryKey: checkoutKeys.quote(address.id, fingerprint),
-        queryFn: () =>
-          quoteCheckout({
-            address_id: address.id,
-            items: payloadItems,
-          }),
+        queryFn: () => quoteCheckout(checkoutRequestPayload(address.id, payloadItems, appliedCoupon)),
         staleTime: 0,
       });
 
-      if (!quoteQuery.data || !checkoutMoneyMatches(quoteQuery.data, freshQuote)) {
-        setPayMessage("Shipping totals changed. Review the new amount, then pay again.");
+      if (
+        !quoteQuery.data ||
+        !checkoutMoneyMatches(quoteQuery.data, freshQuote) ||
+        !quoteMatchesAppliedCoupon(freshQuote, appliedCoupon)
+      ) {
+        setPayMessage("Checkout totals changed. Review the new amount, then pay again.");
         return;
       }
 
-      // Send only the address and size lines. Shipping and totals are priced again on checkout.
-      const result = await checkoutMutation.mutateAsync({
-        address_id: address.id,
-        items: payloadItems,
-      });
+      // Send only the address, size lines, and coupon code. Totals are priced again on checkout.
+      const result = await checkoutMutation.mutateAsync(
+        checkoutRequestPayload(address.id, payloadItems, appliedCoupon),
+      );
 
       // Order + stock reservation already exist server-side — clear cart even if Snap is closed/retried from /account/orders.
       clearCart();
 
-      if (!checkoutMoneyMatches(freshQuote, result)) {
+      if (!checkoutMoneyMatches(freshQuote, result) || !quoteMatchesAppliedCoupon(result, appliedCoupon)) {
         setPayError(
           `Order ${result.order_number} was created with an updated total. Continue payment from Orders after reviewing the charged amount.`,
         );
@@ -225,6 +266,18 @@ export function CheckoutView() {
     isError: quoteQuery.isError,
     isFetching: quoteQuery.isFetching,
   });
+  const couponStatus = couponQuoteStatus({
+    applied: appliedCoupon,
+    hasAddress: Boolean(selectedAddress),
+    isFetching: quoteQuery.isFetching,
+    isError: quoteQuery.isError,
+    quote: quoteQuery.data,
+  });
+  const couponError =
+    couponFieldError ??
+    (couponStatus === "rejected"
+      ? getErrorMessage(quoteQuery.error, "Coupon cannot be applied")
+      : null);
   const busy = checkoutMutation.isPending || validating || paying || quoteQuery.isFetching;
 
   return (
@@ -295,30 +348,53 @@ export function CheckoutView() {
           </ul>
         )}
 
+        {items.length > 0 ? (
+          <CheckoutCouponField
+            draft={couponDraft}
+            appliedCode={appliedCoupon}
+            status={couponStatus}
+            error={couponError}
+            disabled={busy}
+            onDraftChange={(value) => {
+              setCouponDraft(value);
+              setCouponFieldError(null);
+            }}
+            onApply={applyCoupon}
+            onRemove={removeCoupon}
+          />
+        ) : null}
+
         {!addressId && items.length > 0 ? (
           <p className="text-sm text-muted-foreground">
-            Select a shipping address to calculate shipping and the payable total.
+            Select a shipping address to calculate shipping, coupon discount, and the payable total.
           </p>
         ) : null}
         {quoting ? (
           <p className="text-sm text-muted-foreground" role="status">
-            Calculating shipping…
+            Calculating totals…
           </p>
         ) : null}
         {refreshingQuote ? (
           <p className="text-sm text-muted-foreground" role="status">
-            Updating shipping…
+            Updating totals…
           </p>
         ) : null}
         {quoteQuery.isError ? (
           <p className="text-sm text-destructive" role="alert">
-            {getErrorMessage(quoteQuery.error, "Unable to quote shipping for this address")}
+            {getErrorMessage(
+              quoteQuery.error,
+              appliedCoupon
+                ? "Coupon cannot be applied"
+                : "Unable to quote shipping for this address",
+            )}
           </p>
         ) : null}
-        {quoteQuery.data && !quoting ? (
+        {quoteQuery.data && !quoting && !quoteQuery.isError ? (
           <OrderMoneySummary
             items_subtotal={quoteQuery.data.items_subtotal}
             shipping_fee={quoteQuery.data.shipping_fee}
+            discount_amount={quoteQuery.data.discount_amount}
+            coupon_code={quoteQuery.data.coupon_code}
             total_amount={quoteQuery.data.total_amount}
             city={quoteQuery.data.city}
           />
@@ -341,7 +417,13 @@ export function CheckoutView() {
         <Button
           type="button"
           size="lg"
-          disabled={busy || items.length === 0 || !selectedAddress || !quoteReady}
+          disabled={
+            busy ||
+            items.length === 0 ||
+            !selectedAddress ||
+            !quoteReady ||
+            couponDraftNeedsApply(couponDraft, appliedCoupon)
+          }
           onClick={() => {
             void onPay();
           }}

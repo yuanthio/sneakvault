@@ -86,6 +86,8 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
           <OrderMoneySummary
             items_subtotal={order.items_subtotal}
             shipping_fee={order.shipping_fee}
+            discount_amount={order.discount_amount}
+            coupon_code={order.coupon_code}
             total_amount={order.total_amount}
             city={order.shipping_address.city}
             className="space-y-2 border border-border bg-white p-6 text-sm"

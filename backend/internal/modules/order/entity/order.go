@@ -76,6 +76,8 @@ type Order struct {
 	ShippingAddressSnapshot ShippingAddressSnapshot
 	ItemsSubtotal           int64
 	ShippingFee             int64
+	DiscountAmount          int64
+	CouponCode              string
 	TotalAmount             int64
 	Status                  Status
 	SnapToken               string
@@ -163,7 +165,37 @@ func AddMoney(left, right int64) (int64, bool) {
 	return left + right, true
 }
 
-// OrderTotal is the Midtrans charge: product subtotal plus shipping.
-func OrderTotal(itemsSubtotal, shippingFee int64) (int64, bool) {
-	return AddMoney(itemsSubtotal, shippingFee)
+// MinPayableTotal is the smallest Midtrans charge. Snap rejects a zero gross amount.
+const MinPayableTotal int64 = 1
+
+// OrderTotal is the Midtrans charge: product subtotal minus discount, plus shipping.
+// Shipping is never reduced by a coupon.
+func OrderTotal(itemsSubtotal, discountAmount, shippingFee int64) (int64, bool) {
+	if itemsSubtotal < 0 || discountAmount < 0 || shippingFee < 0 {
+		return 0, false
+	}
+	if discountAmount > itemsSubtotal {
+		return 0, false
+	}
+	return AddMoney(itemsSubtotal-discountAmount, shippingFee)
+}
+
+// CapDiscountForMinPayable keeps at least MinPayableTotal after a coupon.
+// Shipping stays unchanged; only the product discount is reduced when needed.
+func CapDiscountForMinPayable(itemsSubtotal, discountAmount, shippingFee int64) int64 {
+	if discountAmount <= 0 {
+		return 0
+	}
+	gross, ok := AddMoney(itemsSubtotal, shippingFee)
+	if !ok || gross <= MinPayableTotal {
+		return 0
+	}
+	maxDiscount := gross - MinPayableTotal
+	if maxDiscount > itemsSubtotal {
+		maxDiscount = itemsSubtotal
+	}
+	if discountAmount > maxDiscount {
+		return maxDiscount
+	}
+	return discountAmount
 }

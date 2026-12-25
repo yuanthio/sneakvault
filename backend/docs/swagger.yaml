@@ -47,6 +47,36 @@ definitions:
     - size
     - sku
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_coupon_dto.UpsertCouponRequest:
+    properties:
+      code:
+        type: string
+      discount_type:
+        type: string
+      discount_value:
+        type: integer
+      ends_at:
+        type: string
+      is_active:
+        type: boolean
+      max_discount:
+        type: integer
+      min_subtotal:
+        type: integer
+      per_user_limit:
+        type: integer
+      starts_at:
+        type: string
+      usage_limit:
+        type: integer
+    required:
+    - code
+    - discount_type
+    - discount_value
+    - ends_at
+    - per_user_limit
+    - starts_at
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_member_dto.ChangePasswordRequest:
     properties:
       current_password:
@@ -209,6 +239,8 @@ definitions:
     properties:
       address_id:
         type: string
+      coupon_code:
+        type: string
       items:
         items:
           $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CheckoutItemRequest'
@@ -308,9 +340,9 @@ info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
     member account, order fulfillment, in-app notifications, payment reconciliation,
-    password recovery, product reviews, and shipping rates).
+    password recovery, product reviews, shipping rates, and coupons).
   title: SneakVault API
-  version: 0.16.0
+  version: 0.17.0
 paths:
   /addresses:
     get:
@@ -581,6 +613,128 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a footwear category
+      tags:
+      - admin
+  /admin/coupons:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List coupons
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Coupon payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_coupon_dto.UpsertCouponRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Create a coupon
+      tags:
+      - admin
+  /admin/coupons/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Coupon ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Coupon payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_coupon_dto.UpsertCouponRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Update a coupon
       tags:
       - admin
   /admin/dashboard:
@@ -1600,7 +1754,8 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Checkout cart, apply backend shipping, and create Midtrans Snap payment
+      summary: Checkout cart, apply backend shipping and coupon, and create Midtrans
+        Snap payment
       tags:
       - orders
   /checkout/quote:
@@ -1639,7 +1794,7 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Quote checkout subtotal, shipping, and total
+      summary: Quote checkout subtotal, coupon discount, shipping, and total
       tags:
       - orders
   /health:

@@ -23,7 +23,7 @@ func NewShippingHandler(orders *service.OrderService, rates *service.ShippingRat
 }
 
 // Quote godoc
-// @Summary Quote checkout subtotal, shipping, and total
+// @Summary Quote checkout subtotal, coupon discount, shipping, and total
 // @Tags orders
 // @Security BearerAuth
 // @Accept json

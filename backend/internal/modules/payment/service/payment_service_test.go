@@ -560,4 +560,56 @@ func TestGrossAmountMatches(t *testing.T) {
 	}
 }
 
+type memoryCouponRestorer struct {
+	restored []uuid.UUID
+}
+
+func (m *memoryCouponRestorer) RestoreOrder(_ context.Context, orderID uuid.UUID) error {
+	m.restored = append(m.restored, orderID)
+	return nil
+}
+
+func TestHandleMidtransNotificationExpireRestoresCouponOnce(t *testing.T) {
+	t.Parallel()
+	orders, _, orderNumber := seedPendingOrder(150_000)
+	restorer := &memoryCouponRestorer{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+	svc.SetCoupons(restorer)
+
+	note := paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "202", GrossAmount: "150000",
+		SignatureKey: "ok", TransactionStatus: "expire",
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if len(restorer.restored) != 1 {
+		t.Fatalf("restored=%v", restorer.restored)
+	}
+	if err := svc.HandleMidtransNotification(context.Background(), note); err != nil {
+		t.Fatalf("duplicate expire: %v", err)
+	}
+	if len(restorer.restored) != 1 {
+		t.Fatalf("duplicate restore detected: %v", restorer.restored)
+	}
+}
+
+func TestHandleMidtransNotificationPaidDoesNotRestoreCoupon(t *testing.T) {
+	t.Parallel()
+	orders, _, orderNumber := seedPendingOrder(200_000)
+	restorer := &memoryCouponRestorer{}
+	svc := NewPaymentService(nil, fakeVerifier{ok: true}, orders, &memoryStock{}, passthroughTX{}, zerolog.Nop())
+	svc.SetCoupons(restorer)
+
+	if err := svc.HandleMidtransNotification(context.Background(), paymentdto.MidtransNotification{
+		OrderID: orderNumber, StatusCode: "200", GrossAmount: "200000.00",
+		SignatureKey: "ok", TransactionStatus: "settlement", PaymentType: "qris",
+	}); err != nil {
+		t.Fatalf("settlement: %v", err)
+	}
+	if len(restorer.restored) != 0 {
+		t.Fatalf("paid order must keep coupon usage, restored=%v", restorer.restored)
+	}
+}
+
 var _ catalogcontracts.StockReserver = (*memoryStock)(nil)

@@ -8,7 +8,9 @@ import type {
   AdminDashboard,
   AdminProductDetail,
   AdminProductListItem,
+  Coupon,
   ShippingRate,
+  UpsertCouponPayload,
   UpsertShippingRatePayload,
 } from "./types";
 
@@ -169,4 +171,22 @@ export async function updateAdminShippingRate(
 
 export async function deleteAdminShippingRate(id: string): Promise<void> {
   await api.delete(`/admin/shipping-rates/${encodeURIComponent(id)}`);
+}
+
+export async function listAdminCoupons(): Promise<Coupon[]> {
+  const { data } = await api.get<ApiSuccess<Coupon[]>>("/admin/coupons");
+  return data.data;
+}
+
+export async function createAdminCoupon(payload: UpsertCouponPayload): Promise<Coupon> {
+  const { data } = await api.post<ApiSuccess<Coupon>>("/admin/coupons", payload);
+  return data.data;
+}
+
+export async function updateAdminCoupon(id: string, payload: UpsertCouponPayload): Promise<Coupon> {
+  const { data } = await api.put<ApiSuccess<Coupon>>(
+    `/admin/coupons/${encodeURIComponent(id)}`,
+    payload,
+  );
+  return data.data;
 }

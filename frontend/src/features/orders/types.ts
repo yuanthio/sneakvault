@@ -49,6 +49,8 @@ export type OrderDetail = {
   status: string;
   items_subtotal: number;
   shipping_fee: number;
+  discount_amount: number;
+  coupon_code?: string;
   total_amount: number;
   payment_type?: string;
   snap_token?: string;

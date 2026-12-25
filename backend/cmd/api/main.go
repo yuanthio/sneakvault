@@ -18,6 +18,9 @@ import (
 	cataloghandler "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/handler"
 	catalogrepo "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/repository"
 	catalogservice "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/service"
+	couponhandler "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/handler"
+	couponrepo "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/repository"
+	couponservice "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/service"
 	memberhandler "github.com/yuanthio/sneakvault/backend/internal/modules/member/handler"
 	memberrepo "github.com/yuanthio/sneakvault/backend/internal/modules/member/repository"
 	memberservice "github.com/yuanthio/sneakvault/backend/internal/modules/member/service"
@@ -47,8 +50,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.16.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, and shipping rates).
+// @version 0.17.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, and coupons).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -112,6 +115,9 @@ func main() {
 
 	orderRepository := orderrepo.NewOrderRepository(pg)
 	shippingRateRepository := orderrepo.NewShippingRateRepository(pg)
+	couponRepository := couponrepo.NewCouponRepository(pg)
+	couponService := couponservice.NewCouponService(couponRepository)
+	couponHTTPHandler := couponhandler.NewCouponHandler(couponService)
 	notificationService.SetRecovery(orderrepo.NewMemberOrderReader(orderRepository), log)
 	paymentService := paymentservice.NewPaymentService(
 		paymentGateway,
@@ -123,6 +129,7 @@ func main() {
 	)
 	paymentService.SetNotifier(notificationService)
 	paymentService.SetLocker(rdb)
+	paymentService.SetCoupons(couponService)
 	orderService := orderservice.NewOrderService(
 		orderRepository,
 		addressRepo,
@@ -136,6 +143,7 @@ func main() {
 		log,
 	)
 	orderService.SetNotifier(notificationService)
+	orderService.SetCoupons(couponService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
 	shippingRateService := orderservice.NewShippingRateService(shippingRateRepository, pg)
 	shippingHTTPHandler := orderhandler.NewShippingHandler(orderService, shippingRateService)
@@ -191,6 +199,7 @@ func main() {
 	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	reviewhandler.RegisterRoutes(v1, reviewHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	couponhandler.RegisterAdminRoutes(v1, couponHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -271,7 +280,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.16.0-phase16",
+			"version": "0.17.0-phase17",
 			"checks":  checks,
 		}
 		if !healthy {

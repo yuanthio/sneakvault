@@ -37,8 +37,109 @@ export const shippingRateSchema = z.object({
   is_default: z.boolean(),
 });
 
+const wholeNumber = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .regex(/^\d+$/, `${label} must be a whole number`);
+
+const optionalWholeNumber = (label: string) =>
+  z
+    .string()
+    .trim()
+    .refine((value) => value === "" || /^\d+$/.test(value), `${label} must be a whole number`);
+
+const datetimeLocal = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/, `${label} is invalid`);
+
+export const couponSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(3, "Code must be 3 to 40 characters")
+      .max(40, "Code must be 3 to 40 characters")
+      .regex(/^[A-Za-z0-9_-]+$/, "Code may contain letters, numbers, hyphen, or underscore"),
+    discount_type: z.enum(["PERCENT", "FIXED"]),
+    discount_value: wholeNumber("Discount value"),
+    min_subtotal: wholeNumber("Minimum subtotal"),
+    max_discount: optionalWholeNumber("Maximum discount"),
+    usage_limit: optionalWholeNumber("Usage limit"),
+    per_user_limit: wholeNumber("Per-member limit"),
+    starts_at: datetimeLocal("Start time"),
+    ends_at: datetimeLocal("End time"),
+    is_active: z.boolean(),
+  })
+  .superRefine((values, ctx) => {
+    const discountValue = Number(values.discount_value);
+    const minSubtotal = Number(values.min_subtotal);
+    const perUserLimit = Number(values.per_user_limit);
+    const maxDiscount = values.max_discount === "" ? null : Number(values.max_discount);
+    const usageLimit = values.usage_limit === "" ? null : Number(values.usage_limit);
+
+    if (discountValue < 1 || discountValue > 500_000_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["discount_value"],
+        message: "Discount value must be between 1 and 500000000",
+      });
+    }
+    if (values.discount_type === "PERCENT" && discountValue > 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["discount_value"],
+        message: "Percent discount must be between 1 and 100",
+      });
+    }
+    if (minSubtotal > 500_000_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["min_subtotal"],
+        message: "Minimum subtotal must be between 0 and 500000000",
+      });
+    }
+    if (maxDiscount !== null && (maxDiscount < 1 || maxDiscount > 500_000_000)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["max_discount"],
+        message: "Maximum discount must be between 1 and 500000000",
+      });
+    }
+    if (usageLimit !== null && (usageLimit < 1 || usageLimit > 1_000_000)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["usage_limit"],
+        message: "Usage limit must be between 1 and 1000000",
+      });
+    }
+    if (perUserLimit < 1 || perUserLimit > 1_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["per_user_limit"],
+        message: "Per-member limit must be between 1 and 1000",
+      });
+    }
+    if (values.starts_at && values.ends_at) {
+      const startsAt = new Date(values.starts_at).getTime();
+      const endsAt = new Date(values.ends_at).getTime();
+      if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ends_at"],
+          message: "End time must be after the start time",
+        });
+      }
+    }
+  });
+
 export type CategoryValues = z.infer<typeof categorySchema>;
 export type ProductValues = z.infer<typeof productSchema>;
 export type VariantValues = z.infer<typeof variantSchema>;
 export type ShippingRateFormValues = z.input<typeof shippingRateSchema>;
 export type ShippingRateValues = z.output<typeof shippingRateSchema>;
+export type CouponFormValues = z.infer<typeof couponSchema>;

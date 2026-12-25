@@ -10,6 +10,7 @@ describe("ADMIN_NAV_ITEMS", () => {
       "/admin/products",
       "/admin/orders",
       "/admin/shipping",
+      "/admin/coupons",
       "/admin/reviews",
     ]);
   });
@@ -35,6 +36,7 @@ describe("getAdminPageTitle", () => {
     expect(getAdminPageTitle("/admin/products")).toBe("Products");
     expect(getAdminPageTitle("/admin/orders")).toBe("Orders");
     expect(getAdminPageTitle("/admin/shipping")).toBe("Shipping");
+    expect(getAdminPageTitle("/admin/coupons")).toBe("Coupons");
     expect(getAdminPageTitle("/admin/reviews")).toBe("Reviews");
   });
 

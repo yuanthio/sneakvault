@@ -1,6 +1,6 @@
 "use client";
 
-import { ChatTeardropText, Package, Receipt, SquaresFour, Tag, Truck, X } from "@phosphor-icons/react";
+import { ChatTeardropText, Package, Receipt, SquaresFour, Tag, Ticket, Truck, X } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -14,6 +14,7 @@ const NAV_ICONS = {
   "/admin/products": Package,
   "/admin/orders": Receipt,
   "/admin/shipping": Truck,
+  "/admin/coupons": Ticket,
   "/admin/reviews": ChatTeardropText,
 } as const;
 

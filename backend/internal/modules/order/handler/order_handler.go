@@ -22,7 +22,7 @@ func NewOrderHandler(orders *service.OrderService) *OrderHandler {
 }
 
 // Checkout godoc
-// @Summary Checkout cart, apply backend shipping, and create Midtrans Snap payment
+// @Summary Checkout cart, apply backend shipping and coupon, and create Midtrans Snap payment
 // @Tags orders
 // @Security BearerAuth
 // @Accept json

@@ -57,6 +57,8 @@ type OrderDetail struct {
 	Status                  string                         `json:"status"`
 	ItemsSubtotal           int64                          `json:"items_subtotal"`
 	ShippingFee             int64                          `json:"shipping_fee"`
+	DiscountAmount          int64                          `json:"discount_amount"`
+	CouponCode              string                         `json:"coupon_code,omitempty"`
 	TotalAmount             int64                          `json:"total_amount"`
 	PaymentType             string                         `json:"payment_type,omitempty"`
 	SnapToken               string                         `json:"snap_token,omitempty"`
@@ -109,6 +111,8 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 		Status:                  string(order.Status),
 		ItemsSubtotal:           itemsSubtotal,
 		ShippingFee:             shippingFee,
+		DiscountAmount:          order.DiscountAmount,
+		CouponCode:              order.CouponCode,
 		TotalAmount:             order.TotalAmount,
 		PaymentType:             order.PaymentType,
 		ShippingAddressSnapshot: order.ShippingAddressSnapshot,

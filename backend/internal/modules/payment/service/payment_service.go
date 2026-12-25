@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	couponcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/contracts"
 	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
@@ -45,6 +46,7 @@ type PaymentService struct {
 	verifier midtrans.SignatureVerifier
 	orders   orderrepo.OrderRepository
 	stock    catalogcontracts.StockReserver
+	coupons  couponcontracts.CouponRestorer
 	notifier notificationcontracts.OrderStatusNotifier
 	locker   ReconcileLocker
 	tx       postgres.TransactionManager
@@ -62,6 +64,11 @@ func (s *PaymentService) SetNotifier(notifier notificationcontracts.OrderStatusN
 // SetLocker attaches the Redis lock used by the periodic reconciliation job.
 func (s *PaymentService) SetLocker(locker ReconcileLocker) {
 	s.locker = locker
+}
+
+// SetCoupons attaches coupon usage restoration for cancelled, expired, or failed orders.
+func (s *PaymentService) SetCoupons(coupons couponcontracts.CouponRestorer) {
+	s.coupons = coupons
 }
 
 // notifyOrderStatus records a member notification after the payment status is committed.
@@ -236,6 +243,11 @@ func (s *PaymentService) applyPaymentTransition(ctx context.Context, change paym
 		if releaseStock {
 			for _, item := range order.Items {
 				if err := s.stock.ReleaseStock(txCtx, item.ProductVariantID, item.Quantity); err != nil {
+					return err
+				}
+			}
+			if s.coupons != nil {
+				if err := s.coupons.RestoreOrder(txCtx, order.ID); err != nil {
 					return err
 				}
 			}

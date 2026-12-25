@@ -38,9 +38,11 @@ func ToShippingRateResponse(rate entity.ShippingRate) ShippingRateResponse {
 
 // CheckoutQuoteResponse is the priced cart without creating an order.
 type CheckoutQuoteResponse struct {
-	ItemsSubtotal int64                  `json:"items_subtotal"`
-	ShippingFee   int64                  `json:"shipping_fee"`
-	TotalAmount   int64                  `json:"total_amount"`
-	City          string                 `json:"city"`
-	Items         []CheckoutItemResponse `json:"items"`
+	ItemsSubtotal  int64                  `json:"items_subtotal"`
+	ShippingFee    int64                  `json:"shipping_fee"`
+	DiscountAmount int64                  `json:"discount_amount"`
+	CouponCode     string                 `json:"coupon_code,omitempty"`
+	TotalAmount    int64                  `json:"total_amount"`
+	City           string                 `json:"city"`
+	Items          []CheckoutItemResponse `json:"items"`
 }

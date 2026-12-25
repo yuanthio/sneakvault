@@ -5,8 +5,9 @@ import "github.com/google/uuid"
 // CheckoutRequest is the member cart payload for POST /checkout.
 // Client-sent prices are intentionally absent — totals come from the database.
 type CheckoutRequest struct {
-	AddressID uuid.UUID             `json:"address_id" binding:"required"`
-	Items     []CheckoutItemRequest `json:"items" binding:"required,min=1,dive"`
+	AddressID  uuid.UUID             `json:"address_id" binding:"required"`
+	Items      []CheckoutItemRequest `json:"items" binding:"required,min=1,dive"`
+	CouponCode string                `json:"coupon_code"`
 }
 
 // CheckoutItemRequest identifies a shoe size variant and desired quantity.
@@ -21,6 +22,8 @@ type CheckoutResponse struct {
 	Status          string                 `json:"status"`
 	ItemsSubtotal   int64                  `json:"items_subtotal"`
 	ShippingFee     int64                  `json:"shipping_fee"`
+	DiscountAmount  int64                  `json:"discount_amount"`
+	CouponCode      string                 `json:"coupon_code,omitempty"`
 	TotalAmount     int64                  `json:"total_amount"`
 	SnapToken       string                 `json:"snap_token"`
 	SnapRedirectURL string                 `json:"snap_redirect_url"`
