@@ -50,8 +50,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.17.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, and coupons).
+// @version 0.18.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, and admin reports).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -280,7 +280,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.17.0-phase17",
+			"version": "0.18.0-phase18",
 			"checks":  checks,
 		}
 		if !healthy {

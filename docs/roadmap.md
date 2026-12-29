@@ -450,17 +450,17 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Admin melihat omzet dan produk yang bergerak pada rentang tanggal. Kerjakan backend dulu, lalu frontend.
 
 ### 18A — Backend (`backend/internal/modules/order`)
-- [ ] Implementasikan `GET /api/v1/admin/reports` dengan filter tanggal mulai dan akhir.
-- [ ] Omzet hanya dari order `PAID`, `PROCESSING`, `SHIPPED`, dan `DELIVERED`.
-- [ ] Kembalikan jumlah order dibayar, produk terlaris, dan ukuran yang paling sering habis.
-- [ ] Tolak akses member dan guest.
-- [ ] Perbarui Swagger.
-- [ ] Unit test rentang tanggal, status yang masuk omzet, dan penolakan akses non-admin.
+- [x] Implementasikan `GET /api/v1/admin/reports` dengan filter tanggal mulai dan akhir.
+- [x] Omzet hanya dari order `PAID`, `PROCESSING`, `SHIPPED`, dan `DELIVERED`.
+- [x] Kembalikan jumlah order dibayar, produk terlaris, dan ukuran yang paling sering habis.
+- [x] Tolak akses member dan guest.
+- [x] Perbarui Swagger.
+- [x] Unit test rentang tanggal, status yang masuk omzet, dan penolakan akses non-admin.
 
 ### 18B — Frontend (`frontend/src/features/admin`)
-- [ ] Tambah menu Reports di shell admin.
-- [ ] Tampilkan filter tanggal, kartu omzet, daftar produk terlaris, dan ukuran yang sering habis.
-- [ ] Unit test helper rentang tanggal laporan.
-- [ ] Verifikasi di browser: admin melihat laporan, member ditolak dari `/admin/reports`, dan order yang belum dibayar tidak masuk omzet.
+- [x] Tambah menu Reports di shell admin.
+- [x] Tampilkan filter tanggal, kartu omzet, daftar produk terlaris, dan ukuran yang sering habis.
+- [x] Unit test helper rentang tanggal laporan.
+- [x] Verifikasi di browser: admin melihat laporan, member ditolak dari `/admin/reports`, dan order yang belum dibayar tidak masuk omzet.
 
-**Catatan Fase 18:** laporan hanya membaca data. Jangan mengubah status order atau stok dari halaman ini.
+**Catatan Fase 18:** laporan hanya membaca data. Jangan mengubah status order atau stok dari halaman ini. Omzet memakai `total_amount` dan wajib bisa dicocokkan lewat subtotal, diskon, dan ongkir. Produk terlaris memakai `line_subtotal` sebelum diskon. Ukuran yang sering habis memakai jumlah terjual pada order berbayar, bukan stok saat ini. Nama produk dan ukuran memakai snapshot order.

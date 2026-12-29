@@ -19,6 +19,7 @@ import {
   getAdminDashboard,
   getAdminOrder,
   getAdminProduct,
+  getAdminReport,
   listAdminCoupons,
   listAdminOrders,
   listAdminProducts,
@@ -35,6 +36,7 @@ import {
 } from "./api";
 import type { UpsertCouponPayload, UpsertShippingRatePayload } from "./types";
 import type { AdminOrderFilters } from "./order-filters";
+import type { ReportDateRange } from "./reports";
 
 export const adminKeys = {
   products: (page: number) => ["admin", "products", page] as const,
@@ -45,6 +47,7 @@ export const adminKeys = {
   categories: ["admin", "categories"] as const,
   shippingRates: ["admin", "shipping-rates"] as const,
   coupons: ["admin", "coupons"] as const,
+  report: (range: ReportDateRange) => ["admin", "reports", range.startDate, range.endDate] as const,
 };
 
 function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>) {
@@ -334,5 +337,15 @@ export function useUpdateCouponMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.coupons });
     },
+  });
+}
+
+export function useAdminReportQuery(range: ReportDateRange | null, enabled: boolean) {
+  return useQuery({
+    queryKey: range ? adminKeys.report(range) : ["admin", "reports", "idle"],
+    queryFn: () => getAdminReport(range as ReportDateRange),
+    enabled: enabled && range !== null,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }

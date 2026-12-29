@@ -12,6 +12,7 @@ describe("ADMIN_NAV_ITEMS", () => {
       "/admin/shipping",
       "/admin/coupons",
       "/admin/reviews",
+      "/admin/reports",
     ]);
   });
 });
@@ -38,6 +39,7 @@ describe("getAdminPageTitle", () => {
     expect(getAdminPageTitle("/admin/shipping")).toBe("Shipping");
     expect(getAdminPageTitle("/admin/coupons")).toBe("Coupons");
     expect(getAdminPageTitle("/admin/reviews")).toBe("Reviews");
+    expect(getAdminPageTitle("/admin/reports")).toBe("Reports");
   });
 
   it("uses Product for a product detail route", () => {

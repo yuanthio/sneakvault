@@ -24,6 +24,16 @@ import (
 type memoryOrderRepo struct {
 	orders         map[uuid.UUID]*entity.Order
 	failSnapUpdate bool
+	reportVariants map[uuid.UUID]reportVariant
+}
+
+type reportVariant struct {
+	productID   uuid.UUID
+	productName string
+	productSlug string
+	size        string
+	sku         string
+	stock       int
 }
 
 func newMemoryOrderRepo() *memoryOrderRepo {
@@ -190,6 +200,146 @@ func (r *memoryOrderRepo) CountByStatus(_ context.Context) (map[entity.Status]in
 		counts[order.Status]++
 	}
 	return counts, nil
+}
+
+func (r *memoryOrderRepo) ReportSales(_ context.Context, from, to time.Time, statuses []string, limit int) (*repository.SalesReport, error) {
+	allowed := make(map[string]struct{}, len(statuses))
+	for _, status := range statuses {
+		allowed[status] = struct{}{}
+	}
+
+	report := &repository.SalesReport{
+		TopProducts:  make([]repository.ProductSale, 0),
+		SoldOutSizes: make([]repository.SoldOutSize, 0),
+	}
+	productQty := map[uuid.UUID]int64{}
+	productMoney := map[uuid.UUID]int64{}
+	productName := map[uuid.UUID]string{}
+	productSlug := map[uuid.UUID]string{}
+	productPaidAt := map[uuid.UUID]time.Time{}
+	sizeQty := map[uuid.UUID]int64{}
+	sizeOrders := map[uuid.UUID]map[uuid.UUID]struct{}{}
+	sizeName := map[uuid.UUID]string{}
+	sizeValue := map[uuid.UUID]string{}
+	sizeProductID := map[uuid.UUID]uuid.UUID{}
+	sizeSlug := map[uuid.UUID]string{}
+	sizePaidAt := map[uuid.UUID]time.Time{}
+
+	for _, order := range r.orders {
+		if _, ok := allowed[string(order.Status)]; !ok || order.PaidAt == nil {
+			continue
+		}
+		paidAt := order.PaidAt.UTC()
+		if paidAt.Before(from) || !paidAt.Before(to) {
+			continue
+		}
+		report.Revenue += order.TotalAmount
+		report.ItemsSubtotal += order.ItemsSubtotal
+		report.DiscountAmount += order.DiscountAmount
+		report.ShippingFee += order.ShippingFee
+		report.PaidOrderCount++
+		for _, item := range order.Items {
+			variant, ok := r.reportVariants[item.ProductVariantID]
+			productID := item.ProductID
+			if productID == uuid.Nil && ok {
+				productID = variant.productID
+			}
+			if productID == uuid.Nil {
+				continue
+			}
+			name := item.ProductNameSnapshot
+			if name == "" && ok {
+				name = variant.productName
+			}
+			slug := item.ProductSlug
+			if slug == "" && ok {
+				slug = variant.productSlug
+			}
+			size := item.SizeSnapshot
+			if size == "" && ok {
+				size = variant.size
+			}
+			productQty[productID] += int64(item.Quantity)
+			productMoney[productID] += item.Subtotal
+			if _, seen := productPaidAt[productID]; !seen || !paidAt.Before(productPaidAt[productID]) {
+				productName[productID] = name
+				productSlug[productID] = slug
+				productPaidAt[productID] = paidAt
+			}
+			sizeQty[item.ProductVariantID] += int64(item.Quantity)
+			if sizeOrders[item.ProductVariantID] == nil {
+				sizeOrders[item.ProductVariantID] = map[uuid.UUID]struct{}{}
+			}
+			sizeOrders[item.ProductVariantID][order.ID] = struct{}{}
+			if _, seen := sizePaidAt[item.ProductVariantID]; !seen || !paidAt.Before(sizePaidAt[item.ProductVariantID]) {
+				sizeName[item.ProductVariantID] = name
+				sizeValue[item.ProductVariantID] = size
+				sizeProductID[item.ProductVariantID] = productID
+				sizeSlug[item.ProductVariantID] = slug
+				sizePaidAt[item.ProductVariantID] = paidAt
+			}
+		}
+	}
+
+	for productID, qty := range productQty {
+		report.TopProducts = append(report.TopProducts, repository.ProductSale{
+			ProductID:    productID,
+			ProductName:  productName[productID],
+			ProductSlug:  productSlug[productID],
+			SoldQuantity: qty,
+			LineSubtotal: productMoney[productID],
+		})
+	}
+	sortProductSales(report.TopProducts)
+	if limit > 0 && len(report.TopProducts) > limit {
+		report.TopProducts = report.TopProducts[:limit]
+	}
+
+	for variantID, qty := range sizeQty {
+		variant := r.reportVariants[variantID]
+		report.SoldOutSizes = append(report.SoldOutSizes, repository.SoldOutSize{
+			ProductID:    sizeProductID[variantID],
+			ProductName:  sizeName[variantID],
+			ProductSlug:  sizeSlug[variantID],
+			VariantID:    variantID,
+			Size:         sizeValue[variantID],
+			SKU:          variant.sku,
+			SoldQuantity: qty,
+			OrderCount:   int64(len(sizeOrders[variantID])),
+		})
+	}
+	sortSoldOutSizes(report.SoldOutSizes)
+	if limit > 0 && len(report.SoldOutSizes) > limit {
+		report.SoldOutSizes = report.SoldOutSizes[:limit]
+	}
+	return report, nil
+}
+
+func sortProductSales(items []repository.ProductSale) {
+	for i := 0; i < len(items); i++ {
+		for j := i + 1; j < len(items); j++ {
+			left, right := items[i], items[j]
+			if right.SoldQuantity > left.SoldQuantity ||
+				(right.SoldQuantity == left.SoldQuantity && right.LineSubtotal > left.LineSubtotal) ||
+				(right.SoldQuantity == left.SoldQuantity && right.LineSubtotal == left.LineSubtotal && right.ProductName < left.ProductName) {
+				items[i], items[j] = items[j], items[i]
+			}
+		}
+	}
+}
+
+func sortSoldOutSizes(items []repository.SoldOutSize) {
+	for i := 0; i < len(items); i++ {
+		for j := i + 1; j < len(items); j++ {
+			left, right := items[i], items[j]
+			if right.SoldQuantity > left.SoldQuantity ||
+				(right.SoldQuantity == left.SoldQuantity && right.OrderCount > left.OrderCount) ||
+				(right.SoldQuantity == left.SoldQuantity && right.OrderCount == left.OrderCount && right.ProductName < left.ProductName) ||
+				(right.SoldQuantity == left.SoldQuantity && right.OrderCount == left.OrderCount && right.ProductName == left.ProductName && right.Size < left.Size) {
+				items[i], items[j] = items[j], items[i]
+			}
+		}
+	}
 }
 
 func paginateOrders(orders []entity.Order, limit, offset int) []entity.Order {

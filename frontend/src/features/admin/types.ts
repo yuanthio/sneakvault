@@ -70,4 +70,35 @@ export type UpsertCouponPayload = {
   is_active: boolean;
 };
 
+export type ReportProductSale = {
+  product_id: string;
+  product_name: string;
+  product_slug: string;
+  sold_quantity: number;
+  line_subtotal: number;
+};
+
+export type ReportSoldOutSize = {
+  product_id: string;
+  product_name: string;
+  product_slug: string;
+  variant_id: string;
+  size: string;
+  sku: string;
+  sold_quantity: number;
+  order_count: number;
+};
+
+export type AdminReport = {
+  start_date: string;
+  end_date: string;
+  revenue: number;
+  items_subtotal: number;
+  discount_amount: number;
+  shipping_fee: number;
+  paid_order_count: number;
+  top_products: ReportProductSale[];
+  sold_out_sizes: ReportSoldOutSize[];
+};
+
 export type { Category, OrderDetail, OrderSummary };

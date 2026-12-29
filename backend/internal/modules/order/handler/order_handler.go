@@ -226,3 +226,28 @@ func (h *OrderHandler) Dashboard(c *gin.Context) {
 	}
 	response.OK(c, payload)
 }
+
+// Report godoc
+// @Summary Admin sales report for a store-calendar date range
+// @Description Revenue is paid total_amount and equals items_subtotal - discount_amount + shipping_fee. Top product line_subtotal is pre-coupon. Sold-out sizes rank paid quantity and do not use current stock. Product names come from order snapshots.
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Param start_date query string true "Inclusive start date YYYY-MM-DD in Asia/Jakarta"
+// @Param end_date query string true "Inclusive end date YYYY-MM-DD in Asia/Jakarta"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Router /admin/reports [get]
+func (h *OrderHandler) Report(c *gin.Context) {
+	payload, err := h.orders.Report(c.Request.Context(), dto.AdminReportQuery{
+		StartDate: c.Query("start_date"),
+		EndDate:   c.Query("end_date"),
+	})
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, payload)
+}

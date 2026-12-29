@@ -4,10 +4,12 @@ import type { ApiSuccess, CatalogMeta, Category, ProductDetail } from "@/feature
 import type { OrderDetail, OrderSummary } from "@/features/orders";
 
 import { buildAdminOrdersPath, type AdminOrderFilters } from "./order-filters";
+import { buildAdminReportsPath, type ReportDateRange } from "./reports";
 import type {
   AdminDashboard,
   AdminProductDetail,
   AdminProductListItem,
+  AdminReport,
   Coupon,
   ShippingRate,
   UpsertCouponPayload,
@@ -189,4 +191,13 @@ export async function updateAdminCoupon(id: string, payload: UpsertCouponPayload
     payload,
   );
   return data.data;
+}
+
+export async function getAdminReport(range: ReportDateRange): Promise<AdminReport> {
+  const { data } = await api.get<ApiSuccess<AdminReport>>(buildAdminReportsPath(range));
+  return {
+    ...data.data,
+    top_products: data.data.top_products ?? [],
+    sold_out_sizes: data.data.sold_out_sizes ?? [],
+  };
 }

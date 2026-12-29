@@ -58,6 +58,11 @@ func RegisterRoutes(
 			orderHandler.Dashboard,
 		)
 		admin.GET(
+			"/reports",
+			middleware.RateLimit(limiter, "admin-reports", 60, time.Minute),
+			orderHandler.Report,
+		)
+		admin.GET(
 			"/orders",
 			middleware.RateLimit(limiter, "admin-orders", 60, time.Minute),
 			orderHandler.ListAllAdmin,

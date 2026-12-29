@@ -1,6 +1,16 @@
 "use client";
 
-import { ChatTeardropText, Package, Receipt, SquaresFour, Tag, Ticket, Truck, X } from "@phosphor-icons/react";
+import {
+  ChartBar,
+  ChatTeardropText,
+  Package,
+  Receipt,
+  SquaresFour,
+  Tag,
+  Ticket,
+  Truck,
+  X,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -16,6 +26,7 @@ const NAV_ICONS = {
   "/admin/shipping": Truck,
   "/admin/coupons": Ticket,
   "/admin/reviews": ChatTeardropText,
+  "/admin/reports": ChartBar,
 } as const;
 
 type AdminSidebarProps = {

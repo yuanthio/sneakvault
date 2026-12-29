@@ -169,6 +169,10 @@
 ### 4.12 Laporan Admin (Fase 18)
 - Admin dapat melihat laporan untuk rentang tanggal: omzet, jumlah order dibayar, produk terlaris, dan ukuran yang paling sering habis.
 - Omzet hanya menghitung order yang sudah dibayar dan tidak dibatalkan: `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`.
+- Omzet adalah jumlah `total_amount` order tersebut. Laporan juga mengembalikan `items_subtotal`, `discount_amount`, dan `shipping_fee`, dengan hubungan `omzet = items_subtotal - discount_amount + shipping_fee`.
+- Produk terlaris memakai `line_subtotal`, yaitu jumlah harga baris sebelum diskon kupon dan tanpa ongkir. Jumlah `line_subtotal` seluruh produk pada rentang itu sama dengan `items_subtotal`.
+- Ukuran yang paling sering habis didefinisikan sebagai ukuran yang paling banyak terjual pada order berbayar di rentang itu. Stok historis tidak disimpan, jadi daftar ini tidak memakai stok saat ini dan tidak berubah hanya karena restock atau stok dinolkan admin.
+- Nama produk dan ukuran pada laporan diambil dari snapshot order, bukan dari katalog saat laporan dibuka.
 - Laporan hanya untuk admin. Member dan guest tidak boleh mengakses endpoint laporan.
 
 ---

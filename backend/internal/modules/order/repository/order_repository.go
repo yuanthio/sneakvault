@@ -31,6 +31,7 @@ type OrderRepository interface {
 	ListPendingOrders(ctx context.Context, cursor PendingReconcileCursor, limit int) ([]PendingOrder, error)
 	ListAll(ctx context.Context, filter AdminOrderFilter, limit, offset int) ([]entity.Order, int64, error)
 	CountByStatus(ctx context.Context) (map[entity.Status]int64, error)
+	ReportSales(ctx context.Context, from, to time.Time, statuses []string, limit int) (*SalesReport, error)
 }
 
 // AdminOrderFilter narrows the store-wide order list.
