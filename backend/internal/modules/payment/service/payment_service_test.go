@@ -155,6 +155,12 @@ func (m *memoryOrders) ListAll(context.Context, orderrepo.AdminOrderFilter, int,
 func (m *memoryOrders) CountByStatus(context.Context) (map[entity.Status]int64, error) {
 	return map[entity.Status]int64{}, nil
 }
+func (m *memoryOrders) ReportSales(context.Context, time.Time, time.Time, []string, int) (*orderrepo.SalesReport, error) {
+	return &orderrepo.SalesReport{
+		TopProducts:  []orderrepo.ProductSale{},
+		SoldOutSizes: []orderrepo.SoldOutSize{},
+	}, nil
+}
 
 type memoryStock struct {
 	released map[uuid.UUID]int
