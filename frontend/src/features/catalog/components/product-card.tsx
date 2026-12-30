@@ -10,6 +10,7 @@ import { formatIDR } from "@/lib/format";
 import { resolveProductImageSrc } from "@/lib/product-image";
 
 import { descriptionSnippet } from "../routes";
+import { productStockStatus } from "../stock";
 import type { ProductListItem } from "../types";
 
 type ProductCardProps = {
@@ -25,6 +26,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
       ? formatIDR(product.min_price)
       : `${formatIDR(product.min_price)} – ${formatIDR(product.max_price)}`;
   const snippet = descriptionSnippet(product.description);
+  const stock = productStockStatus(product.total_stock);
 
   useEffect(() => {
     setMounted(true);
@@ -49,9 +51,14 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             No image
           </div>
         )}
-        {product.total_stock <= 0 ? (
+        {stock?.level === "sold_out" ? (
           <Badge className="absolute left-3 top-3" variant="secondary">
-            Sold out
+            {stock.label}
+          </Badge>
+        ) : null}
+        {stock?.level === "low" ? (
+          <Badge className="absolute left-3 top-3 bg-[var(--sv-accent)] tabular-nums text-[var(--sv-ink)]">
+            {stock.label}
           </Badge>
         ) : null}
       </div>
@@ -66,7 +73,12 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
         {snippet ? (
           <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{snippet}</p>
         ) : null}
-        <p className="text-sm text-foreground/85">{priceLabel}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p className="text-sm text-foreground/85">{priceLabel}</p>
+          {stock?.level === "available" ? (
+            <p className="text-xs tabular-nums text-muted-foreground">{stock.label}</p>
+          ) : null}
+        </div>
       </div>
     </Link>
   );

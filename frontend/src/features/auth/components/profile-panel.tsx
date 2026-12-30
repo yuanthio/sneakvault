@@ -123,7 +123,7 @@ export function ProfilePanel() {
         ) : null}
       </FadeIn>
 
-      <FadeIn delay={0.08} className="rounded-2xl border border-border/80 bg-white/70 p-5 backdrop-blur-sm">
+      <FadeIn delay={0.08} className="rounded-2xl border border-border/80 bg-white/70 p-5 backdrop-blur-xs">
         <h2 className="font-[family-name:var(--font-display)] text-xl font-bold tracking-tight">
           Change password
         </h2>

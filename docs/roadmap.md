@@ -507,24 +507,24 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Verifikasi di browser: landing, katalog di `/catalog`, navbar, akun member, dan deskripsi produk.
 
 ### 19E — Tailwind v4 dan animasi overlay (`frontend/`)
-- [ ] Naikkan Tailwind CSS ke v4 supaya class shadcn `base-nova` benar-benar terbentuk, termasuk `tw-animate-css`.
-- [ ] Pindahkan token tema dari `tailwind.config.ts` ke CSS, lalu sesuaikan PostCSS dan `globals.css`.
-- [ ] Pastikan dialog, alert dialog, dan select memakai animasi masuk/keluar yang halus.
-- [ ] Tambah animasi masuk/keluar pada panel lonceng notifikasi dan menu akun. Hormati `prefers-reduced-motion`.
-- [ ] Unit test helper animasi atau overlay yang berubah, jika ada.
-- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
-- [ ] Verifikasi di browser: dialog toko dan admin, konfirmasi hapus, select, lonceng notifikasi, menu akun, serta tampilan tombol/input setelah upgrade.
+- [x] Naikkan Tailwind CSS ke v4 supaya class shadcn `base-nova` benar-benar terbentuk, termasuk `tw-animate-css`.
+- [x] Pindahkan token tema dari `tailwind.config.ts` ke CSS, lalu sesuaikan PostCSS dan `globals.css`.
+- [x] Pastikan dialog, alert dialog, dan select memakai animasi masuk/keluar yang halus.
+- [x] Tambah animasi masuk/keluar pada panel lonceng notifikasi dan menu akun. Hormati `prefers-reduced-motion`.
+- [x] Unit test helper animasi atau overlay yang berubah, jika ada.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Verifikasi di browser: dialog toko dan admin, konfirmasi hapus, select, lonceng notifikasi, menu akun, serta tampilan tombol/input setelah upgrade.
 
 ### 19F — Landing (`frontend/src`)
-- [ ] Hero landing memakai foto produk dari katalog, plus tombol yang sudah ada.
-- [ ] Tambah pintasan ukuran EU yang mengarah ke `/catalog?size=...`.
-- [ ] Kartu produk menampilkan sisa stok atau status stok menipis dari `total_stock`.
-- [ ] Bagian produk terbaru dan produk yang masih ada stok tidak mengulang daftar yang sama.
-- [ ] Tambah ringkasan cara belanja: pilih ukuran, masuk keranjang, bayar.
-- [ ] Landing hanya menampilkan kategori toko. Kategori sisa tes tidak muncul di etalase.
-- [ ] Landing tetap memakai data katalog yang sudah ada dan tidak mengklaim mesin rekomendasi.
-- [ ] Unit test helper landing, ukuran, atau stok yang berubah.
-- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
-- [ ] Verifikasi di browser: hero bergambar, chip ukuran, stok di kartu, dua daftar produk yang berbeda, dan kategori toko.
+- [x] Hero landing memakai foto produk dari katalog, plus tombol yang sudah ada.
+- [x] Tambah pintasan ukuran EU yang mengarah ke `/catalog?size=...`.
+- [x] Kartu produk menampilkan sisa stok atau status stok menipis dari `total_stock`.
+- [x] Bagian produk terbaru dan produk yang masih ada stok tidak mengulang daftar yang sama.
+- [x] Tambah ringkasan cara belanja: pilih ukuran, masuk keranjang, bayar.
+- [x] Landing hanya menampilkan kategori toko. Kategori sisa tes tidak muncul di etalase.
+- [x] Landing tetap memakai data katalog yang sudah ada dan tidak mengklaim mesin rekomendasi.
+- [x] Unit test helper landing, ukuran, atau stok yang berubah.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Verifikasi di browser: hero bergambar, chip ukuran, stok di kartu, dua daftar produk yang berbeda, dan kategori toko.
 
 **Catatan Fase 19:** produk tetap dinonaktifkan, bukan dihapus permanen. Ulasan admin tetap Hide/Show. Landing tidak mengklaim mesin rekomendasi. Table admin dan pencarian daftar produk admin boleh ditunda jika waktunya tidak cukup. Jangan mulai 19B sebelum 19A hijau. Jangan mulai 19C sebelum 19B selesai, dan jangan mulai 19D sebelum 19C selesai. Jangan mulai 19E sebelum 19D selesai. Jangan mulai 19F sebelum 19E selesai.

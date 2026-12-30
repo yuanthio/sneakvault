@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import {
   DEFAULT_CATALOG_FILTERS,
+  LANDING_FETCH_SIZE,
   LandingPage,
   fetchCategories,
   fetchProducts,
@@ -27,8 +28,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const [categories, newest, inStock] = await Promise.all([
     fetchCategories(),
-    fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: 8, sort: "newest" }),
-    fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: 8, inStock: true, sort: "newest" }),
+    fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: LANDING_FETCH_SIZE, sort: "newest" }),
+    fetchProducts({
+      ...DEFAULT_CATALOG_FILTERS,
+      pageSize: LANDING_FETCH_SIZE,
+      inStock: true,
+      sort: "newest",
+    }),
   ]);
 
   return (

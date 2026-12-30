@@ -6,6 +6,7 @@ export { ProductDetailView } from "./components/product-detail-view";
 export { ProductGallery } from "./components/product-gallery";
 export { SizePicker } from "./components/size-picker";
 export { DEFAULT_CATALOG_FILTERS, parseCatalogFilters } from "./filters";
+export { LANDING_FETCH_SIZE } from "./landing";
 export {
   catalogPagePath,
   catalogSearchPath,

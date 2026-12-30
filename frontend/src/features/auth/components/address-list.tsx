@@ -59,7 +59,7 @@ export function AddressList({
           return (
             <li
               key={address.id}
-              className="rounded-xl border border-border/80 bg-white/70 px-4 py-3 backdrop-blur-sm"
+              className="rounded-xl border border-border/80 bg-white/70 px-4 py-3 backdrop-blur-xs"
             >
               {content}
               {manageable ? (

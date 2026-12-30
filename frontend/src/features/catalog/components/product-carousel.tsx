@@ -8,8 +8,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatIDR } from "@/lib/format";
-import { resolveProductImageSrc } from "@/lib/product-image";
 
+import { landingImageSrc, productPath } from "../landing";
 import type { ProductListItem } from "../types";
 
 type ProductCarouselProps = {
@@ -18,14 +18,18 @@ type ProductCarouselProps = {
 
 export function ProductCarousel({ products }: ProductCarouselProps) {
   const reduceMotion = useReducedMotion();
-  const slides = products.filter((product) => product.primary_image);
+  const slides = products.flatMap((product) => {
+    const imageSrc = landingImageSrc(product.primary_image);
+    return imageSrc ? [{ product, imageSrc }] : [];
+  });
   const [index, setIndex] = useState(0);
 
   if (slides.length === 0) {
     return null;
   }
 
-  const current = slides[Math.min(index, slides.length - 1)];
+  const activeIndex = Math.min(index, slides.length - 1);
+  const { product: current, imageSrc } = slides[activeIndex];
   const goTo = (next: number) => {
     const total = slides.length;
     setIndex(((next % total) + total) % total);
@@ -49,7 +53,7 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
               variant="outline"
               size="icon-sm"
               aria-label="Previous pair"
-              onClick={() => goTo(index - 1)}
+              onClick={() => goTo(activeIndex - 1)}
             >
               <CaretLeft size={16} weight="bold" />
             </Button>
@@ -58,7 +62,7 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
               variant="outline"
               size="icon-sm"
               aria-label="Next pair"
-              onClick={() => goTo(index + 1)}
+              onClick={() => goTo(activeIndex + 1)}
             >
               <CaretRight size={16} weight="bold" />
             </Button>
@@ -67,17 +71,16 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
       </div>
 
       <Link
-        href={`/products/${encodeURIComponent(current.slug)}`}
+        href={productPath(current.slug)}
         className="grid overflow-hidden border border-border bg-white md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]"
       >
         <div className="relative aspect-[4/3] bg-[#dfe4ea] md:aspect-auto md:min-h-[22rem]">
           <Image
-            src={resolveProductImageSrc(current.primary_image)}
+            src={imageSrc}
             alt={current.name}
             fill
             sizes="(max-width: 768px) 100vw, 55vw"
             className={reduceMotion ? "object-cover" : "object-cover transition-opacity duration-200"}
-            priority
           />
         </div>
         <div className="flex flex-col justify-end gap-3 p-6 sm:p-8">
@@ -93,7 +96,7 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
               : `${formatIDR(current.min_price)} – ${formatIDR(current.max_price)}`}
           </p>
           <p className="text-xs text-muted-foreground">
-            {index + 1} / {slides.length}
+            {activeIndex + 1} / {slides.length}
           </p>
         </div>
       </Link>

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { catalogFiltersToSearchParams, filtersEqual } from "../filters";
 import { useCategoriesQuery, useProductsQuery } from "../hooks";
+import { storeCategories } from "../store-categories";
 import type { CatalogFilters, Category, ProductPage } from "../types";
 import { FilterSidebar } from "./filter-sidebar";
 import { ProductCard } from "./product-card";
@@ -47,12 +48,15 @@ export function CatalogExplorer({
 
   const items = productsQuery.data?.items ?? [];
   const meta = productsQuery.data?.meta;
-  const categoryList = categoriesQuery.data ?? categories;
+  const allCategories = categoriesQuery.data ?? categories;
+  // Filtered after the query so a client refetch cannot bring test leftovers back.
+  const categoryList = useMemo(() => storeCategories(allCategories), [allCategories]);
 
   const activeCategoryName = useMemo(() => {
     if (!filters.category) return null;
-    return categoryList.find((item) => item.slug === filters.category)?.name ?? filters.category;
-  }, [categoryList, filters.category]);
+    // Look up the full list so a direct link to a hidden category keeps its name.
+    return allCategories?.find((item) => item.slug === filters.category)?.name ?? filters.category;
+  }, [allCategories, filters.category]);
 
   const pushFilters = (next: CatalogFilters) => {
     setFilters(next);

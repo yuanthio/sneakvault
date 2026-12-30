@@ -4,9 +4,11 @@ import { Bell } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useOverlayPresence } from "@/components/motion/use-overlay-presence";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/errors";
+import { overlayMotionClass, shouldKeepOverlayMounted } from "@/lib/overlay-motion";
 
 import {
   useMarkAllNotificationsReadMutation,
@@ -30,8 +32,9 @@ export function NotificationBell() {
   const panelID = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const { mounted, reduceMotion } = useOverlayPresence(open);
   const unreadQuery = useUnreadCountQuery();
-  const listQuery = useNotificationsQuery(1, PREVIEW_PAGE_SIZE, open);
+  const listQuery = useNotificationsQuery(1, PREVIEW_PAGE_SIZE, open || mounted);
   const markRead = useMarkNotificationReadMutation();
   const markAll = useMarkAllNotificationsReadMutation();
 
@@ -73,7 +76,7 @@ export function NotificationBell() {
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         aria-label={notificationBellLabel(badgeCount)}
         aria-expanded={open}
         aria-controls={panelID}
@@ -91,11 +94,15 @@ export function NotificationBell() {
         ) : null}
       </Button>
 
-      {open ? (
+      {shouldKeepOverlayMounted(open, mounted) ? (
         <section
           id={panelID}
+          data-slot="header-overlay"
+          data-state={open ? "open" : "closed"}
           aria-label="Notifications"
-          className="fixed inset-x-4 top-16 z-40 overflow-hidden rounded-xl border border-border bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[22rem]"
+          aria-hidden={!open}
+          inert={!open}
+          className={`fixed inset-x-4 top-16 z-40 overflow-hidden rounded-xl border border-border bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[22rem] ${overlayMotionClass(open, reduceMotion)}`}
         >
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
             <div>

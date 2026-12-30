@@ -163,7 +163,7 @@ export function FilterSidebar({
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           type="checkbox"
-          className="size-4 rounded border-border accent-[var(--sv-ink)]"
+          className="size-4 rounded-sm border-border accent-[var(--sv-ink)]"
           checked={draft.inStock}
           onChange={(event) => apply({ ...draft, inStock: event.target.checked })}
         />
