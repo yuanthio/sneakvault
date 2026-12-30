@@ -91,7 +91,7 @@ export function CheckoutAddressSection({
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
           Shipping
         </p>
-        <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+        <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight">
           Shipping destination
         </h2>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">

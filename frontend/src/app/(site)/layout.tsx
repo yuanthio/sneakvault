@@ -1,12 +1,21 @@
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
+import { SiteFooter } from "@/features/auth/components/site-footer";
 import { SiteHeader } from "@/features/auth";
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen">
-      <SiteHeader />
-      <div id="site-content">{children}</div>
+    <div className="flex min-h-screen flex-col">
+      <Suspense fallback={<div className="h-[6.75rem] border-b border-border bg-white" />}>
+        <SiteHeader />
+      </Suspense>
+      <div id="site-content" className="flex-1">
+        {children}
+      </div>
+      <Suspense fallback={null}>
+        <SiteFooter />
+      </Suspense>
     </div>
   );
 }

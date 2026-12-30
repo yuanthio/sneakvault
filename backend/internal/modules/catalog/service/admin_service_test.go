@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -15,6 +17,8 @@ import (
 	minioplatform "github.com/yuanthio/sneakvault/backend/internal/platform/minio"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
+
+const validProductDescription = "Daily trainer with responsive cushioning for city runs."
 
 type memoryStorage struct {
 	removed []string
@@ -150,10 +154,11 @@ func TestAdminUpdateAndDeactivateProduct(t *testing.T) {
 	admin := NewAdminCatalogService(repo, NewCatalogService(repo, newMemoryCache(), zerolog.Nop()), nil, zerolog.Nop())
 
 	updated, err := admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
-		CategoryID: categoryID.String(),
-		Name:       "Vault Runner Pro",
-		Brand:      "SneakVault",
-		BasePrice:  1599000,
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Runner Pro",
+		Brand:       "SneakVault",
+		Description: validProductDescription,
+		BasePrice:   1599000,
 	})
 	if err != nil {
 		t.Fatalf("update product: %v", err)
@@ -246,11 +251,12 @@ func TestAdminReactivateProductInvalidatesCatalogCache(t *testing.T) {
 
 	active := true
 	if _, err := admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
-		CategoryID: categoryID.String(),
-		Name:       "Vault Runner Pro",
-		Brand:      "SneakVault",
-		BasePrice:  1499000,
-		IsActive:   &active,
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Runner Pro",
+		Brand:       "SneakVault",
+		Description: validProductDescription,
+		BasePrice:   1499000,
+		IsActive:    &active,
 	}); err != nil {
 		t.Fatalf("reactivate: %v", err)
 	}
@@ -328,6 +334,120 @@ func TestAdminSetPrimaryImageKeepsSinglePrimary(t *testing.T) {
 	third, err := repo.GetProductImage(context.Background(), thirdID)
 	if err != nil || !third.IsPrimary {
 		t.Fatalf("replacement primary missing: %#v err=%v", third, err)
+	}
+}
+
+func TestAdminListProductsIncludesDescription(t *testing.T) {
+	description := "Clean low-top silhouette for everyday city wear."
+	repo := &memoryCatalogRepo{
+		products: []entity.ProductListItem{{
+			ID:          uuid.New(),
+			Name:        "Court Classic Low",
+			Slug:        "court-classic-low",
+			Description: description,
+			IsActive:    true,
+		}},
+	}
+	admin := NewAdminCatalogService(repo, NewCatalogService(repo, newMemoryCache(), zerolog.Nop()), nil, zerolog.Nop())
+
+	items, meta, err := admin.ListProducts(context.Background(), 1, 20)
+	if err != nil {
+		t.Fatalf("list admin products: %v", err)
+	}
+	if len(items) != 1 || meta.TotalItems != 1 {
+		t.Fatalf("unexpected admin list: items=%d meta=%+v", len(items), meta)
+	}
+	if items[0].Description != description {
+		t.Fatalf("description=%q", items[0].Description)
+	}
+}
+
+func TestAdminProductDescriptionValidation(t *testing.T) {
+	repo := &memoryCatalogRepo{}
+	categoryID, productID := seedAdminProduct(repo)
+	admin := NewAdminCatalogService(repo, NewCatalogService(repo, newMemoryCache(), zerolog.Nop()), nil, zerolog.Nop())
+
+	reject := func(description string) {
+		t.Helper()
+		_, err := admin.CreateProduct(context.Background(), dto.UpsertProductRequest{
+			CategoryID:  categoryID.String(),
+			Name:        "Ghost Shoe",
+			Brand:       "SneakVault",
+			Description: description,
+			BasePrice:   100000,
+		})
+		appErr, ok := apperrors.AsAppError(err)
+		if !ok || appErr.Kind != apperrors.KindValidation {
+			t.Fatalf("expected validation for %q, got %v", description, err)
+		}
+	}
+
+	reject("")
+	reject("   ")
+	reject("too short")
+	reject(strings.Repeat("é", 19))
+	reject(strings.Repeat("a", 2001))
+
+	created, err := admin.CreateProduct(context.Background(), dto.UpsertProductRequest{
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Court",
+		Brand:       "SneakVault",
+		Description: "  " + validProductDescription + "  ",
+		BasePrice:   100000,
+	})
+	if err != nil {
+		t.Fatalf("create with trimmed description: %v", err)
+	}
+	if created.Description != validProductDescription {
+		t.Fatalf("trimmed description=%q", created.Description)
+	}
+
+	maxDescription := strings.Repeat("b", 2000)
+	if utf8.RuneCountInString(maxDescription) != 2000 {
+		t.Fatal("test setup expected 2000 characters")
+	}
+	updated, err := admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Runner Pro",
+		Brand:       "SneakVault",
+		Description: maxDescription,
+		BasePrice:   1499000,
+	})
+	if err != nil {
+		t.Fatalf("update with max description: %v", err)
+	}
+	if updated.Description != maxDescription {
+		t.Fatal("expected max description to be stored")
+	}
+
+	_, err = admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Runner Pro",
+		Brand:       "SneakVault",
+		Description: "short",
+		BasePrice:   1499000,
+	})
+	appErr, ok := apperrors.AsAppError(err)
+	if !ok || appErr.Kind != apperrors.KindValidation {
+		t.Fatalf("expected update validation, got %v", err)
+	}
+	detail, _, err := admin.GetProduct(context.Background(), productID)
+	if err != nil {
+		t.Fatalf("get product: %v", err)
+	}
+	if detail.Description != maxDescription {
+		t.Fatal("invalid update must not overwrite the stored description")
+	}
+
+	unicodeDescription := strings.Repeat("é", 20)
+	if _, err := admin.UpdateProduct(context.Background(), productID, dto.UpsertProductRequest{
+		CategoryID:  categoryID.String(),
+		Name:        "Vault Runner Pro",
+		Brand:       "SneakVault",
+		Description: unicodeDescription,
+		BasePrice:   1499000,
+	}); err != nil {
+		t.Fatalf("unicode description: %v", err)
 	}
 }
 

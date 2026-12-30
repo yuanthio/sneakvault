@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { unicodeLength } from "@/lib/text-length";
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const categorySchema = z.object({
@@ -13,7 +15,13 @@ export const productSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(120),
   slug: z.string().trim().max(120).optional().or(z.literal("")),
   brand: z.string().trim().min(2, "Brand is required").max(80),
-  description: z.string().trim().max(2000).optional().or(z.literal("")),
+  description: z
+    .string()
+    .trim()
+    .refine((value) => {
+      const length = unicodeLength(value);
+      return length >= 20 && length <= 2000;
+    }, "Description must be 20 to 2000 characters"),
   base_price: z.number().int().min(0, "Price must be >= 0"),
   is_active: z.boolean(),
 });

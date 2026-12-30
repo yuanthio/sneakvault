@@ -80,15 +80,20 @@ export async function updateAddress(
     is_default?: boolean;
   },
 ): Promise<Address> {
-  const { data } = await api.put<ApiSuccess<Address>>(`/addresses/${addressId}`, payload);
+  const { data } = await api.put<ApiSuccess<Address>>(
+    `/addresses/${encodeURIComponent(addressId)}`,
+    payload,
+  );
   return data.data;
 }
 
 export async function deleteAddress(addressId: string): Promise<void> {
-  await api.delete(`/addresses/${addressId}`);
+  await api.delete(`/addresses/${encodeURIComponent(addressId)}`);
 }
 
 export async function setDefaultAddress(addressId: string): Promise<Address> {
-  const { data } = await api.put<ApiSuccess<Address>>(`/addresses/${addressId}/default`);
+  const { data } = await api.put<ApiSuccess<Address>>(
+    `/addresses/${encodeURIComponent(addressId)}/default`,
+  );
   return data.data;
 }

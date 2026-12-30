@@ -1,10 +1,10 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, and admin reports).",
+        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, and order preview photos).",
         "title": "SneakVault API",
         "contact": {},
-        "version": "0.18.0"
+        "version": "0.19.0"
     },
     "basePath": "/api/v1",
     "paths": {
@@ -656,6 +656,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each order includes up to three current primary product photos in preview_images.",
                 "produces": [
                     "application/json"
                 ],
@@ -864,6 +865,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each product includes description, primary image, and active flag.",
                 "produces": [
                     "application/json"
                 ],
@@ -908,6 +910,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Description is required and must be 20 to 2000 characters after trim.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1007,6 +1010,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Description is required and must be 20 to 2000 characters after trim.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2623,6 +2627,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each order includes up to three current primary product photos in preview_images.",
                 "produces": [
                     "application/json"
                 ],
@@ -2836,6 +2841,7 @@
         },
         "/products": {
             "get": {
+                "description": "Each product includes description and the current primary image.",
                 "produces": [
                     "application/json"
                 ],
@@ -3468,6 +3474,7 @@
                 "base_price",
                 "brand",
                 "category_id",
+                "description",
                 "name"
             ],
             "properties": {

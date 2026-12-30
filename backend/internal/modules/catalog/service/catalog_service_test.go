@@ -378,9 +378,10 @@ func TestListProductsCachesDefaultFirstPage(t *testing.T) {
 
 	repo := &memoryCatalogRepo{
 		products: []entity.ProductListItem{{
-			ID:   uuid.New(),
-			Name: "Vault Runner Pro",
-			Slug: "vault-runner-pro",
+			ID:          uuid.New(),
+			Name:        "Vault Runner Pro",
+			Slug:        "vault-runner-pro",
+			Description: "Lightweight daily trainer with responsive cushioning for easy miles.",
 		}},
 	}
 	cache := newMemoryCache()
@@ -393,6 +394,9 @@ func TestListProductsCachesDefaultFirstPage(t *testing.T) {
 	}
 	if len(first) != 1 || meta.TotalItems != 1 {
 		t.Fatalf("unexpected first page: items=%d meta=%+v", len(first), meta)
+	}
+	if first[0].Description != "Lightweight daily trainer with responsive cushioning for easy miles." {
+		t.Fatalf("description=%q", first[0].Description)
 	}
 	if _, ok := cache.data[productsFirstPageKey]; !ok {
 		t.Fatal("expected first page cache to be populated")

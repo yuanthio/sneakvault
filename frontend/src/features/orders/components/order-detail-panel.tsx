@@ -136,7 +136,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
         >
           ← All orders
         </Link>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           {orderNumber}
         </h1>
       </div>

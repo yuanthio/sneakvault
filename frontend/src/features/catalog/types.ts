@@ -26,6 +26,7 @@ export type ProductListItem = {
   name: string;
   slug: string;
   brand: string;
+  description: string;
   base_price: number;
   min_price: number;
   max_price: number;

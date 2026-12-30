@@ -33,14 +33,14 @@ export function ProductDetailView({ initialProduct, initialReviews }: ProductDet
         <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href="/" className="hover:text-foreground hover:underline underline-offset-4">
+              <Link href="/catalog" className="hover:text-foreground hover:underline underline-offset-4">
                 Catalog
               </Link>
             </li>
             <li aria-hidden="true">/</li>
             <li>
               <Link
-                href={`/categories/${product.category_slug}`}
+                href={`/categories/${encodeURIComponent(product.category_slug)}`}
                 className="hover:text-foreground hover:underline underline-offset-4"
               >
                 {product.category_name}
@@ -66,7 +66,7 @@ export function ProductDetailView({ initialProduct, initialReviews }: ProductDet
               <Badge variant="outline">{product.category_name}</Badge>
               {product.total_stock <= 0 ? <Badge variant="destructive">Sold out</Badge> : null}
             </div>
-            <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight sm:text-5xl">
+            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight sm:text-5xl">
               {product.name}
             </h1>
             <p className="text-lg text-foreground">{priceLabel}</p>

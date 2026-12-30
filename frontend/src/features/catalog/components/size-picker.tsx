@@ -2,6 +2,7 @@
 
 import { Minus, Plus } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/features/cart";
@@ -70,7 +71,9 @@ export function SizePicker({
       stock: selected.stock,
       image_url: imageUrl,
     });
-    setAddedLabel(`${formatShoeSize(selected.size)} · qty ${quantity} added`);
+    const added = `${formatShoeSize(selected.size)} · qty ${quantity} added`;
+    setAddedLabel(added);
+    toast.success(`${productName}: ${added}`);
     openDrawer();
   };
 

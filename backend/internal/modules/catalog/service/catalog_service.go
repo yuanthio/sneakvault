@@ -20,9 +20,11 @@ import (
 )
 
 const (
-	categoriesCacheKey   = "catalog:categories"
-	productsFirstPageKey = "catalog:products:first-page"
-	catalogCacheTTL      = 5 * time.Minute
+	categoriesCacheKey = "catalog:categories"
+	// Bump the key when the cached list payload changes so stale rows are ignored.
+	productsFirstPageKey       = "catalog:products:first-page:v2"
+	legacyProductsFirstPageKey = "catalog:products:first-page"
+	catalogCacheTTL            = 5 * time.Minute
 )
 
 // CatalogService serves public catalog reads with Redis caching and stock contracts.
@@ -165,7 +167,7 @@ func (s *CatalogService) ReleaseStock(ctx context.Context, variantID uuid.UUID, 
 
 // InvalidateCatalogCache clears cached category/product list payloads after writes.
 func (s *CatalogService) InvalidateCatalogCache(ctx context.Context) error {
-	return s.cache.Delete(ctx, categoriesCacheKey, productsFirstPageKey)
+	return s.cache.Delete(ctx, categoriesCacheKey, productsFirstPageKey, legacyProductsFirstPageKey)
 }
 
 type cachedProductPage struct {
@@ -208,6 +210,7 @@ func toListItemResponse(item entity.ProductListItem) dto.ProductListItemResponse
 		Name:         item.Name,
 		Slug:         item.Slug,
 		Brand:        item.Brand,
+		Description:  item.Description,
 		BasePrice:    item.BasePrice,
 		MinPrice:     item.MinPrice,
 		MaxPrice:     item.MaxPrice,

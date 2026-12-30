@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 
-import "@fontsource/figtree/400.css";
-import "@fontsource/figtree/500.css";
-import "@fontsource/figtree/600.css";
-import "@fontsource/syne/600.css";
-import "@fontsource/syne/700.css";
-import "@fontsource/syne/800.css";
+import "@fontsource/outfit/400.css";
+import "@fontsource/outfit/500.css";
+import "@fontsource/outfit/600.css";
+import "@fontsource/fraunces/600.css";
+import "@fontsource/fraunces/700.css";
 
 import { AppProviders } from "@/components/providers/app-providers";
 

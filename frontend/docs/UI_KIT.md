@@ -12,8 +12,8 @@
 
 Defined in `src/app/globals.css`:
 
-- Display type: **Syne** (`--font-display`)
-- Body type: **Figtree** (`--font-body`)
+- Display type: **Fraunces** (`--font-display`)
+- Body type: **Outfit** (`--font-body`)
 - Ink / surface / acid accent: `--sv-ink`, `--sv-surface`, `--sv-accent`
 - shadcn CSS variables (`--primary`, `--accent`, `--ring`, …) map onto those tokens so registry components stay on-brand
 

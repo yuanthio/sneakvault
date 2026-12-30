@@ -316,7 +316,7 @@ func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID
 		},
 		{
 			`INSERT INTO products (id, category_id, name, slug, brand, description, base_price, is_active)
-			 VALUES ($1, $2, $3, $4, 'SneakVault', 'race', 100000, TRUE)`,
+			 VALUES ($1, $2, $3, $4, 'SneakVault', 'Race fixture shoe for checkout concurrency.', 100000, TRUE)`,
 			[]any{productID, categoryID, "Race Shoe " + suffix, "race-shoe-" + suffix},
 		},
 		{

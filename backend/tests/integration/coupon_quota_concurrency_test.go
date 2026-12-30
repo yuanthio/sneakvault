@@ -130,7 +130,7 @@ func seedCouponQuotaFixture(t *testing.T, store *postgres.Store, workers int) (u
 	}
 	if _, err := store.Pool().Exec(ctx, `
 		INSERT INTO products (id, category_id, name, slug, brand, description, base_price, is_active)
-		VALUES ($1, $2, $3, $4, 'SneakVault', 'coupon race', 100000, TRUE)
+		VALUES ($1, $2, $3, $4, 'SneakVault', 'Coupon race fixture shoe for quota checks.', 100000, TRUE)
 	`, productID, categoryID, "Coupon Shoe "+suffix, "coupon-shoe-"+suffix); err != nil {
 		t.Fatalf("seed product: %v", err)
 	}

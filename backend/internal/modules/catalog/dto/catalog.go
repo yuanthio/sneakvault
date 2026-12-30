@@ -17,6 +17,7 @@ type ProductListItemResponse struct {
 	Name         string `json:"name"`
 	Slug         string `json:"slug"`
 	Brand        string `json:"brand"`
+	Description  string `json:"description"`
 	BasePrice    int64  `json:"base_price"`
 	MinPrice     int64  `json:"min_price"`
 	MaxPrice     int64  `json:"max_price"`

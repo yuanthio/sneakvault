@@ -31,8 +31,9 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - **Fase 16:** Ongkir
 - **Fase 17:** Kupon
 - **Fase 18:** Laporan Admin
+- **Fase 19:** Perapian Etalase dan Panel Admin
 
-> **Cara cicil Fase 9–18:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau. Jangan mulai fase berikutnya sebelum subfase backend dan frontend fase berjalan selesai.
+> **Cara cicil Fase 9–19:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau. Jangan mulai fase berikutnya sebelum subfase backend dan frontend fase berjalan selesai. Fase 19 memecah frontend menjadi 19B, 19C, 19D, 19E, dan 19F karena cakupannya lebar.
 
 ---
 
@@ -464,3 +465,66 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Verifikasi di browser: admin melihat laporan, member ditolak dari `/admin/reports`, dan order yang belum dibayar tidak masuk omzet.
 
 **Catatan Fase 18:** laporan hanya membaca data. Jangan mengubah status order atau stok dari halaman ini. Omzet memakai `total_amount` dan wajib bisa dicocokkan lewat subtotal, diskon, dan ongkir. Produk terlaris memakai `line_subtotal` sebelum diskon. Ukuran yang sering habis memakai jumlah terjual pada order berbayar, bukan stok saat ini. Nama produk dan ukuran memakai snapshot order.
+
+---
+
+## Fase 19: Perapian Etalase dan Panel Admin
+
+**Tujuan:** Merapikan tampilan toko dan panel admin supaya data lebih mudah dibaca, aksi merusak terkonfirmasi, dan pengunjung pertama melihat landing. Setelah etalase dasar selesai, selaraskan Tailwind dengan komponen shadcn, lalu perkaya landing. Kerjakan backend dulu, lalu frontend per subfase.
+
+### 19A — Backend (`backend/internal/modules/catalog` dan `order`)
+- [x] Daftar order admin dan member mengembalikan 1–3 foto pratinjau item dari foto utama produk saat ini.
+- [x] Daftar produk publik dan admin mengembalikan `description`.
+- [x] Tolak deskripsi produk yang kosong atau di luar 20–2000 karakter.
+- [x] Buat migrasi baru yang memperpanjang deskripsi seed. Jangan ubah migrasi lama.
+- [x] Perbarui Swagger.
+- [x] Unit test foto pratinjau order, deskripsi pada daftar produk, dan penolakan deskripsi tidak sah.
+
+### 19B — Font dan admin (`frontend/src`)
+- [x] Ganti font judul ke Fraunces dan font isi ke Outfit, di-host sendiri.
+- [x] Form tambah/edit kategori, ongkir, dan kupon memakai dialog. Tambah produk memakai dialog. Edit produk, varian, stok, dan foto tetap di halaman detail.
+- [x] Setelah produk dibuat, admin masuk ke halaman detail. Deskripsi memakai textarea dan wajib diisi. Pilihan kategori memakai Select.
+- [x] Alert dialog untuk hapus kategori, hapus ongkir, nonaktifkan kupon, nonaktifkan produk, hapus foto, sembunyikan ulasan, dan kirim pesanan.
+- [x] Toast hanya untuk hasil aksi. Skeleton di halaman admin. Foto muncul di daftar produk dan daftar order.
+- [x] Unit test helper form atau konfirmasi yang berubah.
+- [x] Verifikasi di browser: dialog admin, konfirmasi hapus, foto di daftar, dan font baru.
+
+### 19C — Dashboard admin (`frontend/src/features/admin`)
+- [x] Tampilkan ringkasan angka, chart status order, dan chart atau daftar stok menipis.
+- [x] Tampilkan omzet bulan berjalan dari laporan yang sudah ada.
+- [x] Kartu status membuka daftar order dengan filter status itu.
+- [x] Skeleton saat data dashboard belum datang.
+- [x] Verifikasi di browser: chart terbaca, omzet bulan ini cocok dengan laporan, dan kartu status membuka filter yang benar.
+
+### 19D — Toko (`frontend/src`)
+- [x] `/` menjadi landing: hero, kategori, produk terbaru, produk yang masih ada stok, dan carousel.
+- [x] Katalog pindah ke `/catalog`. Kartu produk menampilkan cuplikan deskripsi. Detail produk menampilkan deskripsi lengkap.
+- [x] Rapikan navbar, tambah pencarian di header, dan tambah footer toko.
+- [x] Menu akun member, termasuk notifikasi di desktop. Perbaiki tautan lama yang menganggap `/` sebagai katalog.
+- [x] Form dan hapus alamat memakai dialog dan alert dialog. Skeleton, empty state, dan toast saat produk masuk keranjang.
+- [x] Login, register, lupa password, reset password, profil, dan checkout tetap berupa halaman.
+- [x] Unit test helper rute katalog atau landing yang berubah.
+- [x] Verifikasi di browser: landing, katalog di `/catalog`, navbar, akun member, dan deskripsi produk.
+
+### 19E — Tailwind v4 dan animasi overlay (`frontend/`)
+- [ ] Naikkan Tailwind CSS ke v4 supaya class shadcn `base-nova` benar-benar terbentuk, termasuk `tw-animate-css`.
+- [ ] Pindahkan token tema dari `tailwind.config.ts` ke CSS, lalu sesuaikan PostCSS dan `globals.css`.
+- [ ] Pastikan dialog, alert dialog, dan select memakai animasi masuk/keluar yang halus.
+- [ ] Tambah animasi masuk/keluar pada panel lonceng notifikasi dan menu akun. Hormati `prefers-reduced-motion`.
+- [ ] Unit test helper animasi atau overlay yang berubah, jika ada.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: dialog toko dan admin, konfirmasi hapus, select, lonceng notifikasi, menu akun, serta tampilan tombol/input setelah upgrade.
+
+### 19F — Landing (`frontend/src`)
+- [ ] Hero landing memakai foto produk dari katalog, plus tombol yang sudah ada.
+- [ ] Tambah pintasan ukuran EU yang mengarah ke `/catalog?size=...`.
+- [ ] Kartu produk menampilkan sisa stok atau status stok menipis dari `total_stock`.
+- [ ] Bagian produk terbaru dan produk yang masih ada stok tidak mengulang daftar yang sama.
+- [ ] Tambah ringkasan cara belanja: pilih ukuran, masuk keranjang, bayar.
+- [ ] Landing hanya menampilkan kategori toko. Kategori sisa tes tidak muncul di etalase.
+- [ ] Landing tetap memakai data katalog yang sudah ada dan tidak mengklaim mesin rekomendasi.
+- [ ] Unit test helper landing, ukuran, atau stok yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: hero bergambar, chip ukuran, stok di kartu, dua daftar produk yang berbeda, dan kategori toko.
+
+**Catatan Fase 19:** produk tetap dinonaktifkan, bukan dihapus permanen. Ulasan admin tetap Hide/Show. Landing tidak mengklaim mesin rekomendasi. Table admin dan pencarian daftar produk admin boleh ditunda jika waktunya tidak cukup. Jangan mulai 19B sebelum 19A hijau. Jangan mulai 19C sebelum 19B selesai, dan jangan mulai 19D sebelum 19C selesai. Jangan mulai 19E sebelum 19D selesai. Jangan mulai 19F sebelum 19E selesai.

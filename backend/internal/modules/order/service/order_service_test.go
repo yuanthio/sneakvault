@@ -1051,6 +1051,131 @@ func TestAdminDashboardIncludesLowStockAndStatusCounts(t *testing.T) {
 	}
 }
 
+func TestOrderListReturnsPreviewImages(t *testing.T) {
+	t.Parallel()
+
+	owner := uuid.New()
+	other := uuid.New()
+	orders := newMemoryOrderRepo()
+	productA := uuid.New()
+	productB := uuid.New()
+	productC := uuid.New()
+	productD := uuid.New()
+	order := &entity.Order{
+		ID:          uuid.New(),
+		OrderNumber: "SV-PREVIEW-1",
+		UserID:      owner,
+		TotalAmount: 400_000,
+		Status:      entity.StatusPaid,
+		Items: []entity.OrderItem{
+			{ProductVariantID: uuid.New(), ProductID: productA, PrimaryImage: "https://cdn.example/a.jpg", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+			{ProductVariantID: uuid.New(), ProductID: productA, PrimaryImage: "https://cdn.example/a.jpg", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+			{ProductVariantID: uuid.New(), ProductID: productB, PrimaryImage: "", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+			{ProductVariantID: uuid.New(), ProductID: productC, PrimaryImage: "https://cdn.example/c.jpg", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+			{ProductVariantID: uuid.New(), ProductID: productD, PrimaryImage: "https://cdn.example/d.jpg", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+		},
+	}
+	if err := orders.Create(context.Background(), order); err != nil {
+		t.Fatalf("seed owner order: %v", err)
+	}
+	otherOrder := &entity.Order{
+		ID:          uuid.New(),
+		OrderNumber: "SV-PREVIEW-OTHER",
+		UserID:      other,
+		TotalAmount: 100_000,
+		Status:      entity.StatusPaid,
+		Items: []entity.OrderItem{
+			{ProductVariantID: uuid.New(), ProductID: uuid.New(), PrimaryImage: "https://cdn.example/secret.jpg", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+		},
+	}
+	if err := orders.Create(context.Background(), otherOrder); err != nil {
+		t.Fatalf("seed other order: %v", err)
+	}
+
+	svc := NewOrderService(
+		orders,
+		stubAddressReader{},
+		stubUserReader{user: &memberentity.User{ID: owner}},
+		newMemoryCatalog(),
+		newMemoryCatalog(),
+		nil,
+		&stubSnap{},
+		zeroShippingRates(), passthroughTX{},
+		zerolog.Nop(),
+	)
+
+	list, _, err := svc.List(context.Background(), owner, 1, 20)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list owner: %#v err=%v", list, err)
+	}
+	if list[0].PreviewImages == nil {
+		t.Fatal("preview_images must be an array")
+	}
+	want := []string{"https://cdn.example/a.jpg", "https://cdn.example/c.jpg", "https://cdn.example/d.jpg"}
+	if len(list[0].PreviewImages) != len(want) {
+		t.Fatalf("preview_images=%v", list[0].PreviewImages)
+	}
+	for i, imageURL := range want {
+		if list[0].PreviewImages[i] != imageURL {
+			t.Fatalf("preview_images=%v", list[0].PreviewImages)
+		}
+	}
+
+	otherList, _, err := svc.List(context.Background(), other, 1, 20)
+	if err != nil || len(otherList) != 1 || otherList[0].OrderNumber != "SV-PREVIEW-OTHER" {
+		t.Fatalf("list other: %#v err=%v", otherList, err)
+	}
+	if len(otherList[0].PreviewImages) != 1 || otherList[0].PreviewImages[0] != "https://cdn.example/secret.jpg" {
+		t.Fatalf("other preview=%v", otherList[0].PreviewImages)
+	}
+
+	adminList, _, err := svc.ListAll(context.Background(), dto.AdminOrderListQuery{}, 1, 20)
+	if err != nil || len(adminList) != 2 {
+		t.Fatalf("admin list: %#v err=%v", adminList, err)
+	}
+	foundOwner := false
+	for _, item := range adminList {
+		if item.OrderNumber != "SV-PREVIEW-1" {
+			continue
+		}
+		foundOwner = true
+		if len(item.PreviewImages) != 3 || item.PreviewImages[0] != want[0] {
+			t.Fatalf("admin preview=%v", item.PreviewImages)
+		}
+	}
+	if !foundOwner {
+		t.Fatal("admin list missing owner order")
+	}
+
+	emptyOrder := &entity.Order{
+		ID:          uuid.New(),
+		OrderNumber: "SV-PREVIEW-EMPTY",
+		UserID:      owner,
+		TotalAmount: 100_000,
+		Status:      entity.StatusPaid,
+		Items: []entity.OrderItem{
+			{ProductVariantID: uuid.New(), ProductID: uuid.New(), PrimaryImage: "   ", Quantity: 1, UnitPrice: 100_000, Subtotal: 100_000},
+		},
+	}
+	if err := orders.Create(context.Background(), emptyOrder); err != nil {
+		t.Fatalf("seed empty preview: %v", err)
+	}
+	emptyList, _, err := svc.List(context.Background(), owner, 1, 20)
+	if err != nil {
+		t.Fatalf("list empty preview: %v", err)
+	}
+	var emptySummary *dto.OrderSummary
+	for i := range emptyList {
+		if emptyList[i].OrderNumber == "SV-PREVIEW-EMPTY" {
+			emptySummary = &emptyList[i]
+			break
+		}
+	}
+	if emptySummary == nil || emptySummary.PreviewImages == nil || len(emptySummary.PreviewImages) != 0 {
+		t.Fatalf("expected empty preview array, got %#v", emptySummary)
+	}
+}
+
 func TestAdminDashboardRequiresInventoryReader(t *testing.T) {
 	svc := NewOrderService(newMemoryOrderRepo(), stubAddressReader{}, stubUserReader{}, newMemoryCatalog(), newMemoryCatalog(), nil, &stubSnap{}, zeroShippingRates(), passthroughTX{}, zerolog.Nop())
 	_, err := svc.Dashboard(context.Background())

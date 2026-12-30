@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatIDR } from "@/lib/format";
 import { resolveProductImageSrc } from "@/lib/product-image";
 
+import { descriptionSnippet } from "../routes";
 import type { ProductListItem } from "../types";
 
 type ProductCardProps = {
@@ -23,6 +24,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
     product.min_price === product.max_price
       ? formatIDR(product.min_price)
       : `${formatIDR(product.min_price)} – ${formatIDR(product.max_price)}`;
+  const snippet = descriptionSnippet(product.description);
 
   useEffect(() => {
     setMounted(true);
@@ -30,7 +32,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   const card = (
     <Link
-      href={`/products/${product.slug}`}
+      href={`/products/${encodeURIComponent(product.slug)}`}
       className="group block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="relative aspect-[4/5] w-full overflow-hidden border border-border/80 bg-[#dfe4ea] transition-colors duration-150 group-hover:border-foreground/40">
@@ -61,6 +63,9 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
         <h3 className="font-[family-name:var(--font-display)] text-lg font-bold leading-tight tracking-tight text-foreground transition-colors duration-150 group-hover:text-foreground/75">
           {product.name}
         </h3>
+        {snippet ? (
+          <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{snippet}</p>
+        ) : null}
         <p className="text-sm text-foreground/85">{priceLabel}</p>
       </div>
     </Link>

@@ -37,6 +37,7 @@ func (h *CatalogHandler) ListCategories(c *gin.Context) {
 
 // ListProducts godoc
 // @Summary List catalog products with filters
+// @Description Each product includes description and the current primary image.
 // @Tags catalog
 // @Produce json
 // @Param page query int false "Page number"

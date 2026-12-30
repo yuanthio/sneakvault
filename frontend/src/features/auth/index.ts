@@ -8,6 +8,8 @@ export { LoginForm } from "./components/login-form";
 export { ProfilePanel } from "./components/profile-panel";
 export { RegisterForm } from "./components/register-form";
 export { ResetPasswordForm } from "./components/reset-password-form";
+export { AccountNav } from "./components/account-nav";
+export { SiteFooter } from "./components/site-footer";
 export { SiteHeader } from "./components/site-header";
 export { useAuthStore } from "./store";
 export { addressKeys, useAddressesQuery } from "./hooks";

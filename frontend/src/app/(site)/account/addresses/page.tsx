@@ -1,9 +1,5 @@
-import { AddressesPanel, AuthGuard } from "@/features/auth";
+import { AddressesPanel } from "@/features/auth";
 
 export default function AddressesPage() {
-  return (
-    <AuthGuard>
-      <AddressesPanel />
-    </AuthGuard>
-  );
+  return <AddressesPanel />;
 }

@@ -23,7 +23,7 @@ export function WishlistPanel() {
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
           Account
         </p>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           Wishlist
         </h1>
         <p className="mt-2 max-w-md text-sm text-muted-foreground">
@@ -41,7 +41,10 @@ export function WishlistPanel() {
           </p>
         ) : null}
         {wishlistQuery.data?.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No saved products yet.</p>
+          <div className="border border-dashed border-border px-6 py-12 text-center">
+            <p className="font-[family-name:var(--font-display)] text-xl font-bold">No saved products yet</p>
+            <p className="mt-2 text-sm text-muted-foreground">Save a pair from its product page.</p>
+          </div>
         ) : null}
         {wishlistQuery.data?.map((item) => (
           <article

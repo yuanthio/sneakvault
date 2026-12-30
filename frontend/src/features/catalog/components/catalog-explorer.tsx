@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { catalogFiltersToSearchParams, filtersEqual } from "../filters";
 import { useCategoriesQuery, useProductsQuery } from "../hooks";
@@ -75,7 +76,7 @@ export function CatalogExplorer({
               <p className="text-xs font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                 Footwear catalog
               </p>
-              <h1 className="mt-4 max-w-xl font-[family-name:var(--font-display)] text-5xl font-extrabold leading-[0.92] tracking-tight sm:text-6xl lg:text-7xl">
+              <h1 className="mt-4 max-w-xl font-[family-name:var(--font-display)] text-5xl font-bold leading-[0.92] tracking-tight sm:text-6xl lg:text-7xl">
                 SneakVault
               </h1>
               <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -102,13 +103,13 @@ export function CatalogExplorer({
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Catalog
               </p>
-              <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight sm:text-5xl">
+              <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight sm:text-5xl">
                 {title}
               </h1>
               <p className="mt-3 max-w-prose text-base text-muted-foreground">{subtitle}</p>
               {lockedCategory ? (
                 <Link
-                  href="/"
+                  href="/catalog"
                   className="mt-5 inline-block text-sm font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   ← All products
@@ -146,7 +147,7 @@ export function CatalogExplorer({
                   {categoryList.slice(0, 5).map((category) => (
                     <Link
                       key={category.id}
-                      href={`/categories/${category.slug}`}
+                      href={`/categories/${encodeURIComponent(category.slug)}`}
                       className="rounded-md border border-border bg-white px-3 py-1.5 text-xs font-medium transition-colors duration-150 hover:border-foreground hover:bg-muted"
                     >
                       {category.name}
@@ -165,7 +166,18 @@ export function CatalogExplorer({
               </p>
             ) : null}
 
-            {items.length === 0 && !productsQuery.isLoading ? (
+            {productsQuery.isLoading && items.length === 0 ? (
+              <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading products">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div key={index} className="space-y-3">
+                    <Skeleton className="aspect-[4/5] w-full rounded-none" />
+                    <Skeleton className="h-3 w-24" />
+                    <Skeleton className="h-5 w-40" />
+                    <Skeleton className="h-4 w-full" />
+                  </div>
+                ))}
+              </div>
+            ) : items.length === 0 && !productsQuery.isError ? (
               <div className="border border-dashed border-border px-6 py-16 text-center">
                 <p className="font-[family-name:var(--font-display)] text-xl font-bold">No matches</p>
                 <p className="mt-2 text-sm text-muted-foreground">

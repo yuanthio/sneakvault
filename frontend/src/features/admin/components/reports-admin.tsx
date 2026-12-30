@@ -11,6 +11,7 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
 import { useAdminReportQuery } from "../hooks";
+import { AdminPageSkeleton } from "./admin-list-skeleton";
 import {
   defaultReportRange,
   displayedLineSubtotal,
@@ -62,7 +63,7 @@ export function ReportsAdmin() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
       <FadeIn>
-        <h1 className="font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           Reports
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -105,10 +106,8 @@ export function ReportsAdmin() {
       {reportQuery.isError ? (
         <p className="text-sm text-destructive">{getErrorMessage(reportQuery.error)}</p>
       ) : null}
-      {reportQuery.isFetching ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          Loading report…
-        </p>
+      {!report && !reportQuery.isError && !rangeError && (appliedRange === null || reportQuery.isFetching) ? (
+        <AdminPageSkeleton />
       ) : null}
 
       {report ? (
@@ -129,18 +128,17 @@ export function ReportsAdmin() {
         </p>
       ) : null}
 
+      {report ? (
+        <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <ReportCard label="Revenue" value={report ? formatIDR(report.revenue) : "—"} />
-        <ReportCard label="Paid orders" value={report ? String(report.paid_order_count) : "—"} />
-        <ReportCard
-          label="Product subtotal"
-          value={report ? formatIDR(report.items_subtotal) : "—"}
-        />
-        <ReportCard label="Coupon discount" value={report ? formatIDR(report.discount_amount) : "—"} />
-        <ReportCard label="Shipping" value={report ? formatIDR(report.shipping_fee) : "—"} />
+        <ReportCard label="Revenue" value={formatIDR(report.revenue)} />
+        <ReportCard label="Paid orders" value={String(report.paid_order_count)} />
+        <ReportCard label="Product subtotal" value={formatIDR(report.items_subtotal)} />
+        <ReportCard label="Coupon discount" value={formatIDR(report.discount_amount)} />
+        <ReportCard label="Shipping" value={formatIDR(report.shipping_fee)} />
       </div>
 
-      {report && moneyMatches ? (
+      {moneyMatches ? (
         <p className="text-sm text-muted-foreground">
           Revenue equals product subtotal minus coupon discount plus shipping. Pending, cancelled,
           expired, and failed orders are excluded.
@@ -152,15 +150,15 @@ export function ReportsAdmin() {
         <p className="text-sm text-muted-foreground">
           Ranked by quantity sold. Line amounts are before coupon discount and do not include
           shipping.
-          {report && !productLinesArePartial
+          {!productLinesArePartial
             ? ` Displayed line amounts total ${formatIDR(shownLineSubtotal)}.`
             : null}
-          {report && productLinesArePartial && productListCapped
+          {productLinesArePartial && productListCapped
             ? " Only the top 10 products are listed, so those line amounts are lower than the product subtotal."
             : null}
         </p>
         <div className="space-y-3">
-          {report?.top_products.map((product) => (
+          {report.top_products.map((product) => (
             <div
               key={product.product_id}
               className="flex flex-col gap-2 border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -173,7 +171,7 @@ export function ReportsAdmin() {
             </div>
           ))}
         </div>
-        {report && report.top_products.length === 0 ? (
+        {report.top_products.length === 0 ? (
           <p className="text-sm text-muted-foreground">No paid product sales in this range.</p>
         ) : null}
       </section>
@@ -188,7 +186,7 @@ export function ReportsAdmin() {
           {sizeListCapped ? " Only the top 10 sizes are listed." : null}
         </p>
         <div className="space-y-3">
-          {report?.sold_out_sizes.map((size) => (
+          {report.sold_out_sizes.map((size) => (
             <div
               key={size.variant_id}
               className="flex flex-col gap-2 border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -205,10 +203,12 @@ export function ReportsAdmin() {
             </div>
           ))}
         </div>
-        {report && report.sold_out_sizes.length === 0 ? (
+        {report.sold_out_sizes.length === 0 ? (
           <p className="text-sm text-muted-foreground">No paid size sales in this range.</p>
         ) : null}
       </section>
+        </>
+      ) : null}
     </div>
   );
 }

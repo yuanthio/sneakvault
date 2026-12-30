@@ -100,7 +100,7 @@ export function CartDrawer() {
             <div className="space-y-3 py-10 text-center">
               <p className="text-sm text-muted-foreground">Your cart is empty.</p>
               <Link
-                href="/"
+                href="/catalog"
                 onClick={closeDrawer}
                 className="inline-flex h-8 items-center justify-center rounded-lg border border-border bg-background px-2.5 text-sm font-medium hover:bg-muted"
               >

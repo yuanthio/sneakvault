@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -319,6 +320,10 @@ func (s *AdminCatalogService) buildProduct(ctx context.Context, id uuid.UUID, re
 	if slug == "" {
 		return nil, apperrors.Validation("product slug is required")
 	}
+	description, err := normalizeProductDescription(req.Description)
+	if err != nil {
+		return nil, err
+	}
 	isActive := true
 	if req.IsActive != nil {
 		isActive = *req.IsActive
@@ -329,10 +334,24 @@ func (s *AdminCatalogService) buildProduct(ctx context.Context, id uuid.UUID, re
 		Name:        name,
 		Slug:        slug,
 		Brand:       brand,
-		Description: strings.TrimSpace(req.Description),
+		Description: description,
 		BasePrice:   req.BasePrice,
 		IsActive:    isActive,
 	}, nil
+}
+
+const (
+	minProductDescriptionRunes = 20
+	maxProductDescriptionRunes = 2000
+)
+
+func normalizeProductDescription(raw string) (string, error) {
+	description := strings.TrimSpace(raw)
+	length := utf8.RuneCountInString(description)
+	if length < minProductDescriptionRunes || length > maxProductDescriptionRunes {
+		return "", apperrors.Validation("description must be 20 to 2000 characters")
+	}
+	return description, nil
 }
 
 func buildCategory(id uuid.UUID, req dto.UpsertCategoryRequest) (*entity.Category, error) {

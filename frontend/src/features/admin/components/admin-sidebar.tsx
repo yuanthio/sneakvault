@@ -82,7 +82,7 @@ function AdminSidebarBody({ pathname, onNavigate }: AdminSidebarBodyProps) {
   return (
     <div className="flex h-full flex-col px-4 py-6">
       <Link href="/admin" className="px-2" onClick={onNavigate}>
-        <p className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight">
+        <p className="font-[family-name:var(--font-display)] text-xl font-bold tracking-tight">
           SneakVault
         </p>
         <p className="mt-1 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-[var(--sv-accent)]">

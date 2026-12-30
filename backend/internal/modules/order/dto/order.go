@@ -1,7 +1,10 @@
 package dto
 
 import (
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 )
@@ -43,6 +46,7 @@ type OrderSummary struct {
 	TotalAmount    int64      `json:"total_amount"`
 	PaymentType    string     `json:"payment_type,omitempty"`
 	ItemCount      int        `json:"item_count"`
+	PreviewImages  []string   `json:"preview_images"`
 	CreatedAt      time.Time  `json:"created_at"`
 	PaidAt         *time.Time `json:"paid_at,omitempty"`
 	ShippedAt      *time.Time `json:"shipped_at,omitempty"`
@@ -81,6 +85,7 @@ func ToOrderSummary(order entity.Order) OrderSummary {
 		TotalAmount:    order.TotalAmount,
 		PaymentType:    order.PaymentType,
 		ItemCount:      len(order.Items),
+		PreviewImages:  previewImages(order.Items),
 		CreatedAt:      order.CreatedAt,
 		PaidAt:         order.PaidAt,
 		ShippedAt:      order.ShippedAt,
@@ -88,6 +93,28 @@ func ToOrderSummary(order entity.Order) OrderSummary {
 		CanContinuePay: order.Status == entity.StatusPending && order.SnapToken != "",
 		CanCancel:      order.Status == entity.StatusPending,
 	}
+}
+
+const maxOrderPreviewImages = 3
+
+func previewImages(items []entity.OrderItem) []string {
+	out := make([]string, 0, maxOrderPreviewImages)
+	seen := make(map[uuid.UUID]struct{}, len(items))
+	for _, item := range items {
+		imageURL := strings.TrimSpace(item.PrimaryImage)
+		if imageURL == "" || item.ProductID == uuid.Nil {
+			continue
+		}
+		if _, exists := seen[item.ProductID]; exists {
+			continue
+		}
+		seen[item.ProductID] = struct{}{}
+		out = append(out, imageURL)
+		if len(out) == maxOrderPreviewImages {
+			break
+		}
+	}
+	return out
 }
 
 func ToOrderDetail(order entity.Order) OrderDetail {

@@ -9,7 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatShoeSize } from "@/lib/format";
 
-import { DEFAULT_CATALOG_FILTERS, SHOE_SIZES, SORT_OPTIONS } from "../filters";
+import {
+  CATALOG_SEARCH_MAX_LENGTH,
+  DEFAULT_CATALOG_FILTERS,
+  SHOE_SIZES,
+  SORT_OPTIONS,
+  sanitizeCatalogSearch,
+} from "../filters";
 import type { CatalogFilters, Category, ProductSort } from "../types";
 
 type FilterSidebarProps = {
@@ -35,6 +41,7 @@ export function FilterSidebar({
   const apply = (next: CatalogFilters) => {
     const normalized = {
       ...next,
+      q: sanitizeCatalogSearch(next.q),
       page: 1,
       category: lockedCategory || next.category,
     };
@@ -66,6 +73,7 @@ export function FilterSidebar({
             value={draft.q}
             placeholder="Name or brand"
             className="pl-8"
+            maxLength={CATALOG_SEARCH_MAX_LENGTH}
             onChange={(event) => setDraft((prev) => ({ ...prev, q: event.target.value }))}
             onKeyDown={(event) => {
               if (event.key === "Enter") {

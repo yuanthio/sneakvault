@@ -102,6 +102,7 @@ func (h *AdminCatalogHandler) DeleteCategory(c *gin.Context) {
 
 // ListProducts godoc
 // @Summary List admin products including inactive
+// @Description Each product includes description, primary image, and active flag.
 // @Tags admin
 // @Security BearerAuth
 // @Produce json
@@ -146,6 +147,7 @@ func (h *AdminCatalogHandler) GetProduct(c *gin.Context) {
 
 // CreateProduct godoc
 // @Summary Create a footwear product
+// @Description Description is required and must be 20 to 2000 characters after trim.
 // @Tags admin
 // @Security BearerAuth
 // @Accept json
@@ -171,6 +173,7 @@ func (h *AdminCatalogHandler) CreateProduct(c *gin.Context) {
 
 // UpdateProduct godoc
 // @Summary Update a footwear product, including reactivation
+// @Description Description is required and must be 20 to 2000 characters after trim.
 // @Tags admin
 // @Security BearerAuth
 // @Accept json

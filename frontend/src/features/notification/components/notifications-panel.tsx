@@ -44,7 +44,7 @@ export function NotificationsPanel() {
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
             Account
           </p>
-          <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+          <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
             Notifications
           </h1>
           <p className="mt-2 max-w-lg text-sm text-muted-foreground">

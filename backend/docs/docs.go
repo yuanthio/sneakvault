@@ -663,6 +663,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each order includes up to three current primary product photos in preview_images.",
                 "produces": [
                     "application/json"
                 ],
@@ -871,6 +872,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each product includes description, primary image, and active flag.",
                 "produces": [
                     "application/json"
                 ],
@@ -915,6 +917,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Description is required and must be 20 to 2000 characters after trim.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1014,6 +1017,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Description is required and must be 20 to 2000 characters after trim.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2630,6 +2634,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Each order includes up to three current primary product photos in preview_images.",
                 "produces": [
                     "application/json"
                 ],
@@ -2843,6 +2848,7 @@ const docTemplate = `{
         },
         "/products": {
             "get": {
+                "description": "Each product includes description and the current primary image.",
                 "produces": [
                     "application/json"
                 ],
@@ -3475,6 +3481,7 @@ const docTemplate = `{
                 "base_price",
                 "brand",
                 "category_id",
+                "description",
                 "name"
             ],
             "properties": {
@@ -3945,12 +3952,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.18.0",
+	Version:          "0.19.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "SneakVault API",
-	Description:      "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, and admin reports).",
+	Description:      "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, and order preview photos).",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

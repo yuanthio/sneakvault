@@ -458,15 +458,16 @@ func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args 
 		if err := json.Unmarshal(snapshot, &order.ShippingAddressSnapshot); err != nil {
 			return nil, apperrors.Internal("failed to unmarshal shipping address snapshot", err)
 		}
-		items, err := r.listItems(ctx, order.ID)
-		if err != nil {
-			return nil, err
-		}
-		order.Items = items
+		order.Items = []entity.OrderItem{}
 		orders = append(orders, order)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, apperrors.Internal("failed while iterating orders", err)
+	}
+	rows.Close()
+
+	if err := r.attachOrderItems(ctx, orders); err != nil {
+		return nil, err
 	}
 	return orders, nil
 }
@@ -517,22 +518,71 @@ func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*e
 }
 
 func (r *orderRepository) listItems(ctx context.Context, orderID uuid.UUID) ([]entity.OrderItem, error) {
-	const q = `
+	grouped, err := r.listItemsByOrderIDs(ctx, []uuid.UUID{orderID})
+	if err != nil {
+		return nil, err
+	}
+	items := grouped[orderID]
+	if items == nil {
+		return []entity.OrderItem{}, nil
+	}
+	return items, nil
+}
+
+func (r *orderRepository) attachOrderItems(ctx context.Context, orders []entity.Order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(orders))
+	for _, order := range orders {
+		ids = append(ids, order.ID)
+	}
+	grouped, err := r.listItemsByOrderIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	assignOrderItems(orders, grouped)
+	return nil
+}
+
+// orderItemsQuery loads line items and the current product preview photo.
+// Photos prefer is_primary, then the lowest sort_order when no primary row exists.
+const orderItemsQuery = `
 		SELECT oi.id, oi.order_id, oi.product_variant_id, pv.product_id, p.slug,
-			oi.product_name_snapshot, oi.size_snapshot, oi.unit_price, oi.quantity, oi.subtotal
+			oi.product_name_snapshot, oi.size_snapshot, oi.unit_price, oi.quantity, oi.subtotal,
+			COALESCE(preview.image_url, '') AS primary_image
 		FROM order_items oi
 		INNER JOIN product_variants pv ON pv.id = oi.product_variant_id
 		INNER JOIN products p ON p.id = pv.product_id
-		WHERE oi.order_id = $1
-		ORDER BY oi.product_name_snapshot ASC, oi.size_snapshot ASC
+		LEFT JOIN LATERAL (
+			SELECT pi.image_url
+			FROM product_images pi
+			WHERE pi.product_id = p.id
+			ORDER BY pi.is_primary DESC, pi.sort_order ASC
+			LIMIT 1
+		) preview ON true
+		WHERE oi.order_id = ANY($1::uuid[])
+		ORDER BY oi.order_id ASC, oi.product_name_snapshot ASC, oi.size_snapshot ASC
 	`
-	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, orderID)
+
+func (r *orderRepository) listItemsByOrderIDs(ctx context.Context, orderIDs []uuid.UUID) (map[uuid.UUID][]entity.OrderItem, error) {
+	grouped := make(map[uuid.UUID][]entity.OrderItem, len(orderIDs))
+	if len(orderIDs) == 0 {
+		return grouped, nil
+	}
+
+	idStrings := make([]string, 0, len(orderIDs))
+	for _, orderID := range orderIDs {
+		idStrings = append(idStrings, orderID.String())
+		grouped[orderID] = []entity.OrderItem{}
+	}
+
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, orderItemsQuery, idStrings)
 	if err != nil {
 		return nil, apperrors.Internal("failed to list order items", err)
 	}
 	defer rows.Close()
 
-	items := make([]entity.OrderItem, 0)
 	for rows.Next() {
 		var item entity.OrderItem
 		if err := rows.Scan(
@@ -546,13 +596,24 @@ func (r *orderRepository) listItems(ctx context.Context, orderID uuid.UUID) ([]e
 			&item.UnitPrice,
 			&item.Quantity,
 			&item.Subtotal,
+			&item.PrimaryImage,
 		); err != nil {
 			return nil, apperrors.Internal("failed to scan order item", err)
 		}
-		items = append(items, item)
+		grouped[item.OrderID] = append(grouped[item.OrderID], item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, apperrors.Internal("failed while iterating order items", err)
 	}
-	return items, nil
+	return grouped, nil
+}
+
+func assignOrderItems(orders []entity.Order, grouped map[uuid.UUID][]entity.OrderItem) {
+	for i := range orders {
+		items := grouped[orders[i].ID]
+		if items == nil {
+			items = []entity.OrderItem{}
+		}
+		orders[i].Items = items
+	}
 }

@@ -32,6 +32,7 @@ describe("frontend performance / security guards", () => {
   it("keeps catalog app routes as Server Components (no use client)", () => {
     const pages = [
       join(frontendRoot, "app/(site)/page.tsx"),
+      join(frontendRoot, "app/(site)/catalog/page.tsx"),
       join(frontendRoot, "app/(site)/products/[slug]/page.tsx"),
       join(frontendRoot, "app/(site)/categories/[slug]/page.tsx"),
     ];
@@ -45,6 +46,7 @@ describe("frontend performance / security guards", () => {
     const required = [
       join(frontendRoot, "features/catalog/components/product-card.tsx"),
       join(frontendRoot, "features/catalog/components/product-gallery.tsx"),
+      join(frontendRoot, "features/catalog/components/product-carousel.tsx"),
     ];
     for (const file of required) {
       const source = readFileSync(file, "utf8");

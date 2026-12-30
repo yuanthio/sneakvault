@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATALOG_SEARCH_MAX_LENGTH,
   DEFAULT_CATALOG_FILTERS,
   catalogFiltersToQuery,
   catalogFiltersToSearchParams,
   catalogInitialData,
   filtersEqual,
   parseCatalogFilters,
+  sanitizeCatalogSearch,
 } from "./filters";
 import type { ProductPage } from "./types";
 
@@ -42,6 +44,16 @@ describe("parseCatalogFilters", () => {
 
   it("falls back to newest for unknown sort", () => {
     expect(parseCatalogFilters({ sort: "popular" }).sort).toBe("newest");
+  });
+
+  it("caps oversized search text", () => {
+    const oversized = ` ${"a".repeat(CATALOG_SEARCH_MAX_LENGTH + 20)} `;
+    expect(sanitizeCatalogSearch(oversized)).toHaveLength(CATALOG_SEARCH_MAX_LENGTH);
+    expect(parseCatalogFilters({ q: oversized }).q).toHaveLength(CATALOG_SEARCH_MAX_LENGTH);
+  });
+
+  it("caps oversized page size to the catalog maximum", () => {
+    expect(parseCatalogFilters({ page_size: "1000" }).pageSize).toBe(100);
   });
 });
 

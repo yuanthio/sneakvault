@@ -1,4 +1,9 @@
+import { unicodeLength } from "@/lib/text-length";
+
 import type { CatalogFilters, ProductPage, ProductSort } from "./types";
+
+export const CATALOG_SEARCH_MAX_LENGTH = 80;
+export const CATALOG_PAGE_SIZE_MAX = 100;
 
 export const DEFAULT_CATALOG_FILTERS: CatalogFilters = {
   page: 1,
@@ -29,11 +34,26 @@ function firstValue(value: string | string[] | undefined): string {
   return value ?? "";
 }
 
+export function sanitizeCatalogSearch(raw: string): string {
+  const trimmed = raw.trim();
+  if (unicodeLength(trimmed) <= CATALOG_SEARCH_MAX_LENGTH) {
+    return trimmed;
+  }
+  return Array.from(trimmed).slice(0, CATALOG_SEARCH_MAX_LENGTH).join("");
+}
+
 function parseSort(raw: string): ProductSort {
   if (raw === "price_asc" || raw === "price_desc" || raw === "newest") {
     return raw;
   }
   return "newest";
+}
+
+function normalizePageSize(pageSize: number): number {
+  if (!Number.isFinite(pageSize) || pageSize <= 0) {
+    return DEFAULT_CATALOG_FILTERS.pageSize;
+  }
+  return Math.min(Math.floor(pageSize), CATALOG_PAGE_SIZE_MAX);
 }
 
 export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
@@ -43,8 +63,8 @@ export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
 
   return {
     page: Number.isFinite(page) && page > 0 ? page : 1,
-    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
-    q: firstValue(params.q).trim(),
+    pageSize: normalizePageSize(pageSize),
+    q: sanitizeCatalogSearch(firstValue(params.q)),
     category: firstValue(params.category).trim(),
     size: firstValue(params.size).trim(),
     minPrice: firstValue(params.min_price).trim(),
@@ -56,7 +76,8 @@ export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
 
 export function catalogFiltersToSearchParams(filters: CatalogFilters): URLSearchParams {
   const params = new URLSearchParams();
-  if (filters.q) params.set("q", filters.q);
+  const search = sanitizeCatalogSearch(filters.q);
+  if (search) params.set("q", search);
   if (filters.category) params.set("category", filters.category);
   if (filters.size) params.set("size", filters.size);
   if (filters.minPrice) params.set("min_price", filters.minPrice);
@@ -64,17 +85,19 @@ export function catalogFiltersToSearchParams(filters: CatalogFilters): URLSearch
   if (filters.inStock) params.set("in_stock", "true");
   if (filters.sort !== "newest") params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
-  if (filters.pageSize !== 20) params.set("page_size", String(filters.pageSize));
+  const pageSize = normalizePageSize(filters.pageSize);
+  if (pageSize !== 20) params.set("page_size", String(pageSize));
   return params;
 }
 
 export function catalogFiltersToQuery(filters: CatalogFilters): Record<string, string | number | boolean> {
   const query: Record<string, string | number | boolean> = {
     page: filters.page,
-    page_size: filters.pageSize,
+    page_size: normalizePageSize(filters.pageSize),
     sort: filters.sort,
   };
-  if (filters.q) query.q = filters.q;
+  const search = sanitizeCatalogSearch(filters.q);
+  if (search) query.q = search;
   if (filters.category) query.category = filters.category;
   if (filters.size) query.size = filters.size;
   if (filters.minPrice) query.min_price = filters.minPrice;

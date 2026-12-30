@@ -16,8 +16,8 @@
 
 :root {
   /* Self-hosted via @fontsource — avoids next/font Google fetch failures in CI Docker builds. */
-  --font-display: "Syne", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-body: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --sv-ink: #10131a;
   --sv-ink-soft: #1c2430;
   --sv-surface: #f2f4f7;

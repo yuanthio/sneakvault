@@ -148,7 +148,7 @@ export function AddressForm({ address = null, onCreated, onSaved, onCancel }: Ad
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : isEdit ? "Update address" : "Save address"}
         </Button>
-        {isEdit && onCancel ? (
+        {onCancel ? (
           <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
             Cancel
           </Button>

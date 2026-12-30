@@ -286,7 +286,7 @@ export function CheckoutView() {
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
           Checkout
         </p>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           Review & pay
         </h1>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">
@@ -309,7 +309,7 @@ export function CheckoutView() {
         {items.length === 0 ? (
           <div className="rounded-xl border border-border/80 px-4 py-6 text-sm text-muted-foreground">
             Cart is empty.{" "}
-            <Link href="/" className="text-foreground underline underline-offset-4">
+            <Link href="/catalog" className="text-foreground underline underline-offset-4">
               Browse the catalog
             </Link>
             .

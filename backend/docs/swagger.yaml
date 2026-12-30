@@ -31,6 +31,7 @@ definitions:
     - base_price
     - brand
     - category_id
+    - description
     - name
     type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.UpsertVariantRequest:
@@ -340,9 +341,10 @@ info:
   contact: {}
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
     member account, order fulfillment, in-app notifications, payment reconciliation,
-    password recovery, product reviews, shipping rates, coupons, and admin reports).
+    password recovery, product reviews, shipping rates, coupons, admin reports, catalog
+    descriptions, and order preview photos).
   title: SneakVault API
-  version: 0.18.0
+  version: 0.19.0
 paths:
   /addresses:
     get:
@@ -764,6 +766,8 @@ paths:
       - admin
   /admin/orders:
     get:
+      description: Each order includes up to three current primary product photos
+        in preview_images.
       parameters:
       - description: Page number
         in: query
@@ -901,6 +905,7 @@ paths:
       - admin
   /admin/products:
     get:
+      description: Each product includes description, primary image, and active flag.
       parameters:
       - description: Page number
         in: query
@@ -931,6 +936,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: Description is required and must be 20 to 2000 characters after
+        trim.
       parameters:
       - description: Product payload
         in: body
@@ -1025,6 +1032,8 @@ paths:
     put:
       consumes:
       - application/json
+      description: Description is required and must be 20 to 2000 characters after
+        trim.
       parameters:
       - description: Product ID
         in: path
@@ -2054,6 +2063,8 @@ paths:
       - notifications
   /orders:
     get:
+      description: Each order includes up to three current primary product photos
+        in preview_images.
       parameters:
       - description: Page number
         in: query
@@ -2197,6 +2208,7 @@ paths:
       - payments
   /products:
     get:
+      description: Each product includes description and the current primary image.
       parameters:
       - description: Page number
         in: query

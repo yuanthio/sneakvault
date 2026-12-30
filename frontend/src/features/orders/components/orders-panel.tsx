@@ -11,6 +11,7 @@ import { getErrorMessage } from "@/lib/errors";
 import { formatIDR } from "@/lib/format";
 
 import { useOrdersQuery } from "../hooks";
+import { OrderPreviewPhotos } from "./order-preview-photos";
 import { OrderStatusBadge } from "./order-status-badge";
 
 export function OrdersPanel() {
@@ -25,7 +26,7 @@ export function OrdersPanel() {
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
           Account
         </p>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           Orders
         </h1>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">
@@ -52,7 +53,7 @@ export function OrdersPanel() {
       {ordersQuery.data && orders.length === 0 ? (
         <div className="rounded-xl border border-border/80 px-4 py-8 text-sm text-muted-foreground">
           No orders yet.{" "}
-          <Link href="/" className="text-foreground underline underline-offset-4">
+          <Link href="/catalog" className="text-foreground underline underline-offset-4">
             Browse the catalog
           </Link>
           .
@@ -66,7 +67,9 @@ export function OrdersPanel() {
               key={order.order_number}
               className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-start gap-3">
+                <OrderPreviewPhotos images={order.preview_images} orderNumber={order.order_number} />
+                <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium text-foreground">{order.order_number}</p>
                   <OrderStatusBadge status={order.status} />
@@ -83,6 +86,7 @@ export function OrdersPanel() {
                   </p>
                 ) : null}
                 <p className="text-sm font-semibold tabular-nums">{formatIDR(order.total_amount)}</p>
+                </div>
               </div>
               <Link
                 href={`/account/orders/${encodeURIComponent(order.order_number)}`}

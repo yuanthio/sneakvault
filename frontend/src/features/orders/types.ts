@@ -17,6 +17,7 @@ export type OrderSummary = {
   total_amount: number;
   payment_type?: string;
   item_count: number;
+  preview_images?: string[];
   created_at: string;
   paid_at?: string | null;
   shipped_at?: string | null;

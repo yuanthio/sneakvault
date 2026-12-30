@@ -34,7 +34,7 @@ export function ProductReviewsSection({ slug, initialReviews }: ProductReviewsSe
       <div className="space-y-2">
         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight">Reviews</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <p className="font-[family-name:var(--font-display)] text-3xl font-extrabold tabular-nums">
+          <p className="font-[family-name:var(--font-display)] text-3xl font-bold tabular-nums">
             {formatAverageRating(data.average_rating)}
           </p>
           <RatingStars value={Math.round(data.average_rating)} label="Average rating" />

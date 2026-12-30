@@ -173,6 +173,7 @@ func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProd
 			p.name,
 			p.slug,
 			p.brand,
+			p.description,
 			p.base_price,
 			COALESCE((
 				SELECT MIN(COALESCE(pv.price_override, p.base_price))
@@ -217,6 +218,7 @@ func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProd
 			&item.Name,
 			&item.Slug,
 			&item.Brand,
+			&item.Description,
 			&item.BasePrice,
 			&item.MinPrice,
 			&item.MaxPrice,

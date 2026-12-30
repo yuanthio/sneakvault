@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import {
-  CatalogExplorer,
+  DEFAULT_CATALOG_FILTERS,
+  LandingPage,
   fetchCategories,
   fetchProducts,
-  parseCatalogFilters,
+  landingCatalogRedirectPath,
 } from "@/features/catalog";
 
 export const metadata: Metadata = {
-  title: "SneakVault · Footwear catalog",
-  description: "Browse SneakVault sneakers by category, size, price, and live stock.",
+  title: "SneakVault · Footwear vault",
+  description: "Shop SneakVault sneakers with live size stock, newest pairs, and in-stock sizes.",
 };
 
 type HomePageProps = {
@@ -18,21 +20,22 @@ type HomePageProps = {
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
-  const filters = parseCatalogFilters(params);
+  const catalogRedirect = landingCatalogRedirectPath(params);
+  if (catalogRedirect) {
+    redirect(catalogRedirect);
+  }
 
-  const [categories, products] = await Promise.all([
+  const [categories, newest, inStock] = await Promise.all([
     fetchCategories(),
-    fetchProducts(filters),
+    fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: 8, sort: "newest" }),
+    fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: 8, inStock: true, sort: "newest" }),
   ]);
 
   return (
-    <CatalogExplorer
-      title="All footwear"
-      subtitle="Filter by size, category, and price with live stock from the vault."
+    <LandingPage
       categories={categories}
-      initialProducts={products}
-      initialFilters={filters}
-      showBrandHero
+      newest={newest.items}
+      inStock={inStock.items}
     />
   );
 }

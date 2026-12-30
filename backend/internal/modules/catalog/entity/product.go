@@ -68,6 +68,7 @@ type ProductListItem struct {
 	Name         string
 	Slug         string
 	Brand        string
+	Description  string
 	BasePrice    int64
 	MinPrice     int64
 	MaxPrice     int64

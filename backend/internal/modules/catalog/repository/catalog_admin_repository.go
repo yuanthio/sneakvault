@@ -89,7 +89,7 @@ func (r *catalogRepository) ListAdminProducts(ctx context.Context, page, pageSiz
 
 	const q = `
 		SELECT
-			p.id, p.category_id, c.slug, c.name, p.name, p.slug, p.brand, p.base_price,
+			p.id, p.category_id, c.slug, c.name, p.name, p.slug, p.brand, p.description, p.base_price,
 			COALESCE((SELECT MIN(COALESCE(pv.price_override, p.base_price)) FROM product_variants pv WHERE pv.product_id = p.id), p.base_price),
 			COALESCE((SELECT MAX(COALESCE(pv.price_override, p.base_price)) FROM product_variants pv WHERE pv.product_id = p.id), p.base_price),
 			COALESCE((SELECT SUM(pv.stock) FROM product_variants pv WHERE pv.product_id = p.id), 0),
@@ -112,7 +112,7 @@ func (r *catalogRepository) ListAdminProducts(ctx context.Context, page, pageSiz
 		var item entity.ProductListItem
 		if err := rows.Scan(
 			&item.ID, &item.CategoryID, &item.CategorySlug, &item.CategoryName,
-			&item.Name, &item.Slug, &item.Brand, &item.BasePrice,
+			&item.Name, &item.Slug, &item.Brand, &item.Description, &item.BasePrice,
 			&item.MinPrice, &item.MaxPrice, &item.TotalStock, &item.PrimaryImage, &item.IsActive, &item.CreatedAt,
 		); err != nil {
 			return nil, 0, apperrors.Internal("failed to scan admin product", err)

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
@@ -19,11 +20,19 @@ import {
 import { getErrorMessage } from "@/lib/errors";
 import { formatIDR, formatShoeSize } from "@/lib/format";
 
+import { shipOrderConfirm } from "../confirm";
 import { buildFulfillmentPayload } from "../fulfillment";
 import { useAdminOrderQuery, useUpdateAdminOrderFulfillmentMutation } from "../hooks";
+import { AdminPageSkeleton } from "./admin-list-skeleton";
+import { ConfirmActionDialog } from "./confirm-action-dialog";
 
 type OrderAdminDetailProps = {
   orderNumber: string;
+};
+
+type FulfillmentPayload = {
+  status: "PROCESSING" | "SHIPPED" | "DELIVERED";
+  tracking_number?: string;
 };
 
 export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
@@ -32,9 +41,21 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
   const fulfillmentMutation = useUpdateAdminOrderFulfillmentMutation(orderNumber);
   const [trackingNumber, setTrackingNumber] = useState("");
   const [fulfillmentError, setFulfillmentError] = useState<string | null>(null);
-  const [fulfillmentMessage, setFulfillmentMessage] = useState<string | null>(null);
+  const [pendingShip, setPendingShip] = useState<FulfillmentPayload | null>(null);
   const order = orderQuery.data;
   const nextStatus = order ? nextFulfillmentStatus(order.status) : null;
+
+  const submitFulfillment = async (payload: FulfillmentPayload) => {
+    setFulfillmentError(null);
+    try {
+      await fulfillmentMutation.mutateAsync(payload);
+      setTrackingNumber("");
+      setPendingShip(null);
+      toast.success(`Order marked as ${payload.status.toLowerCase()}.`);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Unable to update fulfillment"));
+    }
+  };
 
   const onAdvanceFulfillment = async () => {
     if (!order || !nextStatus) {
@@ -47,14 +68,11 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
       return;
     }
     setFulfillmentError(null);
-    setFulfillmentMessage(null);
-    try {
-      await fulfillmentMutation.mutateAsync(payload);
-      setTrackingNumber("");
-      setFulfillmentMessage(`Order marked as ${payload.status.toLowerCase()}.`);
-    } catch (error) {
-      setFulfillmentError(getErrorMessage(error, "Unable to update fulfillment"));
+    if (payload.status === "SHIPPED") {
+      setPendingShip(payload);
+      return;
     }
+    await submitFulfillment(payload);
   };
 
   return (
@@ -66,12 +84,12 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
         >
           ← All orders
         </Link>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
           {orderNumber}
         </h1>
       </FadeIn>
 
-      {orderQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading order…</p> : null}
+      {orderQuery.isLoading ? <AdminPageSkeleton /> : null}
       {orderQuery.isError ? (
         <p className="text-sm text-destructive">{getErrorMessage(orderQuery.error, "Unable to load order")}</p>
       ) : null}
@@ -160,11 +178,20 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
                     <Input
                       id="tracking-number"
                       value={trackingNumber}
-                      onChange={(event) => setTrackingNumber(event.target.value)}
+                      onChange={(event) => {
+                        setTrackingNumber(event.target.value);
+                        setFulfillmentError(null);
+                      }}
                       placeholder="Courier tracking number"
                       autoComplete="off"
                       maxLength={64}
+                      disabled={pendingShip !== null || fulfillmentMutation.isPending}
                     />
+                    {fulfillmentError ? (
+                      <p className="text-sm text-destructive" role="alert">
+                        {fulfillmentError}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
                 <Button
@@ -177,6 +204,11 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
                 >
                   {fulfillmentMutation.isPending ? "Updating…" : fulfillmentActionLabel(nextStatus)}
                 </Button>
+                {nextStatus !== "SHIPPED" && fulfillmentError ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {fulfillmentError}
+                  </p>
+                ) : null}
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -184,19 +216,30 @@ export function OrderAdminDetail({ orderNumber }: OrderAdminDetailProps) {
                 and failed orders cannot be advanced here.
               </p>
             )}
-            {fulfillmentError ? (
-              <p className="text-sm text-destructive" role="alert">
-                {fulfillmentError}
-              </p>
-            ) : null}
-            {fulfillmentMessage ? (
-              <p className="text-sm text-foreground" role="status">
-                {fulfillmentMessage}
-              </p>
-            ) : null}
           </section>
         </>
       ) : null}
+
+      <ConfirmActionDialog
+        open={pendingShip !== null}
+        copy={
+          pendingShip?.tracking_number
+            ? shipOrderConfirm(orderNumber, pendingShip.tracking_number)
+            : null
+        }
+        pending={fulfillmentMutation.isPending}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingShip(null);
+          }
+        }}
+        onConfirm={() => {
+          if (!pendingShip || pendingShip.status !== "SHIPPED" || !pendingShip.tracking_number) {
+            return;
+          }
+          void submitFulfillment(pendingShip);
+        }}
+      />
     </div>
   );
 }

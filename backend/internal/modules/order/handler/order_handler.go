@@ -56,6 +56,7 @@ func (h *OrderHandler) Checkout(c *gin.Context) {
 
 // List godoc
 // @Summary List member orders and reconcile pending Midtrans payments
+// @Description Each order includes up to three current primary product photos in preview_images.
 // @Tags orders
 // @Security BearerAuth
 // @Produce json
@@ -134,6 +135,7 @@ func (h *OrderHandler) Cancel(c *gin.Context) {
 
 // ListAllAdmin godoc
 // @Summary List all store orders
+// @Description Each order includes up to three current primary product photos in preview_images.
 // @Tags admin
 // @Security BearerAuth
 // @Produce json

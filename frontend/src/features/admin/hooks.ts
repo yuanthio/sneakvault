@@ -84,6 +84,10 @@ export function useAdminDashboardQuery(enabled: boolean) {
     queryKey: adminKeys.dashboard,
     queryFn: getAdminDashboard,
     enabled,
+    // Status cards must match the latest order list after payment scans or fulfillment.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 }
 

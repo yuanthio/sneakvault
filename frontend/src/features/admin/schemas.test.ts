@@ -12,6 +12,7 @@ describe("admin schemas", () => {
       category_id: "11111111-1111-1111-1111-111111111101",
       name: "Vault Runner Pro",
       brand: "SneakVault",
+      description: "A durable daily trainer with a stable heel.",
       base_price: 1499000,
       is_active: true,
     });
@@ -23,10 +24,53 @@ describe("admin schemas", () => {
       category_id: "11111111-1111-1111-1111-111111111101",
       name: "A",
       brand: "SneakVault",
+      description: "A durable daily trainer with a stable heel.",
       base_price: 1000,
       is_active: true,
     });
     expect(result.success).toBe(false);
+  });
+
+  it("rejects a product description outside 20 to 2000 characters", () => {
+    const short = productSchema.safeParse({
+      category_id: "11111111-1111-1111-1111-111111111101",
+      name: "Vault Runner Pro",
+      brand: "SneakVault",
+      description: "too short",
+      base_price: 1499000,
+      is_active: true,
+    });
+    const long = productSchema.safeParse({
+      category_id: "11111111-1111-1111-1111-111111111101",
+      name: "Vault Runner Pro",
+      brand: "SneakVault",
+      description: "a".repeat(2001),
+      base_price: 1499000,
+      is_active: true,
+    });
+    expect(short.success).toBe(false);
+    expect(long.success).toBe(false);
+  });
+
+  it("counts description length in Unicode characters", () => {
+    const tooFewEmoji = productSchema.safeParse({
+      category_id: "11111111-1111-1111-1111-111111111101",
+      name: "Vault Runner Pro",
+      brand: "SneakVault",
+      description: "😀".repeat(10),
+      base_price: 1499000,
+      is_active: true,
+    });
+    const enoughEmoji = productSchema.safeParse({
+      category_id: "11111111-1111-1111-1111-111111111101",
+      name: "Vault Runner Pro",
+      brand: "SneakVault",
+      description: "😀".repeat(20),
+      base_price: 1499000,
+      is_active: true,
+    });
+    expect(tooFewEmoji.success).toBe(false);
+    expect(enoughEmoji.success).toBe(true);
   });
 
   it("rejects negative variant stock", () => {
