@@ -8,6 +8,14 @@ type CategoryResponse struct {
 	Description string `json:"description"`
 }
 
+// BrandResponse is one public brand filter option.
+type BrandResponse struct {
+	// Pass this value as the brand filter on GET /products.
+	Name string `json:"name"`
+	// Number of active storefront products of this brand.
+	ProductCount int64 `json:"product_count"`
+}
+
 // ProductListItemResponse is a catalog card payload.
 type ProductListItemResponse struct {
 	ID           string `json:"id"`
@@ -74,6 +82,7 @@ type ListProductsQuery struct {
 	PageSize int
 	Search   string
 	Category string // slug or UUID
+	Brand    string // exact brand name, case-insensitive
 	Size     string
 	MinPrice *int64
 	MaxPrice *int64

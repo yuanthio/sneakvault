@@ -43,7 +43,7 @@
 ### 3.2 Backend (`backend/` — Golang + Gin)
 - **Web Framework:** Gin (`github.com/gin-gonic/gin`) — *routing* cepat dengan konsumsi memori rendah.
 - **Database & Migrasi:** PostgreSQL 16 + GORM (atau `sqlc` + `pgx`) + `golang-migrate` — mendukung transaksi ACID dan *row-level locking* untuk mencegah *overselling* stok ukuran.
-- **Cache & Rate Limiter:** Redis 7 (`github.com/redis/go-redis/v9`) — *caching* katalog/kategori sepatu, *rate limiting* endpoint sensitif, dan *blacklist* token saat *logout*.
+- **Cache & Rate Limiter:** Redis 7 (`github.com/redis/go-redis/v9`) — *caching* katalog/kategori sepatu, *rate limiting* endpoint sensitif, dan *blacklist* token saat *logout*. IP klien untuk rate limit hanya diambil dari `X-Forwarded-For` jika request datang dari proxy di `TRUSTED_PROXIES`.
 - **Object Storage Lokal:** **Silo** (Compose service `silo`, image `pgsty/silo`, API kompatibel S3/MinIO) + SDK Go `github.com/minio/minio-go/v7` — penyimpanan foto sepatu self-hosted gratis. *Catatan:* image resmi `minio/minio` / `quay.io/minio/minio` sudah tidak dipublish gratis (Oktober 2025). Nama service Compose = `silo` (runtime); variabel env tetap `MINIO_*` karena kontrak koneksi mengikuti API/SDK MinIO-compatible.
 - **Payment Gateway SDK:** Midtrans Go SDK (`github.com/midtrans/midtrans-go`) — pembuatan transaksi Snap dan verifikasi *webhook* notifikasi.
 - **Email transaksional:** Gmail SMTP (`smtp.gmail.com`, port `587`, STARTTLS) dengan App Password. Dipakai untuk tautan pemulihan password. Mulai Fase 22 juga dipakai untuk email status order. Mulai Fase 24 dipakai untuk tautan status order tamu. Mulai Fase 28 dipakai untuk verifikasi ganti email. Mulai Fase 30 dipakai untuk pemberitahuan restock. Kredensial hanya di `.env`, tidak di kode atau log.
@@ -218,10 +218,13 @@
 - **Frontend:** Penyaringan kategori tes berdasarkan nama di frontend dihapus, supaya kategori yang ditampilkan admin benar-benar muncul.
 
 ### 4.15 Pencarian, Merek, dan Panduan Ukuran (Fase 21)
-- Pencarian katalog mencakup nama, merek, deskripsi, dan SKU.
-- Katalog publik dapat difilter merek.
-- Detail produk menampilkan panduan ukuran EU.
-- Halaman produk dan katalog memakai Open Graph dan canonical URL.
+- Pencarian katalog (`q`, maksimal 100 karakter) mencakup nama, merek, deskripsi, dan SKU varian mana pun, termasuk ukuran yang stoknya habis. Pencarian di daftar produk admin tetap pada nama atau merek.
+- Katalog publik dapat difilter merek lewat parameter `brand` pada `GET /api/v1/products`. Nilainya satu merek, dicocokkan utuh tanpa membedakan huruf besar-kecil, dan digabung dengan filter lain memakai AND. Merek yang tidak dikenal menghasilkan daftar kosong. `brand` yang dikirim lebih dari sekali atau query string yang rusak ditolak `400`.
+- Nama merek maksimal 100 karakter, baik saat admin menyimpan produk maupun saat dipakai sebagai filter.
+- `GET /api/v1/brands` mengembalikan pilihan merek (`name`, `product_count`) dari produk etalase yang aktif, urut nama, maksimal 200 merek. Penulisan yang hanya berbeda huruf besar-kecil atau spasi di tepi digabung menjadi satu. Nilai `name` dipakai sebagai parameter `brand`.
+- Daftar merek dan halaman pertama per merek disimpan di cache Redis dan ikut diinvalidasi bersama cache katalog. Halaman per merek di-cache jika tidak ada filter lain dan penulisannya sama persis dengan merek yang tersimpan.
+- Detail produk menampilkan panduan ukuran EU 38–45 beserta perkiraan panjang telapak dalam sentimeter. Ukuran yang tidak dijual produk itu ditandai.
+- Halaman produk dan katalog memakai Open Graph dan canonical URL. Canonical memakai origin dari `NEXT_PUBLIC_SITE_URL` dan tidak memuat query filter.
 
 ### 4.16 Email Transaksi Pesanan (Fase 22)
 - Backend mengirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
@@ -421,7 +424,8 @@
 | `DELETE` | `/api/v1/addresses/:id` | `member` | Member | Menghapus alamat milik member. |
 | `PUT` | `/api/v1/addresses/:id/default` | `member` | Member | Menjadikan alamat sebagai alamat utama. |
 | `GET` | `/api/v1/categories` | `catalog` | Public | Daftar kategori sepatu (di-*cache* di Redis). Mulai Fase 20 hanya kategori etalase. |
-| `GET` | `/api/v1/products` | `catalog` | Public | Katalog sepatu dengan *pagination*, pencarian & filter. Setiap item menyertakan `description`. Mulai Fase 20 hanya produk etalase, plus `available_size_count` dan `low_stock_size_count`. Mulai Fase 21 pencarian mencakup deskripsi dan SKU, serta filter merek. |
+| `GET` | `/api/v1/brands` | `catalog` | Public | Mulai Fase 21, pilihan merek dari produk etalase yang aktif beserta jumlah produknya (di-*cache* di Redis, dibatasi *rate limit*). |
+| `GET` | `/api/v1/products` | `catalog` | Public | Katalog sepatu dengan *pagination*, pencarian & filter. Setiap item menyertakan `description`. Mulai Fase 20 hanya produk etalase, plus `available_size_count` dan `low_stock_size_count`. Mulai Fase 21 pencarian mencakup deskripsi dan SKU, serta filter `brand`. |
 | `GET` | `/api/v1/products/:slug` | `catalog` | Public | Detail produk lengkap beserta daftar varian ukuran & stok. Mulai Fase 20, produk di luar etalase mengembalikan `404`. |
 | `GET` | `/api/v1/products/:slug/reviews` | `review` | Public | Daftar ulasan produk yang tidak disembunyikan, plus rata-rata rating. Mulai Fase 20 hanya untuk produk etalase. Mulai Fase 31 menyertakan foto ulasan yang tampil. |
 | `POST` | `/api/v1/checkout` | `order` | Member | Validasi stok ukuran, hitung ongkir dan kupon di backend, buat order, dan generate Midtrans `snap_token`. Mulai Fase 24 juga untuk tamu, tanpa kupon. Mulai Fase 27 menyimpan batas waktu bayar. Mulai Fase 33 menerima `delivery` atau `pickup`. |
@@ -598,7 +602,7 @@ sneakvault/
 │   ├── migrations/                 # File migrasi SQL (golang-migrate)
 │   ├── docs/                       # Hasil generate Swagger (Swaggo)
 │   ├── .air.toml                   # Konfigurasi hot-reload lokal
-│   ├── Dockerfile                  # Multi-stage build image Go
+│   ├── Dockerfile                  # Multi-stage build image Go; image production membawa migrations/
 │   ├── go.mod
 │   └── go.sum
 ├── frontend/                       # Service Frontend (Next.js + TypeScript — Feature Modular)
@@ -681,7 +685,7 @@ Berjalan otomatis pada setiap `push` dan `pull_request` dengan **path filtering*
   1. Menjalankan *service container* `postgres:16` dan `redis:7` (siap untuk integration test bertahap).
   2. Menjalankan `golangci-lint` untuk pengecekan standar kode Go dan aturan impor antar-layer.
   3. Menjalankan `go test -v -race ./...` (unit test *service*/adapter dengan fake/mock; nanti ditambah integration/concurrency).
-  4. Memverifikasi `docker build` untuk `backend/Dockerfile`.
+  4. Memverifikasi `docker build` untuk `backend/Dockerfile`, termasuk memastikan image production berjalan sebagai user non-root dan berisi file migrasi yang bisa dibaca.
 - **Frontend Pipeline (berjalan saat ada perubahan di `frontend/**` atau workflow):**
   1. Menjalankan `npm ci`, `npm run lint`, dan `npx tsc --noEmit`.
   2. Menjalankan `npm run test` (Vitest unit tests).
@@ -692,7 +696,7 @@ Berjalan otomatis pada setiap `push` dan `pull_request` dengan **path filtering*
 Berjalan otomatis ketika kode di-*merge* ke branch `main`:
 1. Melakukan *build* *image* produksi untuk `backend` dan `frontend`.
 2. Melakukan *push* *image* ke **GitHub Container Registry (`ghcr.io`)** menggunakan `GITHUB_TOKEN` bawaan.
-3. Siap ditarik (*pull*) oleh server staging/produksi kapan pun dibutuhkan.
+3. Jika secret deploy terisi, server mengambil commit yang sama, checkout commit itu, menarik image dengan tag SHA, menaikkan stack, lalu me-reload Nginx. `.env` di server tidak ditimpa.
 
 ---
 

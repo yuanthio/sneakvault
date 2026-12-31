@@ -5,13 +5,14 @@ import { useEffect } from "react";
 
 import { getErrorCode } from "@/lib/errors";
 
-import { getProductBySlug, listCategories, listProducts } from "./api";
+import { getProductBySlug, listBrands, listCategories, listProducts } from "./api";
 import { catalogInitialData } from "./filters";
-import type { CatalogFilters, ProductPage } from "./types";
+import type { BrandOption, CatalogFilters, ProductPage } from "./types";
 
 export const catalogKeys = {
   all: ["catalog"] as const,
   categories: () => [...catalogKeys.all, "categories"] as const,
+  brands: () => [...catalogKeys.all, "brands"] as const,
   products: (filters: CatalogFilters) => [...catalogKeys.all, "products", filters] as const,
   product: (slug: string) => [...catalogKeys.all, "product", slug] as const,
 };
@@ -51,6 +52,17 @@ export function useCategoriesQuery(initialData?: Awaited<ReturnType<typeof listC
     staleTime: 60_000,
   });
   useRevalidateOnServerData(catalogKeys.categories(), initialData);
+  return query;
+}
+
+export function useBrandsQuery(initialData?: BrandOption[]) {
+  const query = useQuery({
+    queryKey: catalogKeys.brands(),
+    queryFn: listBrands,
+    initialData,
+    staleTime: 60_000,
+  });
+  useRevalidateOnServerData(catalogKeys.brands(), initialData);
   return query;
 }
 

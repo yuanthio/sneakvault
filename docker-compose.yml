@@ -85,6 +85,8 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-local}
       APP_PORT: ${APP_PORT:-8080}
+      # Set to "nginx" when using the with-nginx profile.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
       MINIO_ENDPOINT: silo:9000
@@ -114,6 +116,7 @@ services:
       - .env
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
       # Server Components fetch inside the Compose network (browser still uses NEXT_PUBLIC_*).
       API_INTERNAL_BASE_URL: ${API_INTERNAL_BASE_URL:-http://backend:8080/api/v1}
       # next/image optimizer runs in this container, so Silo must be reached by service DNS.

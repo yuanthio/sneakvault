@@ -12,6 +12,7 @@ import { formatIDR } from "@/lib/format";
 import { isCatalogNotFound, useProductDetailQuery } from "../hooks";
 import type { ProductDetail } from "../types";
 import { ProductGallery } from "./product-gallery";
+import { SizeGuide } from "./size-guide";
 import { SizePicker } from "./size-picker";
 
 type ProductDetailViewProps = {
@@ -94,6 +95,7 @@ export function ProductDetailView({ initialProduct, initialReviews }: ProductDet
             }
             variants={product.variants}
           />
+          <SizeGuide availableSizes={product.variants.map((variant) => variant.size)} />
         </FadeIn>
       </div>
 

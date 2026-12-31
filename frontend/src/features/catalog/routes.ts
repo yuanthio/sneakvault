@@ -14,6 +14,7 @@ export { CATALOG_SEARCH_MAX_LENGTH, sanitizeCatalogSearch } from "./filters";
 const CATALOG_QUERY_KEYS = [
   "q",
   "category",
+  "brand",
   "size",
   "min_price",
   "max_price",

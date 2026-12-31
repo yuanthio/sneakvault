@@ -7,10 +7,12 @@ import "@fontsource/fraunces/600.css";
 import "@fontsource/fraunces/700.css";
 
 import { AppProviders } from "@/components/providers/app-providers";
+import { siteOrigin } from "@/lib/site-url";
 
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin()),
   title: "SneakVault",
   description: "Footwear e-commerce platform",
 };

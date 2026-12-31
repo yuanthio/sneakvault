@@ -45,6 +45,8 @@ type AppConfig struct {
 	Env         string
 	Port        string
 	FrontendURL string
+	// TrustedProxies lists reverse proxies allowed to set X-Forwarded-For.
+	TrustedProxies []string
 }
 
 type PostgresConfig struct {
@@ -137,9 +139,10 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		App: AppConfig{
-			Env:         appEnv,
-			Port:        getEnv("APP_PORT", "8080"),
-			FrontendURL: getEnv("FRONTEND_URL", "http://localhost:3000"),
+			Env:            appEnv,
+			Port:           getEnv("APP_PORT", "8080"),
+			FrontendURL:    getEnv("FRONTEND_URL", "http://localhost:3000"),
+			TrustedProxies: loadTrustedProxies(appEnv),
 		},
 		Postgres: PostgresConfig{
 			Host:     pgHost,
@@ -198,6 +201,17 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// loadTrustedProxies defaults to the Nginx service of deploy/docker-compose.prod.yml
+// in production. The default is in code so stacks deployed from an older compose
+// file do not put every visitor behind Nginx into one rate limit bucket.
+func loadTrustedProxies(appEnv string) []string {
+	fallback := ""
+	if appEnv == "production" {
+		fallback = "nginx"
+	}
+	return splitCSV(getEnv("TRUSTED_PROXIES", fallback))
 }
 
 func (c *Config) validate() error {

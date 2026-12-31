@@ -21,6 +21,7 @@ function filtersFromSearch(search: string) {
   return parseCatalogFilters({
     q: read("q"),
     category: read("category"),
+    brand: read("brand"),
     size: read("size"),
     min_price: read("min_price"),
     max_price: read("max_price"),

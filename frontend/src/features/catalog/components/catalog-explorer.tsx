@@ -8,15 +8,16 @@ import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { resolveBrandFilter } from "../brands";
 import {
   catalogFiltersToSearchParams,
   catalogInitialData,
   filtersEqual,
   outOfRangePageTarget,
 } from "../filters";
-import { useCategoriesQuery, useProductsQuery } from "../hooks";
+import { useBrandsQuery, useCategoriesQuery, useProductsQuery } from "../hooks";
 import { catalogHeading, findCategoryBySlug, storeCategories } from "../store-categories";
-import type { CatalogFilters, Category, ProductPage } from "../types";
+import type { BrandOption, CatalogFilters, Category, ProductPage } from "../types";
 import { FilterSidebar } from "./filter-sidebar";
 import { ProductCard } from "./product-card";
 
@@ -24,6 +25,7 @@ type CatalogExplorerProps = {
   title: string;
   subtitle: string;
   categories: Category[];
+  brands: BrandOption[];
   initialProducts: ProductPage;
   initialFilters: CatalogFilters;
   lockedCategory?: string;
@@ -34,6 +36,7 @@ export function CatalogExplorer({
   title,
   subtitle,
   categories,
+  brands,
   initialProducts,
   initialFilters,
   lockedCategory,
@@ -49,6 +52,7 @@ export function CatalogExplorer({
   }, [initialFilters]);
 
   const categoriesQuery = useCategoriesQuery(categories);
+  const brandsQuery = useBrandsQuery(brands);
   const productsQuery = useProductsQuery(filters, initialProducts, initialFilters);
 
   // Until this visit fetches its own copy, the server render is the fresher source.
@@ -60,6 +64,7 @@ export function CatalogExplorer({
   const meta = productPage?.meta;
   const allCategories = categoriesQuery.isFetchedAfterMount ? (categoriesQuery.data ?? categories) : categories;
   const categoryList = useMemo(() => storeCategories(allCategories), [allCategories]);
+  const brandList = brandsQuery.isFetchedAfterMount ? (brandsQuery.data ?? brands) : brands;
   const heading = catalogHeading(categoryList, filters.category);
 
   const pushFilters = useCallback(
@@ -73,6 +78,13 @@ export function CatalogExplorer({
     },
     [pathname, router],
   );
+
+  useEffect(() => {
+    const brand = resolveBrandFilter(filters.brand, brandList);
+    if (brand !== filters.brand) {
+      pushFilters({ ...filters, brand });
+    }
+  }, [brandList, filters, pushFilters]);
 
   const goToPage = (page: number) => {
     pushFilters({ ...filters, page });
@@ -148,6 +160,7 @@ export function CatalogExplorer({
         <div className="grid gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
           <FilterSidebar
             categories={categoryList}
+            brands={brandList}
             value={filters}
             onChange={pushFilters}
             lockedCategory={lockedCategory}

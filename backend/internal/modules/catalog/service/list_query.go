@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
 )
 
@@ -23,12 +24,22 @@ func normalizeTextFilter(name, raw string) (string, error) {
 }
 
 func normalizeSearch(raw string) (string, error) {
-	search, err := normalizeTextFilter("q", raw)
+	return normalizeBoundedText("q", raw, maxSearchRunes)
+}
+
+// normalizeBrand serves both the public filter and admin writes. Case is kept
+// because the database folds it for matching.
+func normalizeBrand(raw string) (string, error) {
+	return normalizeBoundedText("brand", raw, entity.MaxBrandRunes)
+}
+
+func normalizeBoundedText(name, raw string, maxRunes int) (string, error) {
+	value, err := normalizeTextFilter(name, raw)
 	if err != nil {
 		return "", err
 	}
-	if utf8.RuneCountInString(search) > maxSearchRunes {
-		return "", apperrors.Validation(fmt.Sprintf("q must be at most %d characters", maxSearchRunes))
+	if utf8.RuneCountInString(value) > maxRunes {
+		return "", apperrors.Validation(fmt.Sprintf("%s must be at most %d characters", name, maxRunes))
 	}
-	return search, nil
+	return value, nil
 }

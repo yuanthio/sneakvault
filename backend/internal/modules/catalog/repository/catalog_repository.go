@@ -18,6 +18,7 @@ import (
 type CatalogRepository interface {
 	ListCategories(ctx context.Context) ([]entity.Category, error)
 	ListAdminCategories(ctx context.Context) ([]entity.Category, error)
+	ListBrands(ctx context.Context, limit int) ([]entity.Brand, error)
 	ListProducts(ctx context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error)
 	GetProductBySlug(ctx context.Context, slug string) (*entity.ProductDetail, error)
 	GetVariantByID(ctx context.Context, variantID uuid.UUID) (*entity.ProductVariant, error)
@@ -88,11 +89,53 @@ func (r *catalogRepository) listCategories(ctx context.Context, q string) ([]ent
 	return items, nil
 }
 
+// ListBrands groups spellings that differ only by case or surrounding whitespace.
+// Brands the filter would reject are left out so every option is usable.
+func (r *catalogRepository) ListBrands(ctx context.Context, limit int) ([]entity.Brand, error) {
+	const q = `
+		SELECT MIN(` + brandNameSQL + ` COLLATE "C"), COUNT(*)
+		FROM products p
+		INNER JOIN categories c ON c.id = p.category_id
+		WHERE ` + storefrontProductSQL + `
+			AND CHAR_LENGTH(` + brandNameSQL + `) BETWEEN 1 AND $1
+		GROUP BY ` + brandKeySQL + `
+		ORDER BY ` + brandKeySQL + `
+		LIMIT $2
+	`
+	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, entity.MaxBrandRunes, limit)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list brands", err)
+	}
+	defer rows.Close()
+
+	items := make([]entity.Brand, 0)
+	for rows.Next() {
+		var item entity.Brand
+		if err := rows.Scan(&item.Name, &item.ProductCount); err != nil {
+			return nil, apperrors.Internal("failed to scan brand", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Internal("failed while iterating brands", err)
+	}
+	return items, nil
+}
+
 func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
+	filter, orderSQL, err := catalogProductFilter(query)
+	if err != nil {
+		return nil, 0, err
+	}
+	return r.listProductPage(ctx, filter, orderSQL, query.Page, query.PageSize)
+}
+
+func catalogProductFilter(query dto.ListProductsQuery) (*productFilter, string, error) {
 	filter := &productFilter{}
 	filter.addStatic(storefrontProductSQL)
-	filter.addSearch(query.Search)
+	filter.addCatalogSearch(query.Search)
 	filter.addCategory(query.Category)
+	filter.addBrand(query.Brand)
 	if query.Size != "" {
 		filter.add(`EXISTS (
 			SELECT 1 FROM product_variants pv_size
@@ -129,9 +172,9 @@ func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProd
 	case "newest", "":
 		orderSQL = "p.created_at DESC"
 	default:
-		return nil, 0, apperrors.Validation("invalid sort value")
+		return nil, "", apperrors.Validation("invalid sort value")
 	}
-	return r.listProductPage(ctx, filter, orderSQL, query.Page, query.PageSize)
+	return filter, orderSQL, nil
 }
 
 func (r *catalogRepository) GetProductBySlug(ctx context.Context, slug string) (*entity.ProductDetail, error) {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CATALOG_FILTERS } from "./filters";
-import { fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+import { fetchBrands, fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -17,13 +17,24 @@ describe("catalog server fetching", () => {
   it("bypasses the Next.js data cache so visibility changes apply immediately", async () => {
     const fetchMock = mockFetch(200, { success: true, data: [] });
     await fetchCategories();
+    await fetchBrands();
     await fetchProducts(DEFAULT_CATALOG_FILTERS);
     await fetchProductBySlug("runner");
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const call of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
       expect(call[1].cache).toBe("no-store");
       expect(call[1]).not.toHaveProperty("next");
     }
+  });
+
+  it("sends the brand filter and ignores a failed brand list", async () => {
+    const fetchMock = mockFetch(200, { success: true, data: [], meta: { page: 1, page_size: 20, total_items: 0, total_pages: 0 } });
+    await fetchProducts({ ...DEFAULT_CATALOG_FILTERS, brand: "Apex Lab" });
+    const requested = fetchMock.mock.calls[0] as unknown as [string] | undefined;
+    expect(requested?.[0]).toContain("brand=Apex+Lab");
+
+    mockFetch(500, { success: false });
+    expect(await fetchBrands()).toEqual([]);
   });
 
   it("keeps backend totals and pagination", async () => {

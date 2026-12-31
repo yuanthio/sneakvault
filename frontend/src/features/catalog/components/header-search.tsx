@@ -124,7 +124,7 @@ export function HeaderSearch({ className }: { className?: string }) {
         enterKeyHint="search"
         value={query}
         maxLength={CATALOG_SEARCH_MAX_LENGTH}
-        placeholder="Search name or brand"
+        placeholder="Search name, brand, SKU, or description"
         autoComplete="off"
         className="h-9 bg-background pl-9 pr-9 focus-visible:bg-white [&::-webkit-search-cancel-button]:appearance-none"
         onChange={(event) => onChange(event.target.value)}

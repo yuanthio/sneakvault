@@ -6,6 +6,13 @@ export { ProductDetailView } from "./components/product-detail-view";
 export { ProductGallery } from "./components/product-gallery";
 export { SizePicker } from "./components/size-picker";
 export { DEFAULT_CATALOG_FILTERS, parseCatalogFilters } from "./filters";
+export {
+  catalogMetadata,
+  categoryMetadata,
+  missingCategoryMetadata,
+  missingProductMetadata,
+  productMetadata,
+} from "./metadata";
 export { LANDING_FETCH_SIZE } from "./landing";
 export {
   catalogPagePath,
@@ -13,11 +20,13 @@ export {
   descriptionSnippet,
   landingCatalogRedirectPath,
 } from "./routes";
-export { catalogKeys, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
-export { fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+export { catalogKeys, useBrandsQuery, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
+export { fetchBrands, fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+export { resolveBrandFilter } from "./brands";
 export { findCategoryBySlug } from "./store-categories";
 export type {
   ApiSuccess,
+  BrandOption,
   CatalogFilters,
   CatalogMeta,
   Category,

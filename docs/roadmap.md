@@ -582,17 +582,17 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Pembeli lebih mudah menemukan model dan ukuran yang tepat. Kerjakan backend dulu, lalu frontend.
 
 ### 21A — Backend (`backend/internal/modules/catalog`)
-- [ ] Pencarian mencakup nama, merek, deskripsi, dan SKU.
-- [ ] Filter merek tersedia di katalog publik.
-- [ ] Perbarui Swagger.
-- [ ] Unit test pencarian dan filter merek.
+- [x] Pencarian mencakup nama, merek, deskripsi, dan SKU.
+- [x] Filter merek tersedia di katalog publik.
+- [x] Perbarui Swagger.
+- [x] Unit test pencarian dan filter merek.
 
 ### 21B — Frontend (`frontend/src`)
-- [ ] Filter merek tampil di katalog.
-- [ ] Detail produk menampilkan panduan ukuran EU.
-- [ ] Halaman produk dan katalog memakai Open Graph dan canonical URL.
-- [ ] Unit test helper filter atau metadata yang berubah.
-- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Filter merek tampil di katalog.
+- [x] Detail produk menampilkan panduan ukuran EU.
+- [x] Halaman produk dan katalog memakai Open Graph dan canonical URL.
+- [x] Unit test helper filter atau metadata yang berubah.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
 - [ ] Verifikasi di browser: cari SKU atau deskripsi, filter merek, dan panduan ukuran.
 
 **Catatan Fase 21:** pencarian tetap memakai data katalog yang sudah ada. Jangan mulai 21B sebelum 21A hijau. Jangan mulai Fase 22 sebelum 21B selesai.

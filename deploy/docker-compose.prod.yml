@@ -51,6 +51,7 @@ services:
   backend:
     image: ghcr.io/${GHCR_OWNER}/sneakvault-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # TRUSTED_PROXIES defaults to "nginx" in production; override it in ../.env.
     env_file:
       - ../.env
     environment:

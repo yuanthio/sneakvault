@@ -75,6 +75,7 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080/api/v1' }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000' }}
             NEXT_PUBLIC_MIDTRANS_CLIENT_KEY=${{ vars.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || 'SB-Mid-client-changeme' }}
             NEXT_PUBLIC_MIDTRANS_SNAP_URL=https://app.sandbox.midtrans.com/snap/snap.js
 
@@ -97,15 +98,38 @@ jobs:
 
       - name: Pull and restart stack over SSH
         if: steps.gate.outputs.skip != 'true'
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SHA: ${{ github.sha }}
+          GHCR_OWNER: ${{ github.repository_owner }}
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_PATH,DEPLOY_SHA,GHCR_OWNER
+          script_stop: true
           script: |
             set -euo pipefail
-            cd "${{ secrets.DEPLOY_PATH }}"
-            export GHCR_OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-            export IMAGE_TAG=latest
-            docker compose -f deploy/docker-compose.prod.yml pull
-            docker compose -f deploy/docker-compose.prod.yml up -d
+            case "$DEPLOY_SHA" in
+              *[!0-9a-f]* | "") echo "invalid deploy commit" >&2; exit 1 ;;
+            esac
+            test "${#DEPLOY_SHA}" -eq 40
+            cd "$DEPLOY_PATH"
+            test -d .git
+            # Deploy files come from the same commit as the images. .env is untracked and stays.
+            git fetch --no-tags origin "$DEPLOY_SHA"
+            git checkout --force --detach "$DEPLOY_SHA"
+            export GHCR_OWNER="$(printf '%s' "$GHCR_OWNER" | tr '[:upper:]' '[:lower:]')"
+            export IMAGE_TAG="$DEPLOY_SHA"
+            compose="docker compose -f deploy/docker-compose.prod.yml"
+            $compose config -q
+            $compose pull
+            $compose up -d --remove-orphans
+            # Bind-mounted nginx config is not recreated by compose when only the file changes.
+            $compose exec -T nginx nginx -t
+            $compose exec -T nginx nginx -s reload
+            running="$($compose ps --status running --services)"
+            for service in postgres redis silo backend frontend nginx; do
+              printf '%s\n' "$running" | grep -qx "$service"
+            done

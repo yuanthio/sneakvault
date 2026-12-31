@@ -2281,6 +2281,48 @@ const docTemplate = `{
                 }
             }
         },
+        "/brands": {
+            "get": {
+                "description": "Brands of active products in storefront categories, sorted by name (at most 200). Spellings that differ only by case are merged. Pass name as the brand filter on GET /products.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "List brand filter options",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.BrandResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/categories": {
             "get": {
                 "description": "Only storefront categories are returned.",
@@ -2980,7 +3022,7 @@ const docTemplate = `{
         },
         "/products": {
             "get": {
-                "description": "Only active products in storefront categories are listed and counted. Each product includes description, the current primary image, total_stock, available_size_count (sizes with stock \u003e 0), and low_stock_size_count (sizes with stock 1-3).",
+                "description": "Only active products in storefront categories are listed and counted. Filters are combined with AND. Each product includes description, the current primary image, total_stock, available_size_count (sizes with stock \u003e 0), and low_stock_size_count (sizes with stock 1-3).",
                 "produces": [
                     "application/json"
                 ],
@@ -3002,8 +3044,9 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "maxLength": 100,
                         "type": "string",
-                        "description": "Search name or brand (max 100 characters)",
+                        "description": "Search name, brand, description, or SKU (max 100 characters)",
                         "name": "q",
                         "in": "query"
                     },
@@ -3011,6 +3054,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Category slug or UUID",
                         "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 100,
+                        "type": "string",
+                        "description": "Exact brand name, case-insensitive (single value, max 100 characters)",
+                        "name": "brand",
                         "in": "query"
                     },
                     {
@@ -3694,6 +3744,19 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.BrandResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Pass this value as the brand filter on GET /products.",
+                    "type": "string"
+                },
+                "product_count": {
+                    "description": "Number of active storefront products of this brand.",
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.ProductListItemResponse": {
             "type": "object",
             "properties": {
@@ -3784,7 +3847,8 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "brand": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                 },
                 "category_id": {
                     "type": "string"
@@ -4276,7 +4340,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.20.0",
+	Version:          "0.21.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},

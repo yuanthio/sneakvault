@@ -13,7 +13,7 @@ import (
 // RateLimit applies a Redis fixed-window limiter keyed by client IP + route group.
 func RateLimit(limiter redis.RateLimiter, group string, limit int, window time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		key := fmt.Sprintf("ratelimit:%s:%s", group, c.ClientIP())
+		key := fmt.Sprintf("ratelimit:%s:%s", group, ClientIP(c))
 		allowed, err := limiter.Allow(c.Request.Context(), key, limit, window)
 		if err != nil {
 			response.FailMessage(c, 500, "internal", "rate limiter unavailable")

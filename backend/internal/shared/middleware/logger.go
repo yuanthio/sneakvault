@@ -32,7 +32,7 @@ func RequestLogger(log zerolog.Logger) gin.HandlerFunc {
 			Str("path", path).
 			Int("status", status).
 			Dur("latency", latency).
-			Str("client_ip", c.ClientIP()).
+			Str("client_ip", ClientIP(c)).
 			Str("request_id", c.GetString("request_id")).
 			Msg("http_request")
 	}

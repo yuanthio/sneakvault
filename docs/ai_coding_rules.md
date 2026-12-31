@@ -197,7 +197,7 @@ Bagian ini memuat batasan yang wajib dijaga. Aturan bertanda Fase 20–35 baru b
 - Perubahan `is_storefront` menginvalidasi cache katalog. Naikkan versi cache key saat bentuk respons berubah.
 - `available_size_count` dan `low_stock_size_count` dihitung dalam query daftar yang sama, tanpa N+1.
 - Filter merek masuk ke cache key. Daftar pilihan merek hanya berasal dari produk etalase yang aktif.
-- Canonical URL memakai basis URL dari konfigurasi dan tidak memuat kombinasi filter sembarang.
+- Canonical URL memakai basis URL dari `NEXT_PUBLIC_SITE_URL` dan tidak memuat kombinasi filter sembarang.
 
 ### 5.12 Email transaksi dan retur (Fase 22–23)
 - Kirim email setelah transaksi database commit, dengan timeout, dan paling banyak sekali per transisi status. Kegagalan email tidak membatalkan order.

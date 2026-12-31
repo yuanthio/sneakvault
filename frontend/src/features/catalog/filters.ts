@@ -2,14 +2,17 @@ import { unicodeLength } from "@/lib/text-length";
 
 import type { CatalogFilters, CatalogMeta, ProductPage, ProductSort } from "./types";
 
-export const CATALOG_SEARCH_MAX_LENGTH = 80;
+export const CATALOG_SEARCH_MAX_LENGTH = 100;
+export const CATALOG_BRAND_MAX_LENGTH = 100;
 export const CATALOG_PAGE_SIZE_MAX = 100;
+export const CATALOG_BRAND_LIST_MAX = 200;
 
 export const DEFAULT_CATALOG_FILTERS: CatalogFilters = {
   page: 1,
   pageSize: 20,
   q: "",
   category: "",
+  brand: "",
   size: "",
   minPrice: "",
   maxPrice: "",
@@ -39,12 +42,32 @@ function stripNul(raw: string): string {
   return raw.replaceAll("\u0000", "");
 }
 
+function isWellFormedText(raw: string): boolean {
+  return raw.isWellFormed();
+}
+
 export function sanitizeCatalogSearch(raw: string): string {
+  if (!isWellFormedText(raw)) {
+    return "";
+  }
   const trimmed = stripNul(raw).trim();
   if (unicodeLength(trimmed) <= CATALOG_SEARCH_MAX_LENGTH) {
     return trimmed;
   }
   return Array.from(trimmed).slice(0, CATALOG_SEARCH_MAX_LENGTH).join("");
+}
+
+// Brand matching is exact, so a value the API would reject is dropped instead of
+// rewritten into a different brand. That includes NUL, malformed Unicode, and length.
+export function sanitizeCatalogBrand(raw: string): string {
+  if (!isWellFormedText(raw) || raw.includes("\u0000")) {
+    return "";
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || unicodeLength(trimmed) > CATALOG_BRAND_MAX_LENGTH) {
+    return "";
+  }
+  return trimmed;
 }
 
 function parseSort(raw: string): ProductSort {
@@ -71,6 +94,7 @@ export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
     pageSize: normalizePageSize(pageSize),
     q: sanitizeCatalogSearch(firstValue(params.q)),
     category: stripNul(firstValue(params.category)).trim(),
+    brand: sanitizeCatalogBrand(firstValue(params.brand)),
     size: stripNul(firstValue(params.size)).trim(),
     minPrice: firstValue(params.min_price).trim(),
     maxPrice: firstValue(params.max_price).trim(),
@@ -84,6 +108,8 @@ export function catalogFiltersToSearchParams(filters: CatalogFilters): URLSearch
   const search = sanitizeCatalogSearch(filters.q);
   if (search) params.set("q", search);
   if (filters.category) params.set("category", filters.category);
+  const brand = sanitizeCatalogBrand(filters.brand);
+  if (brand) params.set("brand", brand);
   if (filters.size) params.set("size", filters.size);
   if (filters.minPrice) params.set("min_price", filters.minPrice);
   if (filters.maxPrice) params.set("max_price", filters.maxPrice);
@@ -104,6 +130,8 @@ export function catalogFiltersToQuery(filters: CatalogFilters): Record<string, s
   const search = sanitizeCatalogSearch(filters.q);
   if (search) query.q = search;
   if (filters.category) query.category = filters.category;
+  const brand = sanitizeCatalogBrand(filters.brand);
+  if (brand) query.brand = brand;
   if (filters.size) query.size = filters.size;
   if (filters.minPrice) query.min_price = filters.minPrice;
   if (filters.maxPrice) query.max_price = filters.maxPrice;
@@ -142,6 +170,7 @@ export function filtersEqual(a: CatalogFilters, b: CatalogFilters): boolean {
     a.pageSize === b.pageSize &&
     a.q === b.q &&
     a.category === b.category &&
+    a.brand === b.brand &&
     a.size === b.size &&
     a.minPrice === b.minPrice &&
     a.maxPrice === b.maxPrice &&

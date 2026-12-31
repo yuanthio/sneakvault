@@ -3,7 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { ProductDetailView, fetchProductBySlug, type ProductDetail } from "@/features/catalog";
+import {
+  ProductDetailView,
+  fetchProductBySlug,
+  missingProductMetadata,
+  productMetadata,
+  type ProductDetail,
+} from "@/features/catalog";
 import { fetchProductReviews } from "@/features/review";
 
 type ProductPageProps = {
@@ -14,12 +20,9 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const { slug } = await params;
   const product = await fetchProductBySlug(slug);
   if (!product) {
-    return { title: "Product · SneakVault" };
+    return missingProductMetadata();
   }
-  return {
-    title: `${product.name} · SneakVault`,
-    description: product.description,
-  };
+  return productMetadata(product);
 }
 
 export default async function ProductPage({ params }: ProductPageProps) {

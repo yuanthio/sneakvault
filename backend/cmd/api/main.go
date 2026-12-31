@@ -50,7 +50,7 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.20.0
+// @version 0.21.0
 // @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, and order preview photos).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
@@ -63,8 +63,13 @@ func main() {
 	}
 
 	log := logging.New(cfg.App.Env)
+	trustedProxies, err := middleware.NewTrustedProxies(cfg.App.TrustedProxies, log)
+	if err != nil {
+		log.Fatal().Err(err).Msg("invalid TRUSTED_PROXIES")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	trustedProxies.Watch(ctx)
 
 	migrationsPath := os.Getenv("MIGRATIONS_PATH")
 	if migrationsPath == "" {
@@ -176,6 +181,9 @@ func main() {
 
 	router := gin.New()
 	router.Use(gin.Recovery())
+	if err := trustedProxies.Install(router); err != nil {
+		log.Fatal().Err(err).Msg("trusted proxy setup failed")
+	}
 	router.Use(middleware.RequestID())
 	router.Use(middleware.RequestLogger(log))
 	router.Use(middleware.CORS(cfg.CORS.AllowedOrigins))
@@ -192,7 +200,7 @@ func main() {
 	)
 
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
-	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler)
+	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler, rdb)
 	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	orderhandler.RegisterRoutes(v1, orderHTTPHandler, shippingHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
@@ -280,7 +288,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.20.0-phase20",
+			"version": "0.21.0-phase21",
 			"checks":  checks,
 		}
 		if !healthy {

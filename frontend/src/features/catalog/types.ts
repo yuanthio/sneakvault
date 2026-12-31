@@ -18,6 +18,11 @@ export type Category = {
   description: string;
 };
 
+export type BrandOption = {
+  name: string;
+  product_count: number;
+};
+
 export type ProductListItem = {
   id: string;
   category_id: string;
@@ -81,6 +86,7 @@ export type CatalogFilters = {
   pageSize: number;
   q: string;
   category: string;
+  brand: string;
   size: string;
   minPrice: string;
   maxPrice: string;

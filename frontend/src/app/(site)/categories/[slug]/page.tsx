@@ -5,10 +5,14 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import {
   CatalogExplorer,
+  categoryMetadata,
+  fetchBrands,
   fetchCategories,
   fetchProducts,
   findCategoryBySlug,
+  missingCategoryMetadata,
   parseCatalogFilters,
+  resolveBrandFilter,
   type CatalogFilters,
   type Category,
 } from "@/features/catalog";
@@ -22,12 +26,9 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   const { slug } = await params;
   const category = findCategoryBySlug(await fetchCategories(), slug);
   if (!category) {
-    return { title: "Category · SneakVault" };
+    return missingCategoryMetadata();
   }
-  return {
-    title: `${category.name} · SneakVault`,
-    description: category.description || `Shop ${category.name} footwear at SneakVault.`,
-  };
+  return categoryMetadata(category);
 }
 
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
@@ -62,15 +63,18 @@ async function CategoryCatalog({
   categories: Category[];
   filters: CatalogFilters;
 }) {
-  const products = await fetchProducts(filters);
+  const brands = await fetchBrands();
+  const resolved = { ...filters, brand: resolveBrandFilter(filters.brand, brands) };
+  const products = await fetchProducts(resolved);
 
   return (
     <CatalogExplorer
       title={category.name}
       subtitle={category.description || `Browse ${category.name} pairs with size-level stock.`}
       categories={categories}
+      brands={brands}
       initialProducts={products}
-      initialFilters={filters}
+      initialFilters={resolved}
       lockedCategory={category.slug}
     />
   );

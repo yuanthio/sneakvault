@@ -35,8 +35,8 @@ describe("planHeaderSearch", () => {
 
   it("replaces the catalog URL, keeps other filters, and restarts paging", () => {
     expect(
-      planHeaderSearch(catalog("q=a&size=42&in_stock=true&sort=price_asc&page=3"), "apex", "debounce"),
-    ).toEqual({ href: "/catalog?q=apex&size=42&in_stock=true&sort=price_asc", mode: "replace" });
+      planHeaderSearch(catalog("q=a&brand=Apex%20Lab&size=42&in_stock=true&sort=price_asc&page=3"), "apex", "debounce"),
+    ).toEqual({ href: "/catalog?q=apex&brand=Apex+Lab&size=42&in_stock=true&sort=price_asc", mode: "replace" });
     expect(planHeaderSearch(catalog("q=apex&size=42"), "", "debounce")).toEqual({
       href: "/catalog?size=42",
       mode: "replace",

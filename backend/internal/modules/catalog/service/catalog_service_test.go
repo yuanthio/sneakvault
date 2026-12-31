@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +30,10 @@ func newMemoryCache() *memoryCache {
 func (c *memoryCache) SetIfGeneration(_ context.Context, _, generation, key, value string, _ time.Duration) (bool, error) {
 	if generation != c.generation {
 		return false, nil
+	}
+	if key == catalogGenerationKey {
+		c.generation = value
+		return true, nil
 	}
 	c.data[key] = value
 	return true, nil
@@ -80,6 +85,25 @@ type memoryCatalogRepo struct {
 
 	adminQuery dto.AdminListProductsQuery
 	onRead     func()
+
+	brands     []entity.Brand
+	brandLimit int
+	query      dto.ListProductsQuery
+	reads      int
+	readErr    error
+}
+
+func (r *memoryCatalogRepo) ListBrands(_ context.Context, limit int) ([]entity.Brand, error) {
+	r.reads++
+	r.brandLimit = limit
+	if r.readErr != nil {
+		return nil, r.readErr
+	}
+	items := append([]entity.Brand{}, r.brands...)
+	if r.onRead != nil {
+		r.onRead()
+	}
+	return items, nil
 }
 
 func (r *memoryCatalogRepo) ListCategories(context.Context) ([]entity.Category, error) {
@@ -94,8 +118,18 @@ func (r *memoryCatalogRepo) ListAdminCategories(context.Context) ([]entity.Categ
 	return append([]entity.Category{}, r.categories...), nil
 }
 
-func (r *memoryCatalogRepo) ListProducts(_ context.Context, _ dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
-	items := append([]entity.ProductListItem{}, r.products...)
+func (r *memoryCatalogRepo) ListProducts(_ context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
+	r.reads++
+	r.query = query
+	if r.readErr != nil {
+		return nil, 0, r.readErr
+	}
+	items := make([]entity.ProductListItem, 0, len(r.products))
+	for _, item := range r.products {
+		if query.Brand == "" || strings.EqualFold(strings.TrimSpace(item.Brand), query.Brand) {
+			items = append(items, item)
+		}
+	}
 	if r.onRead != nil {
 		r.onRead()
 	}

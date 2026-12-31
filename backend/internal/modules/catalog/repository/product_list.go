@@ -71,6 +71,39 @@ func (f *productFilter) add(clause string, value any) {
 	f.where = append(f.where, fmt.Sprintf(clause, len(f.args)))
 }
 
+// brandWhitespaceSQL lists every character strings.TrimSpace removes, so stored
+// brands and filter values are trimmed alike. Keep it in sync with migration 000019.
+const brandWhitespaceSQL = `E' \t\n\u000b\f\r\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'`
+
+const (
+	brandNameSQL = `BTRIM(p.brand, ` + brandWhitespaceSQL + `)`
+	// Case folding stays in SQL so the filter and the brand list always agree.
+	brandKeySQL = `LOWER(` + brandNameSQL + `)`
+)
+
+// addCatalogSearch matches name, brand, description, or any variant SKU.
+// EXISTS keeps one row per product when several SKUs match.
+func (f *productFilter) addCatalogSearch(search string) {
+	if search == "" {
+		return
+	}
+	f.add(`(p.name ILIKE $%[1]d ESCAPE '\'
+		OR p.brand ILIKE $%[1]d ESCAPE '\'
+		OR p.description ILIKE $%[1]d ESCAPE '\'
+		OR EXISTS (
+			SELECT 1 FROM product_variants pv_sku
+			WHERE pv_sku.product_id = p.id AND pv_sku.sku ILIKE $%[1]d ESCAPE '\'
+		))`, likeContainsPattern(search))
+}
+
+func (f *productFilter) addBrand(brand string) {
+	if brand == "" {
+		return
+	}
+	f.add(brandKeySQL+` = LOWER($%d::text)`, brand)
+}
+
+// addSearch matches name or brand only, as the admin list specifies.
 func (f *productFilter) addSearch(search string) {
 	if search == "" {
 		return

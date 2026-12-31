@@ -64,6 +64,33 @@ func (s *CatalogService) ListCategories(ctx context.Context) ([]dto.CategoryResp
 	return items, nil
 }
 
+// catalogReadTimeout bounds public list reads, including uncached substring searches.
+const catalogReadTimeout = 5 * time.Second
+
+// ListBrands returns the brand filter options found on active storefront products.
+func (s *CatalogService) ListBrands(ctx context.Context) ([]dto.BrandResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, catalogReadTimeout)
+	defer cancel()
+
+	var cached []dto.BrandResponse
+	hit, fill := s.readCache(ctx, brandsCacheKey, &cached)
+	if hit && cached != nil {
+		return cached, nil
+	}
+
+	brands, err := s.repo.ListBrands(ctx, entity.MaxListedBrands)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]dto.BrandResponse, 0, len(brands))
+	for _, brand := range brands {
+		items = append(items, dto.BrandResponse{Name: brand.Name, ProductCount: brand.ProductCount})
+	}
+
+	s.writeCache(ctx, fill, items)
+	return items, nil
+}
+
 func (s *CatalogService) ListProducts(
 	ctx context.Context,
 	query dto.ListProductsQuery,
@@ -72,14 +99,12 @@ func (s *CatalogService) ListProducts(
 	if err != nil {
 		return nil, response.Meta{}, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, catalogReadTimeout)
+	defer cancel()
 
-	var fill cacheFill
-	if isDefaultFirstPage(query) {
-		var envelope cachedProductPage
-		var hit bool
-		if hit, fill = s.readCache(ctx, productsFirstPageKey, &envelope); hit {
-			return envelope.Items, envelope.Meta, nil
-		}
+	envelope, hit, fill := s.readProductPage(ctx, query)
+	if hit {
+		return envelope.Items, envelope.Meta, nil
 	}
 
 	items, total, err := s.repo.ListProducts(ctx, query)
@@ -93,7 +118,7 @@ func (s *CatalogService) ListProducts(
 	}
 	meta := response.BuildMeta(query.Page, query.PageSize, total)
 
-	s.writeCache(ctx, fill, cachedProductPage{Items: out, Meta: meta})
+	s.writeProductPage(ctx, fill, query.Brand, cachedProductPage{Items: out, Meta: meta})
 	return out, meta, nil
 }
 
@@ -162,6 +187,9 @@ func normalizeListQuery(query dto.ListProductsQuery) (dto.ListProductsQuery, err
 	if query.Category, err = normalizeTextFilter("category", query.Category); err != nil {
 		return query, err
 	}
+	if query.Brand, err = normalizeBrand(query.Brand); err != nil {
+		return query, err
+	}
 	if query.Size, err = normalizeTextFilter("size", query.Size); err != nil {
 		return query, err
 	}
@@ -172,16 +200,10 @@ func normalizeListQuery(query dto.ListProductsQuery) (dto.ListProductsQuery, err
 	return query, nil
 }
 
+// isDefaultFirstPage compares the whole query so a filter added later bypasses
+// the cache by default. Brand is exempt because it selects its own cache key.
 func isDefaultFirstPage(query dto.ListProductsQuery) bool {
-	return query.Page == 1 &&
-		query.PageSize == 20 &&
-		query.Search == "" &&
-		query.Category == "" &&
-		query.Size == "" &&
-		query.MinPrice == nil &&
-		query.MaxPrice == nil &&
-		query.InStock == nil &&
-		query.Sort == "newest"
+	return query == dto.ListProductsQuery{Page: 1, PageSize: 20, Sort: "newest", Brand: query.Brand}
 }
 
 func toListItemResponse(item entity.ProductListItem) dto.ProductListItemResponse {

@@ -51,6 +51,8 @@ RUN apk add --no-cache ca-certificates tzdata \
 WORKDIR /app
 
 COPY --from=builder /out/sneakvault-api /app/sneakvault-api
+# The API applies these files on startup from the relative default path "migrations".
+COPY --from=builder --chown=appuser:appuser /src/migrations /app/migrations
 
 USER appuser
 

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatShoeSize } from "@/lib/format";
 
+import { resolveBrandFilter } from "../brands";
 import {
   CATALOG_SEARCH_MAX_LENGTH,
   DEFAULT_CATALOG_FILTERS,
@@ -16,10 +17,11 @@ import {
   SORT_OPTIONS,
   sanitizeCatalogSearch,
 } from "../filters";
-import type { CatalogFilters, Category, ProductSort } from "../types";
+import type { BrandOption, CatalogFilters, Category, ProductSort } from "../types";
 
 type FilterSidebarProps = {
   categories: Category[];
+  brands: BrandOption[];
   value: CatalogFilters;
   onChange: (next: CatalogFilters) => void;
   lockedCategory?: string;
@@ -27,6 +29,7 @@ type FilterSidebarProps = {
 
 export function FilterSidebar({
   categories,
+  brands,
   value,
   onChange,
   lockedCategory,
@@ -42,6 +45,7 @@ export function FilterSidebar({
     const normalized = {
       ...next,
       q: sanitizeCatalogSearch(next.q),
+      brand: resolveBrandFilter(next.brand, brands),
       page: 1,
       category: lockedCategory || next.category,
     };
@@ -71,7 +75,7 @@ export function FilterSidebar({
           <Input
             id="catalog-search"
             value={draft.q}
-            placeholder="Name or brand"
+            placeholder="Name, brand, SKU, or description"
             className="pl-8"
             maxLength={CATALOG_SEARCH_MAX_LENGTH}
             onChange={(event) => setDraft((prev) => ({ ...prev, q: event.target.value }))}
@@ -105,6 +109,28 @@ export function FilterSidebar({
           </div>
         </fieldset>
       ) : null}
+
+      <div className="space-y-2">
+        <Label htmlFor="catalog-brand">Brand</Label>
+        <select
+          id="catalog-brand"
+          className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          value={resolveBrandFilter(draft.brand, brands)}
+          onChange={(event) => apply({ ...draft, brand: event.target.value })}
+        >
+          <option value="">All brands</option>
+          {brands.map((brand) => (
+            <option key={brand.name} value={brand.name}>
+              {brand.name} ({brand.product_count})
+            </option>
+          ))}
+          {draft.brand &&
+          resolveBrandFilter(draft.brand, brands) === draft.brand &&
+          !brands.some((brand) => brand.name === draft.brand) ? (
+            <option value={draft.brand}>{draft.brand}</option>
+          ) : null}
+        </select>
+      </div>
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-foreground">Size (EU)</legend>

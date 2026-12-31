@@ -31,8 +31,8 @@ describe("catalogSearchPath", () => {
 
   it("caps oversized search text before it enters the URL", () => {
     const oversized = ` ${"a".repeat(120)} `;
-    expect(sanitizeCatalogSearch(oversized)).toHaveLength(80);
-    expect(catalogSearchPath(oversized)).toBe(`/catalog?q=${"a".repeat(80)}`);
+    expect(sanitizeCatalogSearch(oversized)).toHaveLength(100);
+    expect(catalogSearchPath(oversized)).toBe(`/catalog?q=${"a".repeat(100)}`);
   });
 
   it("keeps search destinations on the catalog path", () => {
@@ -54,6 +54,7 @@ describe("landingCatalogRedirectPath", () => {
     expect(landingCatalogRedirectPath({ category: "running", page: "2" })).toBe(
       "/catalog?category=running&page=2",
     );
+    expect(landingCatalogRedirectPath({ brand: " Apex Lab " })).toBe("/catalog?brand=Apex+Lab");
   });
 });
 

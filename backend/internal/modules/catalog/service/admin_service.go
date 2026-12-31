@@ -320,7 +320,10 @@ func (s *AdminCatalogService) invalidate(ctx context.Context) {
 
 func (s *AdminCatalogService) buildProduct(ctx context.Context, id uuid.UUID, req dto.UpsertProductRequest) (*entity.Product, error) {
 	name := strings.TrimSpace(req.Name)
-	brand := strings.TrimSpace(req.Brand)
+	brand, err := normalizeBrand(req.Brand)
+	if err != nil {
+		return nil, err
+	}
 	if name == "" || brand == "" {
 		return nil, apperrors.Validation("name and brand are required")
 	}

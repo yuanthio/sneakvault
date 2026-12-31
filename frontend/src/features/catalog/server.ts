@@ -1,9 +1,11 @@
 import { cache } from "react";
 
+import { storeBrands } from "./brands";
 import { catalogFiltersToQuery } from "./filters";
 import { storeCategories } from "./store-categories";
 import type {
   ApiSuccess,
+  BrandOption,
   CatalogFilters,
   CatalogMeta,
   Category,
@@ -47,6 +49,17 @@ async function serverGet<T>(path: string): Promise<ApiSuccess<T>> {
 export const fetchCategories = cache(async (): Promise<Category[]> => {
   const body = await serverGet<Category[]>("/categories");
   return storeCategories(body.data);
+});
+
+// Brand options are filters, not the product list. A brand API failure must not
+// take down the catalog page.
+export const fetchBrands = cache(async (): Promise<BrandOption[]> => {
+  try {
+    const body = await serverGet<BrandOption[]>("/brands");
+    return storeBrands(body.data);
+  } catch {
+    return [];
+  }
 });
 
 export async function fetchProducts(filters: CatalogFilters): Promise<ProductPage> {

@@ -118,6 +118,15 @@ jobs:
           cache-from: type=gha,scope=backend-ci
           cache-to: type=gha,scope=backend-ci,mode=max
 
+      - name: Verify production image ships migrations
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm --entrypoint id sneakvault-backend:ci -u)" = "10001"
+          for file in backend/migrations/*.sql; do
+            docker run --rm --entrypoint test sneakvault-backend:ci -r "/app/migrations/$(basename "$file")"
+          done
+
   frontend:
     name: Frontend (lint, typecheck, test, build, docker)
     needs: changes
@@ -154,6 +163,7 @@ jobs:
       - name: Build
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:8080/api/v1
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
           NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: SB-Mid-client-ci
           NEXT_PUBLIC_MIDTRANS_SNAP_URL: https://app.sandbox.midtrans.com/snap/snap.js
         run: npm run build
@@ -173,5 +183,6 @@ jobs:
           cache-to: type=gha,scope=frontend-ci,mode=max
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=http://localhost:8080/api/v1
+            NEXT_PUBLIC_SITE_URL=http://localhost:3000
             NEXT_PUBLIC_MIDTRANS_CLIENT_KEY=SB-Mid-client-ci
             NEXT_PUBLIC_MIDTRANS_SNAP_URL=https://app.sandbox.midtrans.com/snap/snap.js

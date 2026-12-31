@@ -29,7 +29,7 @@ type UpsertProductRequest struct {
 	CategoryID  string `json:"category_id" binding:"required"`
 	Name        string `json:"name" binding:"required"`
 	Slug        string `json:"slug"`
-	Brand       string `json:"brand" binding:"required"`
+	Brand       string `json:"brand" binding:"required" maxLength:"100"`
 	Description string `json:"description" binding:"required"`
 	BasePrice   int64  `json:"base_price" binding:"required"`
 	IsActive    *bool  `json:"is_active"`

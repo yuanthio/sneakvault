@@ -44,6 +44,7 @@ describe("parseCatalogFilters", () => {
       page_size: ["12"],
       q: "  Vault ",
       category: "running",
+      brand: "  Apex Lab  ",
       size: "42",
       min_price: "1000000",
       max_price: "2000000",
@@ -56,6 +57,7 @@ describe("parseCatalogFilters", () => {
       pageSize: 12,
       q: "Vault",
       category: "running",
+      brand: "Apex Lab",
       size: "42",
       minPrice: "1000000",
       maxPrice: "2000000",
@@ -66,6 +68,15 @@ describe("parseCatalogFilters", () => {
 
   it("falls back to newest for unknown sort", () => {
     expect(parseCatalogFilters({ sort: "popular" }).sort).toBe("newest");
+  });
+
+  it("drops brand values the API would reject", () => {
+    expect(parseCatalogFilters({ brand: "a".repeat(101) }).brand).toBe("");
+    expect(parseCatalogFilters({ brand: "Nike\u0000" }).brand).toBe("");
+    expect(parseCatalogFilters({ brand: "Apex\u0000Lab" }).brand).toBe("");
+    expect(parseCatalogFilters({ brand: "\uD800" }).brand).toBe("");
+    expect(parseCatalogFilters({ q: "\uD800" }).q).toBe("");
+    expect(parseCatalogFilters({ brand: ["Apex Lab", "Forge"] }).brand).toBe("Apex Lab");
   });
 
   it("caps oversized search text", () => {
@@ -90,12 +101,14 @@ describe("catalogFiltersToSearchParams", () => {
       ...DEFAULT_CATALOG_FILTERS,
       q: "Apex",
       category: "basketball",
+      brand: "Apex Lab",
       inStock: true,
       sort: "price_desc",
       page: 2,
     });
     expect(params.get("q")).toBe("Apex");
     expect(params.get("category")).toBe("basketball");
+    expect(params.get("brand")).toBe("Apex Lab");
     expect(params.get("in_stock")).toBe("true");
     expect(params.get("sort")).toBe("price_desc");
     expect(params.get("page")).toBe("2");
@@ -131,6 +144,13 @@ describe("catalogInitialData", () => {
     expect(
       catalogInitialData(
         { ...DEFAULT_CATALOG_FILTERS, category: "running" },
+        DEFAULT_CATALOG_FILTERS,
+        initialData,
+      ),
+    ).toBeUndefined();
+    expect(
+      catalogInitialData(
+        { ...DEFAULT_CATALOG_FILTERS, brand: "Apex Lab" },
         DEFAULT_CATALOG_FILTERS,
         initialData,
       ),

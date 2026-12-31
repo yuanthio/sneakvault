@@ -199,11 +199,23 @@ docker compose exec frontend npm run lint
 
 Tidak wajib untuk development harian. Jika ingin memakainya:
 
+Isi `TRUSTED_PROXIES=nginx` di `.env`, lalu jalankan:
+
 ```powershell
 docker compose --profile with-nginx up -d
 ```
 
 Nginx lokal tersedia di http://localhost.
+
+### Proxy tepercaya dan IP klien
+
+Backend hanya membaca `X-Forwarded-For` dari proxy yang terdaftar di `TRUSTED_PROXIES`. Request langsung ke port 8080 selalu memakai IP koneksinya, jadi header palsu tidak bisa melewati rate limit.
+
+- Isi dengan daftar IP, CIDR, atau nama service Compose yang dipisah koma. `none` berarti tidak memercayai proxy mana pun.
+- Jika kosong, `APP_ENV=production` memakai `nginx`, sedangkan lingkungan lain tidak memercayai proxy mana pun.
+- Alamat nama host diperbarui setiap 5 detik.
+- Nama host hanya diterima jika mengarah ke IP privat atau loopback. Proxy dengan IP publik harus ditulis sebagai IP atau CIDR.
+- Tunnel `cloudflared` lokal tidak didaftarkan, sehingga semua request lewat tunnel berbagi satu batas rate limit.
 
 ### Database
 

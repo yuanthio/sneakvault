@@ -10,8 +10,10 @@ import (
 )
 
 // RegisterRoutes mounts public catalog routes on the v1 group.
-func RegisterRoutes(v1 *gin.RouterGroup, catalogHandler *CatalogHandler) {
+func RegisterRoutes(v1 *gin.RouterGroup, catalogHandler *CatalogHandler, limiter redis.RateLimiter) {
 	v1.GET("/categories", catalogHandler.ListCategories)
+	// Server-side rendering shares one IP across visitors, so the limit is generous.
+	v1.GET("/brands", middleware.RateLimit(limiter, "catalog-brands", 300, time.Minute), catalogHandler.ListBrands)
 	v1.GET("/products", catalogHandler.ListProducts)
 	v1.GET("/products/:slug", catalogHandler.GetProductBySlug)
 }
