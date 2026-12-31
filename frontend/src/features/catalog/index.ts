@@ -15,6 +15,7 @@ export {
 } from "./routes";
 export { catalogKeys, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
 export { fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+export { findCategoryBySlug } from "./store-categories";
 export type {
   ApiSuccess,
   CatalogFilters,

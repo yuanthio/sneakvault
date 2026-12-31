@@ -3,12 +3,12 @@ import { resolveProductImageSrc } from "@/lib/product-image";
 
 import { DEFAULT_CATALOG_FILTERS, SHOE_SIZES } from "./filters";
 import { catalogPagePath } from "./routes";
-import { hasStock } from "./stock";
-import { isTestCategory, storeCategories } from "./store-categories";
+import { hasAvailableSizes } from "./stock";
+import { storeCategories } from "./store-categories";
 import type { Category, ProductListItem } from "./types";
 
 export const LANDING_RAIL_SIZE = 8;
-// One pool feeds both rails, with headroom for products from hidden test categories.
+// One pool feeds both rails, with headroom so the in-stock rail can skip overlap.
 export const LANDING_FETCH_SIZE = 32;
 
 export type SizeShortcut = {
@@ -74,20 +74,17 @@ function uniqueStoreProducts(products: ProductListItem[] | null | undefined): Pr
     if (!product?.id || !product.slug?.trim() || seen.has(product.id)) {
       return false;
     }
-    if (isTestCategory(product.category_slug, product.category_name)) {
-      return false;
-    }
     seen.add(product.id);
     return true;
   });
 }
 
 function availablePool(newest: ProductListItem[], inStock: ProductListItem[]): ProductListItem[] {
-  // The two responses are cached separately; the newest copy wins so one product
+  // Stock can change between the two requests; the newest copy wins so one product
   // never shows two different stock counts on the same page.
   const newestByID = new Map(newest.map((product) => [product.id, product]));
   const merged = [...inStock.map((product) => newestByID.get(product.id) ?? product), ...newest];
-  return uniqueStoreProducts(merged).filter((product) => hasStock(product.total_stock));
+  return uniqueStoreProducts(merged).filter(hasAvailableSizes);
 }
 
 function countOutside(pool: ProductListItem[], shown: ProductListItem[]): number {
@@ -128,7 +125,7 @@ export function pickLandingHero(products: ProductListItem[]): LandingHero | null
     const imageSrc = landingImageSrc(product.primary_image);
     return imageSrc ? [{ product, imageSrc }] : [];
   });
-  return withImage.find(({ product }) => hasStock(product.total_stock)) ?? withImage[0] ?? null;
+  return withImage.find(({ product }) => hasAvailableSizes(product)) ?? withImage[0] ?? null;
 }
 
 function carouselProducts(products: ProductListItem[], hero: LandingHero | null): ProductListItem[] {

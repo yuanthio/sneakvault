@@ -21,14 +21,34 @@ func NewAdminCatalogHandler(admin *service.AdminCatalogService) *AdminCatalogHan
 	return &AdminCatalogHandler{admin: admin}
 }
 
+// ListCategories godoc
+// @Summary List all footwear categories
+// @Description Includes categories hidden from the storefront. Each category carries is_storefront.
+// @Tags admin
+// @Security BearerAuth
+// @Produce json
+// @Success 200 {object} response.Body{data=[]dto.AdminCategoryResponse}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Router /admin/categories [get]
+func (h *AdminCatalogHandler) ListCategories(c *gin.Context) {
+	items, err := h.admin.ListCategories(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
 // CreateCategory godoc
 // @Summary Create a footwear category
+// @Description is_storefront is optional and defaults to true.
 // @Tags admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param body body dto.UpsertCategoryRequest true "Category payload"
-// @Success 201 {object} map[string]interface{}
+// @Success 201 {object} response.Body{data=dto.AdminCategoryResponse}
 // @Failure 400 {object} map[string]interface{}
 // @Failure 401 {object} map[string]interface{}
 // @Failure 403 {object} map[string]interface{}
@@ -49,13 +69,14 @@ func (h *AdminCatalogHandler) CreateCategory(c *gin.Context) {
 
 // UpdateCategory godoc
 // @Summary Update a footwear category
+// @Description is_storefront is optional and keeps its stored value when omitted. Changing it invalidates the catalog cache.
 // @Tags admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path string true "Category ID"
 // @Param body body dto.UpsertCategoryRequest true "Category payload"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} response.Body{data=dto.AdminCategoryResponse}
 // @Failure 400 {object} map[string]interface{}
 // @Failure 403 {object} map[string]interface{}
 // @Failure 404 {object} map[string]interface{}
@@ -102,19 +123,35 @@ func (h *AdminCatalogHandler) DeleteCategory(c *gin.Context) {
 
 // ListProducts godoc
 // @Summary List admin products including inactive
-// @Description Each product includes description, primary image, and active flag.
+// @Description Includes products in hidden categories. Each product includes description, primary image, active flag, total_stock, available_size_count, and low_stock_size_count.
 // @Tags admin
 // @Security BearerAuth
 // @Produce json
 // @Param page query int false "Page number"
 // @Param page_size query int false "Page size"
-// @Success 200 {object} map[string]interface{}
+// @Param q query string false "Search name or brand (max 100 characters)"
+// @Param category query string false "Category slug or UUID"
+// @Param is_active query bool false "Filter by active flag; omit for all"
+// @Success 200 {object} response.Body{data=[]dto.AdminProductListItem}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
 // @Failure 403 {object} map[string]interface{}
 // @Router /admin/products [get]
 func (h *AdminCatalogHandler) ListProducts(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-	items, meta, err := h.admin.ListProducts(c.Request.Context(), page, pageSize)
+	isActive, err := service.ParseOptionalBool(c.Query("is_active"))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	items, meta, err := h.admin.ListProducts(c.Request.Context(), dto.AdminListProductsQuery{
+		Page:     page,
+		PageSize: pageSize,
+		Search:   c.Query("q"),
+		Category: c.Query("category"),
+		IsActive: isActive,
+	})
 	if err != nil {
 		response.Fail(c, err)
 		return

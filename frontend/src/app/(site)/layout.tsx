@@ -4,6 +4,12 @@ import { Suspense } from "react";
 import { SiteFooter } from "@/features/auth/components/site-footer";
 import { SiteHeader } from "@/features/auth";
 
+// The footer reads live storefront categories and swallows fetch errors, which
+// would otherwise let Next.js prerender it empty at build time.
+export const dynamic = "force-dynamic";
+
+// Loading boundaries live per route. One shared loading.tsx here would start
+// streaming early and turn every notFound() below into HTTP 200.
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">

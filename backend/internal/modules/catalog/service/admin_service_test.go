@@ -350,7 +350,7 @@ func TestAdminListProductsIncludesDescription(t *testing.T) {
 	}
 	admin := NewAdminCatalogService(repo, NewCatalogService(repo, newMemoryCache(), zerolog.Nop()), nil, zerolog.Nop())
 
-	items, meta, err := admin.ListProducts(context.Background(), 1, 20)
+	items, meta, err := admin.ListProducts(context.Background(), dto.AdminListProductsQuery{Page: 1, PageSize: 20})
 	if err != nil {
 		t.Fatalf("list admin products: %v", err)
 	}

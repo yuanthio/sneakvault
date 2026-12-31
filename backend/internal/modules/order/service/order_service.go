@@ -1,8 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -46,7 +49,7 @@ type ShippingRateReader interface {
 
 const maxTrackingNumberLength = 64
 
-const defaultLowStockThreshold = 3
+const defaultLowStockThreshold = catalogcontracts.LowStockThreshold
 
 const notificationWriteTimeout = 3 * time.Second
 
@@ -616,7 +619,29 @@ func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.O
 	return nil
 }
 
+// reserveCheckoutStock takes row locks in a fixed order so concurrent checkouts cannot deadlock.
+func (s *OrderService) reserveCheckoutStock(ctx context.Context, items []dto.CheckoutItemRequest) error {
+	ordered := append([]dto.CheckoutItemRequest(nil), items...)
+	sort.Slice(ordered, func(i, j int) bool {
+		return bytes.Compare(ordered[i].ProductVariantID[:], ordered[j].ProductVariantID[:]) < 0
+	})
+	for _, item := range ordered {
+		// FOR UPDATE, visibility recheck, and decrement happen inside ReserveStock.
+		if err := s.stock.ReserveStock(ctx, item.ProductVariantID, item.Quantity); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *OrderService) priceCheckoutItems(ctx context.Context, items []dto.CheckoutItemRequest, reserve bool) ([]entity.OrderItem, int64, error) {
+	// Reserving first means prices and visibility are read while the rows are locked.
+	if reserve {
+		if err := s.reserveCheckoutStock(ctx, items); err != nil {
+			return nil, 0, err
+		}
+	}
+
 	lines := make([]entity.OrderItem, 0, len(items))
 	var itemsSubtotal int64
 
@@ -625,7 +650,7 @@ func (s *OrderService) priceCheckoutItems(ctx context.Context, items []dto.Check
 		if err != nil {
 			return nil, 0, err
 		}
-		if !sellable.IsActive {
+		if !sellable.IsPurchasable() {
 			return nil, 0, apperrors.Conflict("product is not available for purchase")
 		}
 		// Quote does not lock rows, but it must still reject quantities checkout cannot reserve.
@@ -636,13 +661,6 @@ func (s *OrderService) priceCheckoutItems(ctx context.Context, items []dto.Check
 		subtotal, ok := entity.CheckedLineSubtotal(sellable.UnitPrice, item.Quantity)
 		if !ok {
 			return nil, 0, apperrors.Internal("invalid unit price from catalog", nil)
-		}
-
-		if reserve {
-			// FOR UPDATE + decrement happens inside ReserveStock.
-			if err := s.stock.ReserveStock(ctx, item.ProductVariantID, item.Quantity); err != nil {
-				return nil, 0, err
-			}
 		}
 
 		nextSubtotal, ok := entity.AddMoney(itemsSubtotal, subtotal)
@@ -758,6 +776,10 @@ func mergeCheckoutItems(items []dto.CheckoutItemRequest) ([]dto.CheckoutItemRequ
 		}
 		if _, exists := merged[item.ProductVariantID]; !exists {
 			orderKeys = append(orderKeys, item.ProductVariantID)
+		}
+		// Stock is a 32-bit column, so larger totals can never be fulfilled and may overflow.
+		if item.Quantity > math.MaxInt32-merged[item.ProductVariantID] {
+			return nil, apperrors.Validation("quantity is too large")
 		}
 		merged[item.ProductVariantID] += item.Quantity
 	}

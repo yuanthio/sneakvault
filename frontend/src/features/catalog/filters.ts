@@ -1,6 +1,6 @@
 import { unicodeLength } from "@/lib/text-length";
 
-import type { CatalogFilters, ProductPage, ProductSort } from "./types";
+import type { CatalogFilters, CatalogMeta, ProductPage, ProductSort } from "./types";
 
 export const CATALOG_SEARCH_MAX_LENGTH = 80;
 export const CATALOG_PAGE_SIZE_MAX = 100;
@@ -34,8 +34,13 @@ function firstValue(value: string | string[] | undefined): string {
   return value ?? "";
 }
 
+// The backend rejects NUL characters, which would turn a crafted URL into an error page.
+function stripNul(raw: string): string {
+  return raw.replaceAll("\u0000", "");
+}
+
 export function sanitizeCatalogSearch(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = stripNul(raw).trim();
   if (unicodeLength(trimmed) <= CATALOG_SEARCH_MAX_LENGTH) {
     return trimmed;
   }
@@ -65,8 +70,8 @@ export function parseCatalogFilters(params: SearchParamsLike): CatalogFilters {
     page: Number.isFinite(page) && page > 0 ? page : 1,
     pageSize: normalizePageSize(pageSize),
     q: sanitizeCatalogSearch(firstValue(params.q)),
-    category: firstValue(params.category).trim(),
-    size: firstValue(params.size).trim(),
+    category: stripNul(firstValue(params.category)).trim(),
+    size: stripNul(firstValue(params.size)).trim(),
     minPrice: firstValue(params.min_price).trim(),
     maxPrice: firstValue(params.max_price).trim(),
     inStock: inStockRaw === "1" || inStockRaw === "true" || inStockRaw === "yes",
@@ -104,6 +109,18 @@ export function catalogFiltersToQuery(filters: CatalogFilters): Record<string, s
   if (filters.maxPrice) query.max_price = filters.maxPrice;
   if (filters.inStock) query.in_stock = true;
   return query;
+}
+
+/**
+ * Returns the last valid page when the requested one is past the end, for example
+ * after an admin hides a category. Returns null when the page is in range.
+ */
+export function outOfRangePageTarget(page: number, meta: CatalogMeta | undefined): number | null {
+  if (!meta || !Number.isFinite(meta.total_pages)) {
+    return null;
+  }
+  const lastPage = Math.max(1, Math.floor(meta.total_pages));
+  return page > lastPage ? lastPage : null;
 }
 
 // Server-rendered products belong only to the filters that produced them.

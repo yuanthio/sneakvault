@@ -6,6 +6,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// LowStockThreshold is the highest stock level at which a size counts as running low.
+const LowStockThreshold = 3
+
 // Product is a sellable shoe model (size variants live separately).
 type Product struct {
 	ID          uuid.UUID
@@ -59,21 +62,28 @@ type ProductDetail struct {
 	TotalStock int
 }
 
+// IsOnStorefront reports whether shoppers may see, save, review, or buy the product.
+func (d ProductDetail) IsOnStorefront() bool {
+	return d.Product.IsActive && d.Category.IsStorefront
+}
+
 // ProductListItem is a catalog card projection.
 type ProductListItem struct {
-	ID           uuid.UUID
-	CategoryID   uuid.UUID
-	CategorySlug string
-	CategoryName string
-	Name         string
-	Slug         string
-	Brand        string
-	Description  string
-	BasePrice    int64
-	MinPrice     int64
-	MaxPrice     int64
-	TotalStock   int
-	PrimaryImage string
-	IsActive     bool
-	CreatedAt    time.Time
+	ID                 uuid.UUID
+	CategoryID         uuid.UUID
+	CategorySlug       string
+	CategoryName       string
+	Name               string
+	Slug               string
+	Brand              string
+	Description        string
+	BasePrice          int64
+	MinPrice           int64
+	MaxPrice           int64
+	TotalStock         int
+	AvailableSizeCount int
+	LowStockSizeCount  int
+	PrimaryImage       string
+	IsActive           bool
+	CreatedAt          time.Time
 }

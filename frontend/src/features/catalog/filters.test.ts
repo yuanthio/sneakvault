@@ -6,12 +6,34 @@ import {
   catalogFiltersToSearchParams,
   catalogInitialData,
   filtersEqual,
+  outOfRangePageTarget,
   parseCatalogFilters,
   sanitizeCatalogSearch,
 } from "./filters";
 import type { ProductPage } from "./types";
 
+describe("outOfRangePageTarget", () => {
+  const meta = (totalPages: number) => ({ page: 1, page_size: 20, total_items: 0, total_pages: totalPages });
+
+  it("returns the last page when the requested page no longer exists", () => {
+    expect(outOfRangePageTarget(5, meta(3))).toBe(3);
+    expect(outOfRangePageTarget(2, meta(0))).toBe(1);
+  });
+
+  it("leaves valid pages and missing metadata alone", () => {
+    expect(outOfRangePageTarget(3, meta(3))).toBeNull();
+    expect(outOfRangePageTarget(1, meta(0))).toBeNull();
+    expect(outOfRangePageTarget(4, undefined)).toBeNull();
+    expect(outOfRangePageTarget(4, meta(Number.NaN))).toBeNull();
+  });
+});
+
 describe("parseCatalogFilters", () => {
+  it("strips NUL characters the backend rejects", () => {
+    const filters = parseCatalogFilters({ q: "run\u0000ner", category: "\u0000trail", size: "4\u00002" });
+    expect([filters.q, filters.category, filters.size]).toEqual(["runner", "trail", "42"]);
+  });
+
   it("applies defaults for empty params", () => {
     expect(parseCatalogFilters({})).toEqual(DEFAULT_CATALOG_FILTERS);
   });

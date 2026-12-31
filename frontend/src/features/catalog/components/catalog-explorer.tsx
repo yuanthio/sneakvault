@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { notFound, usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { catalogFiltersToSearchParams, filtersEqual } from "../filters";
+import {
+  catalogFiltersToSearchParams,
+  catalogInitialData,
+  filtersEqual,
+  outOfRangePageTarget,
+} from "../filters";
 import { useCategoriesQuery, useProductsQuery } from "../hooks";
-import { storeCategories } from "../store-categories";
+import { catalogHeading, findCategoryBySlug, storeCategories } from "../store-categories";
 import type { CatalogFilters, Category, ProductPage } from "../types";
 import { FilterSidebar } from "./filter-sidebar";
 import { ProductCard } from "./product-card";
@@ -46,30 +51,45 @@ export function CatalogExplorer({
   const categoriesQuery = useCategoriesQuery(categories);
   const productsQuery = useProductsQuery(filters, initialProducts, initialFilters);
 
-  const items = productsQuery.data?.items ?? [];
-  const meta = productsQuery.data?.meta;
-  const allCategories = categoriesQuery.data ?? categories;
-  // Filtered after the query so a client refetch cannot bring test leftovers back.
+  // Until this visit fetches its own copy, the server render is the fresher source.
+  const serverProducts = productsQuery.isFetchedAfterMount
+    ? undefined
+    : catalogInitialData(filters, initialFilters, initialProducts);
+  const productPage = serverProducts ?? productsQuery.data;
+  const items = productPage?.items ?? [];
+  const meta = productPage?.meta;
+  const allCategories = categoriesQuery.isFetchedAfterMount ? (categoriesQuery.data ?? categories) : categories;
   const categoryList = useMemo(() => storeCategories(allCategories), [allCategories]);
+  const heading = catalogHeading(categoryList, filters.category);
 
-  const activeCategoryName = useMemo(() => {
-    if (!filters.category) return null;
-    // Look up the full list so a direct link to a hidden category keeps its name.
-    return allCategories?.find((item) => item.slug === filters.category)?.name ?? filters.category;
-  }, [allCategories, filters.category]);
-
-  const pushFilters = (next: CatalogFilters) => {
-    setFilters(next);
-    const params = catalogFiltersToSearchParams(next);
-    const query = params.toString();
-    startTransition(() => {
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    });
-  };
+  const pushFilters = useCallback(
+    (next: CatalogFilters) => {
+      setFilters(next);
+      const params = catalogFiltersToSearchParams(next);
+      const query = params.toString();
+      startTransition(() => {
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      });
+    },
+    [pathname, router],
+  );
 
   const goToPage = (page: number) => {
     pushFilters({ ...filters, page });
   };
+
+  const fallbackPage =
+    productsQuery.isPlaceholderData || productsQuery.isFetching ? null : outOfRangePageTarget(filters.page, meta);
+  useEffect(() => {
+    if (fallbackPage !== null) {
+      pushFilters({ ...filters, page: fallbackPage });
+    }
+  }, [fallbackPage, filters, pushFilters]);
+
+  // The category was hidden while this page was open.
+  if (lockedCategory && !findCategoryBySlug(categoryList, lockedCategory)) {
+    notFound();
+  }
 
   return (
     <>
@@ -137,7 +157,7 @@ export function CatalogExplorer({
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border/70 pb-4">
               <div>
                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight">
-                  {activeCategoryName ?? "All footwear"}
+                  {heading}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {meta

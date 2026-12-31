@@ -3,6 +3,16 @@ import type { OrderDetail, OrderSummary } from "@/features/orders";
 
 export type AdminProductListItem = ProductListItem & { is_active: boolean };
 
+export type AdminCategory = Category & { is_storefront: boolean };
+
+export type UpsertCategoryPayload = {
+  name: string;
+  slug?: string;
+  description?: string;
+  /** Omitted on update to keep the stored value. */
+  is_storefront?: boolean;
+};
+
 export type AdminProductDetail = {
   product: ProductDetail;
   is_active: boolean;
@@ -101,4 +111,4 @@ export type AdminReport = {
   sold_out_sizes: ReportSoldOutSize[];
 };
 
-export type { Category, OrderDetail, OrderSummary };
+export type { OrderDetail, OrderSummary };

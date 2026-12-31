@@ -4,7 +4,7 @@ import { categorySchema, productSchema, shippingRateSchema, variantSchema } from
 
 describe("admin schemas", () => {
   it("accepts a valid category", () => {
-    expect(categorySchema.parse({ name: "Trail", slug: "", description: "" }).name).toBe("Trail");
+    expect(categorySchema.parse({ name: "Trail", slug: "", description: "", is_storefront: true }).name).toBe("Trail");
   });
 
   it("accepts seeded catalog UUIDs", () => {

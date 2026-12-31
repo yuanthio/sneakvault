@@ -23,6 +23,7 @@ func NewWishlistHandler(wishlist *service.WishlistService) *WishlistHandler {
 
 // List godoc
 // @Summary List member wishlist
+// @Description Inactive products and products in hidden categories are omitted.
 // @Tags wishlist
 // @Security BearerAuth
 // @Produce json
@@ -45,6 +46,7 @@ func (h *WishlistHandler) List(c *gin.Context) {
 
 // Add godoc
 // @Summary Save a product to the member wishlist
+// @Description Returns 404 for inactive products and products in hidden categories.
 // @Tags wishlist
 // @Security BearerAuth
 // @Accept json

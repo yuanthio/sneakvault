@@ -12,7 +12,8 @@ type OwnedPurchase struct {
 	Status string
 }
 
-// ActiveProductReader looks up catalog products that are still publicly active.
+// ActiveProductReader looks up catalog products that are active in a storefront category.
+// Hidden products are reported as missing.
 type ActiveProductReader interface {
 	FindActiveProductIDBySlug(ctx context.Context, slug string) (uuid.UUID, error)
 	ProductExistsActive(ctx context.Context, productID uuid.UUID) (bool, error)

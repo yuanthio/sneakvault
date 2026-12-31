@@ -41,11 +41,25 @@ func NewAdminCatalogService(
 	return &AdminCatalogService{repo: repo, cache: cache, storage: storage, log: log}
 }
 
-func (s *AdminCatalogService) CreateCategory(ctx context.Context, req dto.UpsertCategoryRequest) (*dto.CategoryResponse, error) {
+// ListCategories returns every category, including those hidden from the storefront.
+func (s *AdminCatalogService) ListCategories(ctx context.Context) ([]dto.AdminCategoryResponse, error) {
+	categories, err := s.repo.ListAdminCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]dto.AdminCategoryResponse, 0, len(categories))
+	for _, category := range categories {
+		items = append(items, *categoryResponse(&category))
+	}
+	return items, nil
+}
+
+func (s *AdminCatalogService) CreateCategory(ctx context.Context, req dto.UpsertCategoryRequest) (*dto.AdminCategoryResponse, error) {
 	category, err := buildCategory(uuid.Nil, req)
 	if err != nil {
 		return nil, err
 	}
+	category.IsStorefront = req.IsStorefront == nil || *req.IsStorefront
 	if err := s.repo.CreateCategory(ctx, category); err != nil {
 		return nil, err
 	}
@@ -53,7 +67,7 @@ func (s *AdminCatalogService) CreateCategory(ctx context.Context, req dto.Upsert
 	return categoryResponse(category), nil
 }
 
-func (s *AdminCatalogService) UpdateCategory(ctx context.Context, id uuid.UUID, req dto.UpsertCategoryRequest) (*dto.CategoryResponse, error) {
+func (s *AdminCatalogService) UpdateCategory(ctx context.Context, id uuid.UUID, req dto.UpsertCategoryRequest) (*dto.AdminCategoryResponse, error) {
 	if _, err := s.repo.GetCategoryByID(ctx, id); err != nil {
 		return nil, err
 	}
@@ -61,7 +75,7 @@ func (s *AdminCatalogService) UpdateCategory(ctx context.Context, id uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.UpdateCategory(ctx, category); err != nil {
+	if err := s.repo.UpdateCategory(ctx, category, req.IsStorefront); err != nil {
 		return nil, err
 	}
 	s.invalidate(ctx)
@@ -76,8 +90,18 @@ func (s *AdminCatalogService) DeleteCategory(ctx context.Context, id uuid.UUID) 
 	return nil
 }
 
-func (s *AdminCatalogService) ListProducts(ctx context.Context, page, pageSize int) ([]dto.AdminProductListItem, response.Meta, error) {
-	items, total, err := s.repo.ListAdminProducts(ctx, page, pageSize)
+func (s *AdminCatalogService) ListProducts(ctx context.Context, query dto.AdminListProductsQuery) ([]dto.AdminProductListItem, response.Meta, error) {
+	pagination := response.NormalizePagination(query.Page, query.PageSize)
+	query.Page, query.PageSize = pagination.Page, pagination.PageSize
+	var err error
+	if query.Search, err = normalizeSearch(query.Search); err != nil {
+		return nil, response.Meta{}, err
+	}
+	if query.Category, err = normalizeTextFilter("category", query.Category); err != nil {
+		return nil, response.Meta{}, err
+	}
+
+	items, total, err := s.repo.ListAdminProducts(ctx, query)
 	if err != nil {
 		return nil, response.Meta{}, err
 	}
@@ -86,7 +110,6 @@ func (s *AdminCatalogService) ListProducts(ctx context.Context, page, pageSize i
 		base := toListItemResponse(item)
 		out = append(out, dto.AdminProductListItem{ProductListItemResponse: base, IsActive: item.IsActive})
 	}
-	pagination := response.NormalizePagination(page, pageSize)
 	return out, response.BuildMeta(pagination.Page, pagination.PageSize, total), nil
 }
 
@@ -359,6 +382,9 @@ func buildCategory(id uuid.UUID, req dto.UpsertCategoryRequest) (*entity.Categor
 	if name == "" {
 		return nil, apperrors.Validation("category name is required")
 	}
+	if !isStorableText(name) || !isStorableText(req.Description) {
+		return nil, apperrors.Validation("category contains invalid characters")
+	}
 	slug := strings.TrimSpace(req.Slug)
 	if slug == "" {
 		slug = Slugify(name)
@@ -398,12 +424,15 @@ func buildVariant(id, productID uuid.UUID, req dto.UpsertVariantRequest) (*entit
 	}, nil
 }
 
-func categoryResponse(category *entity.Category) *dto.CategoryResponse {
-	return &dto.CategoryResponse{
-		ID:          category.ID.String(),
-		Name:        category.Name,
-		Slug:        category.Slug,
-		Description: category.Description,
+func categoryResponse(category *entity.Category) *dto.AdminCategoryResponse {
+	return &dto.AdminCategoryResponse{
+		CategoryResponse: dto.CategoryResponse{
+			ID:          category.ID.String(),
+			Name:        category.Name,
+			Slug:        category.Slug,
+			Description: category.Description,
+		},
+		IsStorefront: category.IsStorefront,
 	}
 }
 

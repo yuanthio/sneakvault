@@ -22,6 +22,7 @@ func NewCatalogHandler(catalog *service.CatalogService) *CatalogHandler {
 
 // ListCategories godoc
 // @Summary List footwear categories
+// @Description Only storefront categories are returned.
 // @Tags catalog
 // @Produce json
 // @Success 200 {object} map[string]interface{}
@@ -37,19 +38,20 @@ func (h *CatalogHandler) ListCategories(c *gin.Context) {
 
 // ListProducts godoc
 // @Summary List catalog products with filters
-// @Description Each product includes description and the current primary image.
+// @Description Only active products in storefront categories are listed and counted. Each product includes description, the current primary image, total_stock, available_size_count (sizes with stock > 0), and low_stock_size_count (sizes with stock 1-3).
 // @Tags catalog
 // @Produce json
 // @Param page query int false "Page number"
 // @Param page_size query int false "Page size"
-// @Param q query string false "Search name or brand"
+// @Param q query string false "Search name or brand (max 100 characters)"
 // @Param category query string false "Category slug or UUID"
 // @Param size query string false "Shoe size filter"
 // @Param min_price query int false "Minimum effective price"
 // @Param max_price query int false "Maximum effective price"
 // @Param in_stock query bool false "Only products with stock"
 // @Param sort query string false "newest|price_asc|price_desc"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} response.Body{data=[]dto.ProductListItemResponse}
+// @Failure 400 {object} map[string]interface{}
 // @Router /products [get]
 func (h *CatalogHandler) ListProducts(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -93,6 +95,7 @@ func (h *CatalogHandler) ListProducts(c *gin.Context) {
 
 // GetProductBySlug godoc
 // @Summary Get product detail by slug
+// @Description Returns 404 for inactive products and products in hidden categories.
 // @Tags catalog
 // @Produce json
 // @Param slug path string true "Product slug"

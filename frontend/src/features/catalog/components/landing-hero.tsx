@@ -41,7 +41,7 @@ export function LandingHero({ hero }: { hero: LandingHeroData | null }) {
 
 // No fade-in here: this photo is the largest element above the fold.
 function HeroPhoto({ hero: { product, imageSrc } }: { hero: LandingHeroData }) {
-  const stock = productStockStatus(product.total_stock);
+  const stock = productStockStatus(product);
   const priceLabel =
     product.min_price === product.max_price
       ? formatIDR(product.min_price)
@@ -73,7 +73,11 @@ function HeroPhoto({ hero: { product, imageSrc } }: { hero: LandingHeroData }) {
         </div>
         <div className="text-sm">
           <p className="font-semibold">{priceLabel}</p>
-          {stock ? <p className="tabular-nums">{stock.label}</p> : null}
+          {stock ? (
+            <p className={stock.level === "available" ? "tabular-nums" : "font-semibold tabular-nums"}>
+              {stock.summary}
+            </p>
+          ) : null}
         </div>
       </div>
     </Link>

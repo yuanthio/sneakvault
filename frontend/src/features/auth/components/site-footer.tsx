@@ -1,13 +1,12 @@
 import Link from "next/link";
 
 import { fetchCategories } from "@/features/catalog/server";
-import { storeCategories } from "@/features/catalog/store-categories";
 import type { Category } from "@/features/catalog/types";
 
 export async function SiteFooter() {
   let categories: Category[] = [];
   try {
-    categories = storeCategories(await fetchCategories());
+    categories = await fetchCategories();
   } catch {
     categories = [];
   }

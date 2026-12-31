@@ -75,7 +75,8 @@ func (s *Store) WithinTransaction(ctx context.Context, fn func(ctx context.Conte
 		return fmt.Errorf("begin tx: %w", err)
 	}
 
-	txCtx := context.WithValue(ctx, ctxKey{}, tx)
+	hooks := &commitHooks{byKey: map[string]func(){}}
+	txCtx := context.WithValue(context.WithValue(ctx, ctxKey{}, tx), commitHooksKey{}, hooks)
 	if err := fn(txCtx); err != nil {
 		_ = tx.Rollback(ctx)
 		return err
@@ -83,6 +84,7 @@ func (s *Store) WithinTransaction(ctx context.Context, fn func(ctx context.Conte
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit tx: %w", err)
 	}
+	hooks.run()
 	return nil
 }
 

@@ -181,6 +181,8 @@ Detail tunnel juga ada di [`docs/midtrans-webhook-local.md`](./midtrans-webhook-
 docker compose exec backend go test -race ./...
 ```
 
+Tes integrasi memakai database terpisah `<POSTGRES_DB>_test` (misalnya `sneakvault_test`) yang dibuat dan dimigrasi otomatis, serta key Redis berawalan khusus. Data dan cache toko tidak disentuh.
+
 ### Frontend
 
 ```powershell

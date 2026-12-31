@@ -32,8 +32,24 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - **Fase 17:** Kupon
 - **Fase 18:** Laporan Admin
 - **Fase 19:** Perapian Etalase dan Panel Admin
+- **Fase 20:** Kebersihan Katalog dan Stok Etalase
+- **Fase 21:** Pencarian, Merek, dan Panduan Ukuran
+- **Fase 22:** Email Transaksi Pesanan
+- **Fase 23:** Retur, Tukar Ukuran, dan Refund
+- **Fase 24:** Checkout Tamu
+- **Fase 25:** Bahasa Indonesia di Etalase
+- **Fase 26:** Hardening Produksi
+- **Fase 27:** Batas Waktu Pembayaran
+- **Fase 28:** Ganti Email Profil
+- **Fase 29:** Jejak Admin dan Ekspor Laporan
+- **Fase 30:** Daftar Tunggu Restock
+- **Fase 31:** Foto Ulasan
+- **Fase 32:** Beberapa Peran Admin
+- **Fase 33:** Ambil di Toko
+- **Fase 34:** Multi-Gudang (opsional)
+- **Fase 35:** Pemantauan Produksi
 
-> **Cara cicil Fase 9–19:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau. Jangan mulai fase berikutnya sebelum subfase backend dan frontend fase berjalan selesai. Fase 19 memecah frontend menjadi 19B, 19C, 19D, 19E, dan 19F karena cakupannya lebar.
+> **Cara cicil Fase 9–35:** setiap fase dikerjakan **backend dulu**, baru **frontend**. Jangan mulai frontend suatu fase sebelum endpoint + unit test backend fase itu hijau. Jangan mulai fase berikutnya sebelum subfase backend dan frontend fase berjalan selesai. Fase 19 memecah frontend menjadi 19B, 19C, 19D, 19E, dan 19F karena cakupannya lebar. Fase 20–35 masing-masing punya subfase `A` backend lalu `B` frontend. Fase 34 bersifat opsional dan boleh dilewati, sehingga Fase 35 bisa dimulai setelah 33B.
 
 ---
 
@@ -527,4 +543,402 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 - [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
 - [x] Verifikasi di browser: hero bergambar, chip ukuran, stok di kartu, dua daftar produk yang berbeda, dan kategori toko.
 
-**Catatan Fase 19:** produk tetap dinonaktifkan, bukan dihapus permanen. Ulasan admin tetap Hide/Show. Landing tidak mengklaim mesin rekomendasi. Table admin dan pencarian daftar produk admin boleh ditunda jika waktunya tidak cukup. Jangan mulai 19B sebelum 19A hijau. Jangan mulai 19C sebelum 19B selesai, dan jangan mulai 19D sebelum 19C selesai. Jangan mulai 19E sebelum 19D selesai. Jangan mulai 19F sebelum 19E selesai.
+**Catatan Fase 19:** produk tetap dinonaktifkan, bukan dihapus permanen. Ulasan admin tetap Hide/Show. Landing tidak mengklaim mesin rekomendasi. Table admin dan pencarian daftar produk admin dikerjakan di Fase 20. Jangan mulai 19B sebelum 19A hijau. Jangan mulai 19C sebelum 19B selesai, dan jangan mulai 19D sebelum 19C selesai. Jangan mulai 19E sebelum 19D selesai. Jangan mulai 19F sebelum 19E selesai.
+
+---
+
+## Fase 20: Kebersihan Katalog dan Stok Etalase
+
+**Tujuan:** Etalase hanya menampilkan produk toko, kartu stok jujur untuk sepatu, dan admin bisa mencari produk. Kerjakan backend dulu, lalu frontend.
+
+### 20A — Backend (`backend/internal/modules/catalog`, `wishlist`, `review`, dan `order`)
+- [x] Migrasi `categories.is_storefront` (default `true`). Kategori tes lama diisi `false` memakai pola yang sama dengan `store-categories.ts`.
+- [x] Tes integrasi tidak meninggalkan data: pakai database tes terpisah, atau daftarkan `t.Cleanup` sebelum fixture dibuat dan gagalkan tes jika pembersihan gagal.
+- [x] `GET /api/v1/categories` dan `GET /api/v1/products` hanya menampilkan kategori etalase dan produk aktifnya. Total dan pagination dihitung setelah penyaringan.
+- [x] Produk di luar etalase ditolak di detail produk, ulasan, wishlist, quote, dan checkout. Riwayat order dan pengembalian stok tetap berjalan.
+- [x] Implementasikan `GET /api/v1/admin/categories` yang memuat semua kategori. `POST` dan `PUT` kategori admin menerima `is_storefront` opsional.
+- [x] Invalidasi cache katalog saat `is_storefront` berubah dan naikkan versi cache key.
+- [x] Daftar produk mengembalikan `available_size_count` dan `low_stock_size_count` di samping `total_stock`, dalam query yang sama.
+- [x] `GET /api/v1/admin/products` mendukung `q`, `category`, dan `is_active`.
+- [x] Perbarui Swagger.
+- [x] Unit test penanda etalase, akses langsung ke produk tersembunyi, kategori admin, jumlah ukuran tersedia, dan filter admin. Tes integrasi untuk query penyaringan.
+
+### 20B — Frontend (`frontend/src`)
+- [x] `/catalog` dan halaman kategori hanya menampilkan produk etalase. Jumlah produk dan pagination mengikuti data backend. Kategori tersembunyi menampilkan `404`.
+- [x] Hapus penyaringan kategori tes berdasarkan nama di landing, katalog, dan footer.
+- [x] Kartu produk dan hero landing menampilkan jumlah ukuran yang masih ada, dengan status habis dan stok menipis sesuai PRD §4.14.
+- [x] Panel admin memakai `GET /api/v1/admin/categories`. Daftar kategori menandai kategori tersembunyi, dan form kategori punya sakelar etalase.
+- [x] Daftar produk admin menjadi tabel dengan pencarian, filter kategori, dan filter aktif/nonaktif.
+- [x] Unit test helper stok, filter tabel admin, dan form kategori.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Verifikasi di browser: katalog tanpa produk tes, label ukuran di kartu, tabel admin, dan sembunyikan lalu tampilkan lagi satu kategori.
+
+**Catatan Fase 20:** landing tetap tidak mengklaim mesin rekomendasi. Produk tetap dinonaktifkan, bukan dihapus permanen. Di antara 20A dan 20B, kategori tersembunyi belum terlihat di panel admin, tetapi panel tetap bisa dipakai. Jangan mulai 20B sebelum 20A hijau. Jangan mulai Fase 21 sebelum 20B selesai.
+
+---
+
+## Fase 21: Pencarian, Merek, dan Panduan Ukuran
+
+**Tujuan:** Pembeli lebih mudah menemukan model dan ukuran yang tepat. Kerjakan backend dulu, lalu frontend.
+
+### 21A — Backend (`backend/internal/modules/catalog`)
+- [ ] Pencarian mencakup nama, merek, deskripsi, dan SKU.
+- [ ] Filter merek tersedia di katalog publik.
+- [ ] Perbarui Swagger.
+- [ ] Unit test pencarian dan filter merek.
+
+### 21B — Frontend (`frontend/src`)
+- [ ] Filter merek tampil di katalog.
+- [ ] Detail produk menampilkan panduan ukuran EU.
+- [ ] Halaman produk dan katalog memakai Open Graph dan canonical URL.
+- [ ] Unit test helper filter atau metadata yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: cari SKU atau deskripsi, filter merek, dan panduan ukuran.
+
+**Catatan Fase 21:** pencarian tetap memakai data katalog yang sudah ada. Jangan mulai 21B sebelum 21A hijau. Jangan mulai Fase 22 sebelum 21B selesai.
+
+---
+
+## Fase 22: Email Transaksi Pesanan
+
+**Tujuan:** Konfirmasi bayar dan nomor resi sampai ke email akun, memakai SMTP yang sudah ada. Kerjakan backend dulu, lalu frontend.
+
+### 22A — Backend (`backend/internal/platform/mail` dan `order`)
+- [ ] Kirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
+- [ ] Email `SHIPPED` memuat nomor resi.
+- [ ] Kegagalan kirim dicatat di log tanpa secret, token, atau isi tautan.
+- [ ] Pengiriman email tidak mengubah status order atau stok.
+- [ ] Unit test pemicu status, isi email, dan kegagalan SMTP.
+
+### 22B — Frontend (`frontend/src`)
+- [ ] Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: detail order setelah bayar dan setelah dikirim.
+
+**Catatan Fase 22:** notifikasi in-app Fase 12 tetap ada. Email memakai Gmail SMTP yang sudah dipakai pemulihan password, tanpa layanan berbayar. Jangan mulai 22B sebelum 22A hijau. Jangan mulai Fase 23 sebelum 22B selesai.
+
+---
+
+## Fase 23: Retur, Tukar Ukuran, dan Refund
+
+**Tujuan:** Order yang sudah `DELIVERED` punya jalur retur dan tukar ukuran. Stok dan refund diproses setelah admin menyetujui dan barang diterima toko. Aturan lengkap ada di PRD §4.17. Kerjakan backend dulu, lalu frontend.
+
+### 23A — Backend (`backend/internal/modules/order`, `payment`, `catalog`, dan `platform/midtrans`)
+- [ ] Migrasi `orders.delivered_at`, `return_requests`, `return_request_items`, dan `refunds`. Isi `delivered_at` saat order menjadi `DELIVERED`.
+- [ ] Member dapat mengajukan retur atau tukar ukuran maksimal 7 hari setelah `DELIVERED`, dengan alasan dan item yang dipilih. Jumlah yang diajukan tidak melebihi sisa yang bisa diretur.
+- [ ] Admin dapat melihat antrean, menyetujui, atau menolak pengajuan.
+- [ ] Admin menandai barang diterima beserta kelayakan jualnya. Stok hanya kembali untuk barang layak jual, dalam satu transaksi dan hanya sekali.
+- [ ] Tukar ukuran hanya ke ukuran lain dari produk yang sama dengan harga yang sama. Stok pengganti dikunci saat barang diterima.
+- [ ] Hitung nominal refund di backend setelah bagian diskon kupon, tanpa ongkir dan tanpa mengembalikan pemakaian kupon.
+- [ ] Jalankan refund Midtrans setelah commit dengan `refund_key` yang stabil. Tangani hasil tidak pasti lewat pengecekan status dan job berkala.
+- [ ] Sediakan refund manual untuk metode yang tidak didukung atau refund yang pasti gagal, dengan nomor referensi transfer.
+- [ ] Proses webhook `refund` dan `partial_refund` secara idempoten tanpa mengubah status order atau stok.
+- [ ] Tambah `refund_amount` dan `net_revenue` ke laporan. Omzet kotor tetap.
+- [ ] Tombol batal yang sekarang tetap hanya untuk order `PENDING`.
+- [ ] Perbarui Swagger.
+- [ ] Unit test batas 7 hari, jumlah berlebih, persetujuan, penolakan, penerimaan ganda, tukar ukuran, pembagian diskon, refund Midtrans dan manual, hasil tidak pasti, webhook refund, dan laporan.
+
+### 23B — Frontend (`frontend/src`)
+- [ ] Detail order `DELIVERED` punya form pengajuan retur atau tukar ukuran selama batas 7 hari, lalu menampilkan status pengajuan dan refund.
+- [ ] Admin melihat antrean retur, bisa menyetujui atau menolak, dan menandai barang diterima beserta kelayakan jualnya.
+- [ ] Admin dapat mencoba lagi refund yang gagal, mengalihkannya ke manual, dan mencatat referensi transfer.
+- [ ] Laporan menampilkan total refund dan omzet bersih.
+- [ ] Aksi yang tidak bisa dibatalkan memakai alert dialog.
+- [ ] Unit test schema pengajuan dan helper status retur serta refund.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: ajukan retur, tolak, setujui, terima barang, tukar ukuran, dan selesaikan refund manual.
+
+**Catatan Fase 23:** order `PAID` tetap tidak dibatalkan lewat tombol batal `PENDING`, dan status order yang diretur tetap `DELIVERED`. Cek ulang dokumentasi refund Midtrans sebelum 23A. Jangan mulai 23B sebelum 23A hijau. Jangan mulai Fase 24 sebelum 23B selesai.
+
+---
+
+## Fase 24: Checkout Tamu
+
+**Tujuan:** Tamu bisa bayar tanpa membuat akun dan memantau ordernya lewat tautan email. Aturan lengkap ada di PRD §4.18. Kerjakan backend dulu, lalu frontend.
+
+### 24A — Backend (`backend/internal/modules/order`, `payment`, dan `platform/mail`)
+- [ ] Migrasi `orders.user_id` nullable, `orders.guest_email`, dan `guest_order_tokens`.
+- [ ] Tamu dapat meminta quote dan checkout dengan nama, email, telepon, dan alamat, tanpa akun. Harga, ongkir, dan stok memakai jalur yang sama dengan member.
+- [ ] Token login yang tidak sah ditolak `401`. Member yang login tetap memakai alur alamat yang sekarang.
+- [ ] Tolak kode kupon pada quote dan checkout tamu.
+- [ ] Batasi 5 pasang per order tamu dan 2 order `PENDING` per email, termasuk saat checkout bersamaan. Pasang rate limit per IP.
+- [ ] Kirim tautan status ke email tamu. Token berlaku 30 hari, bisa dipakai berulang, dan disimpan sebagai hash.
+- [ ] Sediakan permintaan tautan baru dengan respons generik yang mencabut token lama.
+- [ ] Halaman status tamu merekonsiliasi order `PENDING`, serta mengizinkan lanjut bayar dan pembatalan selama `PENDING`.
+- [ ] Pastikan webhook, rekonsiliasi, email, notifikasi, dan daftar admin menangani `user_id` kosong.
+- [ ] Perbarui Swagger.
+- [ ] Unit test checkout tamu, penolakan kupon, batas order, token kedaluwarsa atau dicabut, tautan baru, dan akses order orang lain.
+
+### 24B — Frontend (`frontend/src`)
+- [ ] Checkout tamu bisa dibuka tanpa login.
+- [ ] Form tamu meminta data pengiriman yang sama ketatnya dengan alamat member.
+- [ ] Kolom kupon untuk tamu diganti ajakan login.
+- [ ] Status order tamu dibuka lewat tautan email, dengan lanjut bayar dan batalkan selama `PENDING`, serta `no-referrer` dan `noindex`.
+- [ ] Sediakan form untuk meminta tautan status baru.
+- [ ] Panel admin menandai order tamu dan menampilkan emailnya.
+- [ ] Unit test schema checkout tamu dan permintaan tautan.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: checkout tanpa login, buka status dari tautan lebih dari sekali, dan minta tautan baru.
+
+**Catatan Fase 24:** harga, ongkir, dan stok tetap dihitung di backend. Kupon, ulasan, dan retur tetap khusus member. Fase ini memakai email dari Fase 22. Jangan mulai 24B sebelum 24A hijau. Jangan mulai Fase 25 sebelum 24B selesai.
+
+---
+
+## Fase 25: Bahasa Indonesia di Etalase
+
+**Tujuan:** Teks toko sesuai pembeli lokal. Harga tetap Rupiah. Kerjakan backend dulu, lalu frontend.
+
+### 25A — Backend (`backend/internal/platform/mail`)
+- [ ] Template email transaksi memakai bahasa Indonesia.
+- [ ] Unit test isi email bahasa Indonesia.
+
+### 25B — Frontend (`frontend/src`)
+- [ ] Landing, katalog, keranjang, checkout, akun, dan notifikasi memakai bahasa Indonesia.
+- [ ] Panel admin tetap bahasa Inggris, kecuali diminta sebaliknya.
+- [ ] Format harga tetap Rupiah.
+- [ ] Unit test helper teks atau format yang berubah, jika ada.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: landing, katalog, checkout, dan akun.
+
+**Catatan Fase 25:** jangan mulai 25B sebelum 25A hijau. Jangan mulai Fase 26 sebelum 25B selesai.
+
+---
+
+## Fase 26: Hardening Produksi
+
+**Tujuan:** Aplikasi siap naik server tanpa membuka Swagger, merusak foto produk, atau kehilangan data tanpa cadangan. Kerjakan backend dulu, lalu frontend.
+
+### 26A — Backend dan deploy (`backend`, `deploy`)
+- [ ] Swagger hanya aktif jika `APP_ENV` bukan `production`.
+- [ ] `.env.example` menandai password admin sebagai khusus lokal, dan mewajibkan rotasi di production.
+- [ ] Dokumentasikan HTTPS, backup Postgres, dan backup volume Silo di `docs/deploy.md`.
+- [ ] Token sesi pindah ke cookie `HttpOnly`, plus proteksi CSRF.
+- [ ] Unit test cookie sesi, CSRF, dan penutupan Swagger di production.
+
+### 26B — Frontend (`frontend/`)
+- [ ] Host gambar produksi diizinkan, atau semua foto lewat `/silo-assets`.
+- [ ] Frontend mengirim cookie sesi dan token CSRF.
+- [ ] Tambah satu alur Playwright: login, keranjang, sampai halaman checkout.
+- [ ] Jalankan `tsc --noEmit`, lint, `npm run test`, dan `next build`.
+- [ ] Verifikasi di browser: login, refresh sesi, dan foto produk.
+
+**Catatan Fase 26:** Jangan mulai 26B sebelum 26A hijau. Jangan mulai Fase 27 sebelum 26B selesai.
+
+---
+
+## Fase 27: Batas Waktu Pembayaran
+
+**Tujuan:** Setiap order baru punya batas bayar yang sama di backend, Midtrans, dan layar pembeli. Aturan lengkap ada di PRD §4.21. Kerjakan backend dulu, lalu frontend.
+
+### 27A — Backend (`backend/internal/modules/order`, `payment`, dan `platform/midtrans`)
+- [ ] Migrasi `orders.payment_expires_at`. Isi saat checkout dengan default 2 jam lewat `PAYMENT_WINDOW_MINUTES`.
+- [ ] Kirim batas yang sama ke Midtrans Snap lewat `expiry` (dengan `start_time`) dan `page_expiry`.
+- [ ] Job rekonsiliasi Fase 13 memakai `payment_expires_at`, atau batas Midtrans jika lebih awal. Jalur penutupan transaksi dan pengembalian stok tetap yang sudah ada.
+- [ ] Order lama tanpa `payment_expires_at` tetap mengikuti aturan Fase 13.
+- [ ] Kembalikan `payment_expires_at` di detail order dan durasi bayar di quote.
+- [ ] Perbarui Swagger, `.env.example`, dan konfigurasi Compose.
+- [ ] Unit test perhitungan batas, validasi env, payload Snap, kedaluwarsa, pembayaran di detik terakhir, dan order lama.
+
+### 27B — Frontend (`frontend/src`)
+- [ ] Checkout memberi tahu lama waktu bayar.
+- [ ] Detail order `PENDING` member dan tamu menampilkan hitung mundur. Detail admin menampilkan batas bayarnya.
+- [ ] Saat waktu habis, sembunyikan tombol lanjut bayar dan muat ulang status dari backend.
+- [ ] Unit test helper sisa waktu bayar.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: checkout, hitung mundur, dan order yang kedaluwarsa.
+
+**Catatan Fase 27:** pengurangan stok saat order dibuat dan pengembaliannya lewat Fase 11 dan Fase 13 tetap dipakai. Jangan mulai 27B sebelum 27A hijau. Jangan mulai Fase 28 sebelum 27B selesai.
+
+---
+
+## Fase 28: Ganti Email Profil
+
+**Tujuan:** Member bisa mengganti email akun dengan verifikasi. Kerjakan backend dulu, lalu frontend.
+
+### 28A — Backend (`backend/internal/modules/member` dan `platform/mail`)
+- [ ] Member meminta ganti email setelah memasukkan password saat ini.
+- [ ] Backend menyimpan permintaan tertunda dan mengirim tautan ke email baru.
+- [ ] Email akun baru berubah setelah tautan yang masih berlaku dibuka.
+- [ ] Email yang sudah dipakai akun lain ditolak.
+- [ ] Email lama tetap dipakai untuk login sampai verifikasi selesai.
+- [ ] Perbarui Swagger.
+- [ ] Unit test permintaan, verifikasi, tautan kedaluwarsa, dan email yang sudah dipakai.
+
+### 28B — Frontend (`frontend/src`)
+- [ ] Halaman profil punya form ganti email.
+- [ ] Setelah permintaan terkirim, halaman menjelaskan bahwa email lama masih aktif sampai verifikasi selesai.
+- [ ] Halaman verifikasi menampilkan berhasil atau tautan tidak berlaku.
+- [ ] Unit test schema ganti email yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: minta ganti email, lalu buka tautan verifikasi.
+
+**Catatan Fase 28:** Jangan mulai 28B sebelum 28A hijau. Jangan mulai Fase 29 sebelum 28B selesai.
+
+---
+
+## Fase 29: Jejak Admin dan Ekspor Laporan
+
+**Tujuan:** Aksi penting admin tercatat, dan laporan bisa diunduh. Kerjakan backend dulu, lalu frontend.
+
+### 29A — Backend (`backend/internal/modules/order` dan modul admin terkait)
+- [ ] Simpan jejak admin: siapa, aksi, objek, dan waktu.
+- [ ] Jejak tidak menyimpan password, token, atau secret.
+- [ ] Daftar jejak admin mendukung filter aksi dan pagination.
+- [ ] Laporan bisa diunduh CSV: omzet, refund, omzet bersih, order dibayar, produk terlaris, dan ukuran terlaris.
+- [ ] CSV memakai angka yang sama dengan laporan JSON.
+- [ ] Perubahan stok, status order, kupon, ongkir, dan keputusan retur masuk jejak admin.
+- [ ] Perbarui Swagger.
+- [ ] Unit test pencatatan jejak, filter jejak, dan isi CSV.
+
+### 29B — Frontend (`frontend/src/features/admin`)
+- [ ] Admin punya halaman jejak dengan filter aksi.
+- [ ] Halaman laporan punya tombol unduh CSV.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: jejak setelah ubah stok, dan unduh CSV laporan.
+
+**Catatan Fase 29:** Jangan mulai 29B sebelum 29A hijau. Jangan mulai Fase 30 sebelum 29B selesai.
+
+---
+
+## Fase 30: Daftar Tunggu Restock
+
+**Tujuan:** Pembeli bisa minta dikabari saat ukuran yang habis tersedia lagi. Kerjakan backend dulu, lalu frontend.
+
+### 30A — Backend (`backend/internal/modules/catalog`, `notification`, dan `platform/mail`)
+- [ ] Member dapat menambah dan menghapus ukuran dari daftar tunggu.
+- [ ] Hanya ukuran dengan stok 0 yang boleh didaftarkan.
+- [ ] Saat admin menambah stok ukuran itu dari 0, backend mengirim notifikasi dan email ke daftar tunggu, lalu menandai permintaan selesai.
+- [ ] Pengiriman bersifat idempoten jika stok diubah lagi.
+- [ ] Tamu tidak masuk daftar tunggu.
+- [ ] Perbarui Swagger.
+- [ ] Unit test daftar tunggu, pemicu restock, dan pengiriman ganda.
+
+### 30B — Frontend (`frontend/src`)
+- [ ] Detail produk menampilkan tombol daftar tunggu pada ukuran yang habis, untuk member yang login.
+- [ ] Akun member menampilkan daftar tunggu yang masih aktif.
+- [ ] Unit test helper daftar tunggu yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: daftar ukuran habis, lalu notifikasi setelah stok diisi.
+
+**Catatan Fase 30:** pemberitahuan memakai notifikasi in-app dan email yang sudah ada. Jangan mulai 30B sebelum 30A hijau. Jangan mulai Fase 31 sebelum 30B selesai.
+
+---
+
+## Fase 31: Foto Ulasan
+
+**Tujuan:** Ulasan setelah `DELIVERED` bisa disertai foto. Kerjakan backend dulu, lalu frontend.
+
+### 31A — Backend (`backend/internal/modules/review`)
+- [ ] Ulasan dapat memiliki foto, dengan batas jumlah dan ukuran file.
+- [ ] Unggahan memeriksa tipe file yang diizinkan.
+- [ ] Hanya pemilik ulasan yang boleh menambah atau menghapus fotonya, selama ulasan belum disembunyikan.
+- [ ] Daftar ulasan publik hanya mengembalikan foto dari ulasan yang tampil.
+- [ ] Foto disimpan di Silo.
+- [ ] Perbarui Swagger.
+- [ ] Unit test unggah sah, tolak file tidak sah, dan ulasan tersembunyi.
+
+### 31B — Frontend (`frontend/src`)
+- [ ] Form ulasan bisa memilih foto.
+- [ ] Halaman produk menampilkan foto ulasan.
+- [ ] Admin melihat foto saat meninjau ulasan.
+- [ ] Unit test helper unggah ulasan yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: kirim ulasan berfoto, tampil di produk, dan sembunyikan dari admin.
+
+**Catatan Fase 31:** admin tetap menyembunyikan atau menampilkan ulasan, termasuk fotonya. Jangan mulai 31B sebelum 31A hijau. Jangan mulai Fase 32 sebelum 31B selesai.
+
+---
+
+## Fase 32: Beberapa Peran Admin
+
+**Tujuan:** Operasional harian tidak harus memakai akun admin penuh. Kerjakan backend dulu, lalu frontend.
+
+### 32A — Backend (`backend/internal/modules/member` dan middleware)
+- [ ] Tambah peran `staff` di samping `admin`.
+- [ ] Endpoint admin dicek per izin, bukan hanya sudah login admin.
+- [ ] Peran operasional boleh memproses order, stok, dan retur.
+- [ ] Peran operasional tidak boleh mengubah kupon, ongkir, laporan, atau akun admin.
+- [ ] Admin penuh dapat membuat atau menonaktifkan akun staff.
+- [ ] Staff tidak bisa menaikkan perannya sendiri.
+- [ ] Perbarui Swagger.
+- [ ] Unit test izin staff, tolak aksi terlarang, dan kelola akun staff.
+
+### 32B — Frontend (`frontend/src/features/admin`)
+- [ ] Menu admin mengikuti izin akun yang login.
+- [ ] Halaman yang tidak diizinkan menampilkan penolakan, tanpa data rahasia.
+- [ ] Admin penuh punya halaman kelola staff.
+- [ ] Unit test helper izin menu yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: login staff, proses order, dan pastikan menu kupon tidak tersedia.
+
+**Catatan Fase 32:** Jangan mulai 32B sebelum 32A hijau. Jangan mulai Fase 33 sebelum 32B selesai.
+
+---
+
+## Fase 33: Ambil di Toko
+
+**Tujuan:** Pembeli bisa memilih kirim atau ambil di toko. Kerjakan backend dulu, lalu frontend.
+
+### 33A — Backend (`backend/internal/modules/order`)
+- [ ] Checkout menerima metode `delivery` atau `pickup`.
+- [ ] `pickup` memakai ongkir 0 dan tidak wajib alamat kirim kota.
+- [ ] Status pemenuhan pickup: `PAID` → `PROCESSING` → `READY_FOR_PICKUP` → `DELIVERED`.
+- [ ] Pesanan kirim tetap memakai alur `SHIPPED` plus nomor resi.
+- [ ] Nomor resi hanya wajib untuk pesanan yang dikirim.
+- [ ] Perbarui Swagger.
+- [ ] Unit test ongkir pickup, tolak resi pada pickup, dan transisi status.
+
+### 33B — Frontend (`frontend/src`)
+- [ ] Checkout menampilkan pilihan kirim atau ambil di toko.
+- [ ] Detail order menampilkan metode pengambilan dan statusnya.
+- [ ] Admin bisa menandai pesanan siap diambil.
+- [ ] Unit test helper metode pengambilan yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: checkout pickup, lalu admin menandai siap diambil.
+
+**Catatan Fase 33:** ongkir tetap tarif kota untuk pesanan yang dikirim. Jangan mulai 33B sebelum 33A hijau. Jangan mulai Fase 34 (atau Fase 35 jika Fase 34 dilewati) sebelum 33B selesai.
+
+---
+
+## Fase 34: Multi-Gudang (Opsional)
+
+**Tujuan:** Stok ukuran bisa dipecah per lokasi, jika toko punya lebih dari satu tempat stok. Kerjakan backend dulu, lalu frontend.
+
+### 34A — Backend (`backend/internal/modules/catalog` dan `order`)
+- [ ] Tambah gudang dan stok varian per gudang.
+- [ ] Stok etalase adalah jumlah stok gudang yang aktif.
+- [ ] Checkout mengunci dan mengurangi stok pada gudang yang dipilih aturan, tanpa membuat stok gabungan minus.
+- [ ] Admin dapat memindah stok antar gudang dalam satu transaksi.
+- [ ] Perbarui Swagger.
+- [ ] Unit test stok gabungan, checkout, pindah stok, dan cegah stok minus.
+
+### 34B — Frontend (`frontend/src`)
+- [ ] Admin melihat stok per gudang di detail produk.
+- [ ] Admin bisa memindah stok antar gudang.
+- [ ] Kartu dan detail produk tetap menampilkan ketersediaan ukuran untuk pembeli.
+- [ ] Unit test helper stok gudang yang berubah.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi di browser: ubah stok satu gudang, lalu cek ketersediaan ukuran di toko.
+
+**Catatan Fase 34:** kerjakan hanya jika toko memang punya lebih dari satu tempat stok. Etalase tetap menampilkan ketersediaan ukuran secara gabungan. Fase ini boleh dilewati. Jika dikerjakan, jangan mulai 34B sebelum 34A hijau dan jangan mulai Fase 35 sebelum 34B selesai.
+
+---
+
+## Fase 35: Pemantauan Produksi
+
+**Tujuan:** Server yang sudah di-hardening bisa dipantau saat ada gangguan. Kerjakan backend dulu, lalu frontend.
+
+### 35A — Backend dan deploy (`backend`, `deploy`)
+- [ ] Tambah `/readyz` yang memakai ulang pemeriksaan Postgres, Redis, dan Silo dari `/api/v1/health`. `/healthz` dan `/api/v1/health` tetap ada.
+- [ ] `/readyz` mengembalikan `503` tanpa rincian dependensi saat belum siap, termasuk saat Redis mati. Teruskan `/readyz` di Nginx.
+- [ ] Catat metrik jumlah request, status error, dan hasil job rekonsiliasi, hanya untuk jaringan internal.
+- [ ] Log error tidak memuat token, password, atau kunci Midtrans.
+- [ ] Dokumentasikan cek uptime dan lokasi log di `docs/deploy.md`.
+- [ ] Unit test `/readyz` saat siap dan saat tiap dependensi gagal, metrik, dan redaksi secret di log jika ada helper-nya.
+
+### 35B — Frontend dan operasional (`frontend/`)
+- [ ] Halaman error toko tetap ramah jika API tidak siap.
+- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [ ] Verifikasi: matikan salah satu dependensi lokal, lalu pastikan pemeriksaan siap gagal dan toko menampilkan error yang jelas.
+
+**Catatan Fase 35:** fase ini bisa dimulai setelah 33B jika Fase 34 dilewati. Panel admin tidak mendapat dashboard metrik baru, kecuali diminta. API kurir berbayar, mesin rekomendasi, aplikasi mobile, dan hapus produk permanen tetap di luar fase ini. Jangan mulai 35B sebelum 35A hijau.

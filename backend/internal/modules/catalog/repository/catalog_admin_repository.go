@@ -10,16 +10,16 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
+	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/catalog/entity"
 	apperrors "github.com/yuanthio/sneakvault/backend/internal/shared/errors"
-	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
 func (r *catalogRepository) GetCategoryByID(ctx context.Context, id uuid.UUID) (*entity.Category, error) {
-	const q = `SELECT id, name, slug, description, created_at FROM categories WHERE id = $1 LIMIT 1`
+	const q = `SELECT ` + categoryColumnsSQL + ` FROM categories WHERE id = $1 LIMIT 1`
 	var item entity.Category
 	err := r.store.QuerierFromContext(ctx).QueryRow(ctx, q, id).Scan(
-		&item.ID, &item.Name, &item.Slug, &item.Description, &item.CreatedAt,
+		&item.ID, &item.Name, &item.Slug, &item.Description, &item.IsStorefront, &item.CreatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -36,31 +36,30 @@ func (r *catalogRepository) CreateCategory(ctx context.Context, category *entity
 	}
 	category.CreatedAt = time.Now().UTC()
 	const q = `
-		INSERT INTO categories (id, name, slug, description, created_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO categories (id, name, slug, description, is_storefront, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
 	`
 	_, err := r.store.QuerierFromContext(ctx).Exec(
-		ctx, q, category.ID, category.Name, category.Slug, category.Description, category.CreatedAt,
+		ctx, q, category.ID, category.Name, category.Slug, category.Description, category.IsStorefront, category.CreatedAt,
 	)
 	return mapUniqueConflict(err, "category slug already exists", "failed to create category")
 }
 
-func (r *catalogRepository) UpdateCategory(ctx context.Context, category *entity.Category) error {
+func (r *catalogRepository) UpdateCategory(ctx context.Context, category *entity.Category, isStorefront *bool) error {
+	// COALESCE in the same statement so an omitted flag cannot undo a concurrent hide.
 	const q = `
 		UPDATE categories
-		SET name = $2, slug = $3, description = $4
+		SET name = $2, slug = $3, description = $4, is_storefront = COALESCE($5::boolean, is_storefront)
 		WHERE id = $1
+		RETURNING is_storefront, created_at
 	`
-	tag, err := r.store.QuerierFromContext(ctx).Exec(
-		ctx, q, category.ID, category.Name, category.Slug, category.Description,
-	)
-	if err != nil {
-		return mapUniqueConflict(err, "category slug already exists", "failed to update category")
-	}
-	if tag.RowsAffected() == 0 {
+	err := r.store.QuerierFromContext(ctx).QueryRow(
+		ctx, q, category.ID, category.Name, category.Slug, category.Description, isStorefront,
+	).Scan(&category.IsStorefront, &category.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return apperrors.NotFound("category not found")
 	}
-	return nil
+	return mapUniqueConflict(err, "category slug already exists", "failed to update category")
 }
 
 func (r *catalogRepository) DeleteCategory(ctx context.Context, id uuid.UUID) error {
@@ -79,57 +78,22 @@ func (r *catalogRepository) DeleteCategory(ctx context.Context, id uuid.UUID) er
 	return nil
 }
 
-func (r *catalogRepository) ListAdminProducts(ctx context.Context, page, pageSize int) ([]entity.ProductListItem, int64, error) {
-	pagination := response.NormalizePagination(page, pageSize)
-	const countSQL = `SELECT COUNT(*) FROM products`
-	var total int64
-	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, countSQL).Scan(&total); err != nil {
-		return nil, 0, apperrors.Internal("failed to count products", err)
+// ListAdminProducts includes inactive products and products in hidden categories.
+func (r *catalogRepository) ListAdminProducts(ctx context.Context, query dto.AdminListProductsQuery) ([]entity.ProductListItem, int64, error) {
+	filter := &productFilter{}
+	filter.addSearch(query.Search)
+	filter.addCategory(query.Category)
+	if query.IsActive != nil {
+		filter.add("p.is_active = $%d", *query.IsActive)
 	}
-
-	const q = `
-		SELECT
-			p.id, p.category_id, c.slug, c.name, p.name, p.slug, p.brand, p.description, p.base_price,
-			COALESCE((SELECT MIN(COALESCE(pv.price_override, p.base_price)) FROM product_variants pv WHERE pv.product_id = p.id), p.base_price),
-			COALESCE((SELECT MAX(COALESCE(pv.price_override, p.base_price)) FROM product_variants pv WHERE pv.product_id = p.id), p.base_price),
-			COALESCE((SELECT SUM(pv.stock) FROM product_variants pv WHERE pv.product_id = p.id), 0),
-			COALESCE((SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1), ''),
-			p.is_active,
-			p.created_at
-		FROM products p
-		INNER JOIN categories c ON c.id = p.category_id
-		ORDER BY p.created_at DESC
-		LIMIT $1 OFFSET $2
-	`
-	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, pagination.PageSize, pagination.Offset())
-	if err != nil {
-		return nil, 0, apperrors.Internal("failed to list admin products", err)
-	}
-	defer rows.Close()
-
-	items := make([]entity.ProductListItem, 0)
-	for rows.Next() {
-		var item entity.ProductListItem
-		if err := rows.Scan(
-			&item.ID, &item.CategoryID, &item.CategorySlug, &item.CategoryName,
-			&item.Name, &item.Slug, &item.Brand, &item.Description, &item.BasePrice,
-			&item.MinPrice, &item.MaxPrice, &item.TotalStock, &item.PrimaryImage, &item.IsActive, &item.CreatedAt,
-		); err != nil {
-			return nil, 0, apperrors.Internal("failed to scan admin product", err)
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, apperrors.Internal("failed while iterating admin products", err)
-	}
-	return items, total, nil
+	return r.listProductPage(ctx, filter, "p.created_at DESC", query.Page, query.PageSize)
 }
 
 func (r *catalogRepository) GetProductByID(ctx context.Context, id uuid.UUID) (*entity.ProductDetail, error) {
 	const productSQL = `
 		SELECT
 			p.id, p.category_id, p.name, p.slug, p.brand, p.description, p.base_price, p.is_active, p.created_at, p.updated_at,
-			c.id, c.name, c.slug, c.description, c.created_at
+			c.id, c.name, c.slug, c.description, c.is_storefront, c.created_at
 		FROM products p
 		INNER JOIN categories c ON c.id = p.category_id
 		WHERE p.id = $1
@@ -140,7 +104,7 @@ func (r *catalogRepository) GetProductByID(ctx context.Context, id uuid.UUID) (*
 		&detail.Product.ID, &detail.Product.CategoryID, &detail.Product.Name, &detail.Product.Slug,
 		&detail.Product.Brand, &detail.Product.Description, &detail.Product.BasePrice, &detail.Product.IsActive,
 		&detail.Product.CreatedAt, &detail.Product.UpdatedAt,
-		&detail.Category.ID, &detail.Category.Name, &detail.Category.Slug, &detail.Category.Description, &detail.Category.CreatedAt,
+		&detail.Category.ID, &detail.Category.Name, &detail.Category.Slug, &detail.Category.Description, &detail.Category.IsStorefront, &detail.Category.CreatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

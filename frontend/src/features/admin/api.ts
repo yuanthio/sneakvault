@@ -1,47 +1,51 @@
 import { api } from "@/lib/api";
 
-import type { ApiSuccess, CatalogMeta, Category, ProductDetail } from "@/features/catalog";
+import type { ApiSuccess, CatalogMeta, ProductDetail } from "@/features/catalog";
 import type { OrderDetail, OrderSummary } from "@/features/orders";
 
 import { buildAdminOrdersPath, type AdminOrderFilters } from "./order-filters";
+import { buildAdminProductsApiPath, type AdminProductFilters } from "./product-filters";
 import { buildAdminReportsPath, type ReportDateRange } from "./reports";
 import type {
+  AdminCategory,
   AdminDashboard,
   AdminProductDetail,
   AdminProductListItem,
   AdminReport,
   Coupon,
   ShippingRate,
+  UpsertCategoryPayload,
   UpsertCouponPayload,
   UpsertShippingRatePayload,
 } from "./types";
 
-export async function createCategory(payload: {
-  name: string;
-  slug?: string;
-  description?: string;
-}): Promise<Category> {
-  const { data } = await api.post<ApiSuccess<Category>>("/admin/categories", payload);
+export async function listAdminCategories(): Promise<AdminCategory[]> {
+  const { data } = await api.get<ApiSuccess<AdminCategory[]>>("/admin/categories");
+  return Array.isArray(data.data) ? data.data : [];
+}
+
+export async function createCategory(payload: UpsertCategoryPayload): Promise<AdminCategory> {
+  const { data } = await api.post<ApiSuccess<AdminCategory>>("/admin/categories", payload);
   return data.data;
 }
 
-export async function updateCategory(
-  id: string,
-  payload: { name: string; slug?: string; description?: string },
-): Promise<Category> {
-  const { data } = await api.put<ApiSuccess<Category>>(`/admin/categories/${id}`, payload);
+export async function updateCategory(id: string, payload: UpsertCategoryPayload): Promise<AdminCategory> {
+  const { data } = await api.put<ApiSuccess<AdminCategory>>(
+    `/admin/categories/${encodeURIComponent(id)}`,
+    payload,
+  );
   return data.data;
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await api.delete(`/admin/categories/${id}`);
+  await api.delete(`/admin/categories/${encodeURIComponent(id)}`);
 }
 
-export async function listAdminProducts(page = 1, pageSize = 20): Promise<{ items: AdminProductListItem[]; meta?: CatalogMeta }> {
-  const { data } = await api.get<ApiSuccess<AdminProductListItem[]> & { meta?: CatalogMeta }>(
-    `/admin/products?page=${page}&page_size=${pageSize}`,
-  );
-  return { items: data.data, meta: data.meta };
+export async function listAdminProducts(
+  filters: AdminProductFilters,
+): Promise<{ items: AdminProductListItem[]; meta?: CatalogMeta }> {
+  const { data } = await api.get<ApiSuccess<AdminProductListItem[]>>(buildAdminProductsApiPath(filters));
+  return { items: Array.isArray(data.data) ? data.data : [], meta: data.meta };
 }
 
 export async function getAdminProduct(id: string): Promise<AdminProductDetail> {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -181,6 +182,10 @@ func (s *ReviewService) ListPublic(
 	slug = strings.TrimSpace(slug)
 	if slug == "" {
 		return nil, response.Meta{}, apperrors.Validation("slug is required")
+	}
+	// PostgreSQL rejects this text, and no stored slug can contain it.
+	if !utf8.ValidString(slug) || strings.ContainsRune(slug, 0) {
+		return nil, response.Meta{}, apperrors.NotFound("product not found")
 	}
 
 	productID, err := s.products.FindActiveProductIDBySlug(ctx, slug)

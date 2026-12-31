@@ -16,14 +16,42 @@ import (
 )
 
 type memoryCache struct {
-	data map[string]string
+	data       map[string]string
+	generation string
+	getErr     error
+	invalidErr error
 }
 
 func newMemoryCache() *memoryCache {
 	return &memoryCache{data: make(map[string]string)}
 }
 
+func (c *memoryCache) SetIfGeneration(_ context.Context, _, generation, key, value string, _ time.Duration) (bool, error) {
+	if generation != c.generation {
+		return false, nil
+	}
+	c.data[key] = value
+	return true, nil
+}
+
+func (c *memoryCache) InvalidateGeneration(ctx context.Context, _, generation string, _ time.Duration, keys ...string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.invalidErr != nil {
+		return c.invalidErr
+	}
+	c.generation = generation
+	return c.Delete(ctx, keys...)
+}
+
 func (c *memoryCache) Get(_ context.Context, key string) (string, error) {
+	if c.getErr != nil {
+		return "", c.getErr
+	}
+	if key == catalogGenerationKey && c.generation != "" {
+		return c.generation, nil
+	}
 	value, ok := c.data[key]
 	if !ok {
 		return "", redis.ErrCacheMiss
@@ -49,14 +77,29 @@ type memoryCatalogRepo struct {
 	details    map[string]*entity.ProductDetail
 	variants   map[uuid.UUID]*entity.ProductVariant
 	images     map[uuid.UUID]*entity.ProductImage
+
+	adminQuery dto.AdminListProductsQuery
+	onRead     func()
 }
 
 func (r *memoryCatalogRepo) ListCategories(context.Context) ([]entity.Category, error) {
+	items := append([]entity.Category{}, r.categories...)
+	if r.onRead != nil {
+		r.onRead()
+	}
+	return items, nil
+}
+
+func (r *memoryCatalogRepo) ListAdminCategories(context.Context) ([]entity.Category, error) {
 	return append([]entity.Category{}, r.categories...), nil
 }
 
 func (r *memoryCatalogRepo) ListProducts(_ context.Context, _ dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
-	return append([]entity.ProductListItem{}, r.products...), int64(len(r.products)), nil
+	items := append([]entity.ProductListItem{}, r.products...)
+	if r.onRead != nil {
+		r.onRead()
+	}
+	return items, int64(len(items)), nil
 }
 
 func (r *memoryCatalogRepo) GetProductBySlug(_ context.Context, slug string) (*entity.ProductDetail, error) {
@@ -118,9 +161,13 @@ func (r *memoryCatalogRepo) CreateCategory(_ context.Context, category *entity.C
 	r.categories = append(r.categories, *category)
 	return nil
 }
-func (r *memoryCatalogRepo) UpdateCategory(_ context.Context, category *entity.Category) error {
+func (r *memoryCatalogRepo) UpdateCategory(_ context.Context, category *entity.Category, isStorefront *bool) error {
 	for i, existing := range r.categories {
 		if existing.ID == category.ID {
+			category.IsStorefront = existing.IsStorefront
+			if isStorefront != nil {
+				category.IsStorefront = *isStorefront
+			}
 			r.categories[i] = *category
 			return nil
 		}
@@ -143,7 +190,8 @@ func (r *memoryCatalogRepo) DeleteCategory(_ context.Context, id uuid.UUID) erro
 	r.categories = next
 	return nil
 }
-func (r *memoryCatalogRepo) ListAdminProducts(_ context.Context, _, _ int) ([]entity.ProductListItem, int64, error) {
+func (r *memoryCatalogRepo) ListAdminProducts(_ context.Context, query dto.AdminListProductsQuery) ([]entity.ProductListItem, int64, error) {
+	r.adminQuery = query
 	return append([]entity.ProductListItem{}, r.products...), int64(len(r.products)), nil
 }
 func (r *memoryCatalogRepo) GetProductByID(_ context.Context, id uuid.UUID) (*entity.ProductDetail, error) {
@@ -289,9 +337,10 @@ func TestListCategoriesUsesCache(t *testing.T) {
 	categoryID := uuid.New()
 	repo := &memoryCatalogRepo{
 		categories: []entity.Category{{
-			ID:   categoryID,
-			Name: "Running",
-			Slug: "running",
+			ID:           categoryID,
+			Name:         "Running",
+			Slug:         "running",
+			IsStorefront: true,
 		}},
 	}
 	cache := newMemoryCache()
@@ -424,8 +473,9 @@ func TestProductDetailMapping(t *testing.T) {
 					Slug:      "vault-runner",
 					Brand:     "SneakVault",
 					BasePrice: 1_299_000,
+					IsActive:  true,
 				},
-				Category: entity.Category{ID: uuid.New(), Name: "Running", Slug: "running"},
+				Category: entity.Category{ID: uuid.New(), Name: "Running", Slug: "running", IsStorefront: true},
 				Variants: []entity.ProductVariant{
 					{ID: uuid.New(), Size: "42", SKU: "VR-42", Stock: 4},
 					{ID: uuid.New(), Size: "43", SKU: "VR-43", PriceOverride: &override, Stock: 0},

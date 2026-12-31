@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-export default function SiteLoading() {
+export function PageSkeleton() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12 sm:px-10" aria-busy="true" aria-label="Loading page">
       <Skeleton className="h-10 w-48" />

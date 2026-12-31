@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -19,22 +18,14 @@ import (
 	"github.com/yuanthio/sneakvault/backend/internal/shared/response"
 )
 
-const (
-	categoriesCacheKey = "catalog:categories"
-	// Bump the key when the cached list payload changes so stale rows are ignored.
-	productsFirstPageKey       = "catalog:products:first-page:v2"
-	legacyProductsFirstPageKey = "catalog:products:first-page"
-	catalogCacheTTL            = 5 * time.Minute
-)
-
 // CatalogService serves public catalog reads with Redis caching and stock contracts.
 type CatalogService struct {
 	repo  repository.CatalogRepository
-	cache redis.CacheStore
+	cache redis.FencedCacheStore
 	log   zerolog.Logger
 }
 
-func NewCatalogService(repo repository.CatalogRepository, cache redis.CacheStore, log zerolog.Logger) *CatalogService {
+func NewCatalogService(repo repository.CatalogRepository, cache redis.FencedCacheStore, log zerolog.Logger) *CatalogService {
 	return &CatalogService{repo: repo, cache: cache, log: log}
 }
 
@@ -46,13 +37,10 @@ var (
 )
 
 func (s *CatalogService) ListCategories(ctx context.Context) ([]dto.CategoryResponse, error) {
-	if cached, err := s.cache.Get(ctx, categoriesCacheKey); err == nil && cached != "" {
-		var items []dto.CategoryResponse
-		if unmarshalErr := json.Unmarshal([]byte(cached), &items); unmarshalErr == nil {
-			return items, nil
-		}
-	} else if err != nil && err != redis.ErrCacheMiss {
-		s.log.Warn().Err(err).Msg("categories cache read failed")
+	var cached []dto.CategoryResponse
+	hit, fill := s.readCache(ctx, categoriesCacheKey, &cached)
+	if hit {
+		return cached, nil
 	}
 
 	categories, err := s.repo.ListCategories(ctx)
@@ -61,6 +49,9 @@ func (s *CatalogService) ListCategories(ctx context.Context) ([]dto.CategoryResp
 	}
 	items := make([]dto.CategoryResponse, 0, len(categories))
 	for _, category := range categories {
+		if !category.IsStorefront {
+			continue
+		}
 		items = append(items, dto.CategoryResponse{
 			ID:          category.ID.String(),
 			Name:        category.Name,
@@ -69,11 +60,7 @@ func (s *CatalogService) ListCategories(ctx context.Context) ([]dto.CategoryResp
 		})
 	}
 
-	if payload, marshalErr := json.Marshal(items); marshalErr == nil {
-		if setErr := s.cache.Set(ctx, categoriesCacheKey, string(payload), catalogCacheTTL); setErr != nil {
-			s.log.Warn().Err(setErr).Msg("categories cache write failed")
-		}
-	}
+	s.writeCache(ctx, fill, items)
 	return items, nil
 }
 
@@ -81,17 +68,17 @@ func (s *CatalogService) ListProducts(
 	ctx context.Context,
 	query dto.ListProductsQuery,
 ) ([]dto.ProductListItemResponse, response.Meta, error) {
-	query = normalizeListQuery(query)
-	useCache := isDefaultFirstPage(query)
+	query, err := normalizeListQuery(query)
+	if err != nil {
+		return nil, response.Meta{}, err
+	}
 
-	if useCache {
-		if cached, err := s.cache.Get(ctx, productsFirstPageKey); err == nil && cached != "" {
-			var envelope cachedProductPage
-			if unmarshalErr := json.Unmarshal([]byte(cached), &envelope); unmarshalErr == nil {
-				return envelope.Items, envelope.Meta, nil
-			}
-		} else if err != nil && err != redis.ErrCacheMiss {
-			s.log.Warn().Err(err).Msg("products cache read failed")
+	var fill cacheFill
+	if isDefaultFirstPage(query) {
+		var envelope cachedProductPage
+		var hit bool
+		if hit, fill = s.readCache(ctx, productsFirstPageKey, &envelope); hit {
+			return envelope.Items, envelope.Meta, nil
 		}
 	}
 
@@ -106,18 +93,14 @@ func (s *CatalogService) ListProducts(
 	}
 	meta := response.BuildMeta(query.Page, query.PageSize, total)
 
-	if useCache {
-		envelope := cachedProductPage{Items: out, Meta: meta}
-		if payload, marshalErr := json.Marshal(envelope); marshalErr == nil {
-			if setErr := s.cache.Set(ctx, productsFirstPageKey, string(payload), catalogCacheTTL); setErr != nil {
-				s.log.Warn().Err(setErr).Msg("products cache write failed")
-			}
-		}
-	}
+	s.writeCache(ctx, fill, cachedProductPage{Items: out, Meta: meta})
 	return out, meta, nil
 }
 
 func (s *CatalogService) GetProductBySlug(ctx context.Context, slug string) (*dto.ProductDetailResponse, error) {
+	if !isStorableText(slug) {
+		return nil, apperrors.NotFound("product not found")
+	}
 	slug = strings.TrimSpace(strings.ToLower(slug))
 	if slug == "" {
 		return nil, apperrors.Validation("product slug is required")
@@ -125,6 +108,9 @@ func (s *CatalogService) GetProductBySlug(ctx context.Context, slug string) (*dt
 	detail, err := s.repo.GetProductBySlug(ctx, slug)
 	if err != nil {
 		return nil, err
+	}
+	if !detail.IsOnStorefront() {
+		return nil, apperrors.NotFound("product not found")
 	}
 	resp := toDetailResponse(detail)
 	return &resp, nil
@@ -153,7 +139,7 @@ func (s *CatalogService) ReserveStock(ctx context.Context, variantID uuid.UUID, 
 	if err := s.repo.ReserveStock(ctx, variantID, quantity); err != nil {
 		return err
 	}
-	_ = s.InvalidateCatalogCache(ctx)
+	s.invalidateAfterCommit(ctx)
 	return nil
 }
 
@@ -161,32 +147,29 @@ func (s *CatalogService) ReleaseStock(ctx context.Context, variantID uuid.UUID, 
 	if err := s.repo.ReleaseStock(ctx, variantID, quantity); err != nil {
 		return err
 	}
-	_ = s.InvalidateCatalogCache(ctx)
+	s.invalidateAfterCommit(ctx)
 	return nil
 }
 
-// InvalidateCatalogCache clears cached category/product list payloads after writes.
-func (s *CatalogService) InvalidateCatalogCache(ctx context.Context) error {
-	return s.cache.Delete(ctx, categoriesCacheKey, productsFirstPageKey, legacyProductsFirstPageKey)
-}
-
-type cachedProductPage struct {
-	Items []dto.ProductListItemResponse `json:"items"`
-	Meta  response.Meta                 `json:"meta"`
-}
-
-func normalizeListQuery(query dto.ListProductsQuery) dto.ListProductsQuery {
+func normalizeListQuery(query dto.ListProductsQuery) (dto.ListProductsQuery, error) {
 	pagination := response.NormalizePagination(query.Page, query.PageSize)
 	query.Page = pagination.Page
 	query.PageSize = pagination.PageSize
-	query.Search = strings.TrimSpace(query.Search)
-	query.Category = strings.TrimSpace(query.Category)
-	query.Size = strings.TrimSpace(query.Size)
+	var err error
+	if query.Search, err = normalizeSearch(query.Search); err != nil {
+		return query, err
+	}
+	if query.Category, err = normalizeTextFilter("category", query.Category); err != nil {
+		return query, err
+	}
+	if query.Size, err = normalizeTextFilter("size", query.Size); err != nil {
+		return query, err
+	}
 	query.Sort = strings.ToLower(strings.TrimSpace(query.Sort))
 	if query.Sort == "" {
 		query.Sort = "newest"
 	}
-	return query
+	return query, nil
 }
 
 func isDefaultFirstPage(query dto.ListProductsQuery) bool {
@@ -203,20 +186,22 @@ func isDefaultFirstPage(query dto.ListProductsQuery) bool {
 
 func toListItemResponse(item entity.ProductListItem) dto.ProductListItemResponse {
 	return dto.ProductListItemResponse{
-		ID:           item.ID.String(),
-		CategoryID:   item.CategoryID.String(),
-		CategorySlug: item.CategorySlug,
-		CategoryName: item.CategoryName,
-		Name:         item.Name,
-		Slug:         item.Slug,
-		Brand:        item.Brand,
-		Description:  item.Description,
-		BasePrice:    item.BasePrice,
-		MinPrice:     item.MinPrice,
-		MaxPrice:     item.MaxPrice,
-		TotalStock:   item.TotalStock,
-		PrimaryImage: item.PrimaryImage,
-		CreatedAt:    item.CreatedAt.UTC().Format(time.RFC3339),
+		ID:                 item.ID.String(),
+		CategoryID:         item.CategoryID.String(),
+		CategorySlug:       item.CategorySlug,
+		CategoryName:       item.CategoryName,
+		Name:               item.Name,
+		Slug:               item.Slug,
+		Brand:              item.Brand,
+		Description:        item.Description,
+		BasePrice:          item.BasePrice,
+		MinPrice:           item.MinPrice,
+		MaxPrice:           item.MaxPrice,
+		TotalStock:         item.TotalStock,
+		AvailableSizeCount: item.AvailableSizeCount,
+		LowStockSizeCount:  item.LowStockSizeCount,
+		PrimaryImage:       item.PrimaryImage,
+		CreatedAt:          item.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

@@ -6,7 +6,7 @@
 ## 1. Informasi Dokumen & Ringkasan Eksekutif
 
 - **Nama Proyek:** SneakVault (Footwear E-Commerce Platform)
-- **Versi Dokumen:** 1.11 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready; object storage runtime = Silo; continuous unit-test gate; Fase 9–19 akun member, operasional admin, siklus pesanan, notifikasi in-app, rekonsiliasi pembayaran, pemulihan password, ulasan, ongkir, kupon, laporan admin, perapian etalase, animasi overlay, dan landing)
+- **Versi Dokumen:** 1.13 (Unified Single-File PRD — Clean Modular Architecture, Monorepo, UI Motion & Anti-Slop Stack, Local Docker & CI/CD Ready; object storage runtime = Silo; continuous unit-test gate; Fase 9–35 akun member, operasional admin, siklus pesanan, notifikasi, rekonsiliasi, pemulihan password, ulasan, ongkir, kupon, laporan, etalase, katalog, email transaksi, retur, checkout tamu, bahasa Indonesia, hardening, batas waktu bayar, ganti email, jejak admin, daftar tunggu, foto ulasan, peran staff, ambil di toko, multi-gudang, dan pemantauan produksi)
 - **Target Lingkungan Awal:** Lokal menggunakan Docker Compose (PostgreSQL, Redis, object storage S3-compatible via **Silo**, Nginx opsional), siap naik ke server produksi melalui pipeline CI/CD GitHub Actions.
 - **Tujuan Utama:** Membangun aplikasi toko *online* sepatu dengan performa cepat, pengelolaan stok akurat hingga level varian ukuran sepatu, autentikasi member yang aman, serta integrasi pembayaran *end-to-end* menggunakan **Midtrans Snap (Sandbox)**.
 - **Prinsip Arsitektur & Stack:**
@@ -20,9 +20,10 @@
 
 | Peran | Deskripsi | Hak Akses Utama |
 | :--- | :--- | :--- |
-| **Guest (Pengunjung)** | Pengguna yang belum *login*. | Membuka landing page, melihat katalog, memfilter kategori/ukuran/harga, melihat detail sepatu & sisa stok ukuran, melihat ulasan produk, menambah item ke keranjang lokal, melakukan registrasi/login, dan meminta pemulihan password. |
-| **Member (Pembeli)** | Pengguna terdaftar yang telah *login*. | Semua hak akses Guest, mengelola profil & alamat pengiriman (termasuk edit, hapus, dan pilih alamat utama), memperbarui sesi lewat *refresh token*, melakukan *checkout* dengan Midtrans Snap, memakai kupon, membatalkan pesanan `PENDING`, memantau status pembayaran/pengiriman, melihat riwayat pesanan, menerima notifikasi in-app, dan memberi ulasan setelah pesanan `DELIVERED`. |
-| **Admin (Tahap 1.5 / Opsional)** | Pengelola toko. | Mengelola kategori, menambah/mengubah/mengaktifkan ulang produk sepatu, mengatur stok per varian ukuran, mengunggah & menandai foto utama ke object storage S3-compatible (Silo), memantau seluruh transaksi beserta detailnya, memperbarui status pemenuhan pesanan (`PROCESSING` / `SHIPPED` / `DELIVERED`), melihat ringkasan stok menipis, mengatur tarif ongkir dan kupon, menyembunyikan ulasan, serta melihat laporan penjualan. |
+| **Guest (Pengunjung)** | Pengguna yang belum *login*. | Membuka landing page, melihat katalog, memfilter kategori/ukuran/harga/merek, melihat detail sepatu & sisa stok ukuran, melihat ulasan produk, menambah item ke keranjang lokal, melakukan registrasi/login, dan meminta pemulihan password. Mulai Fase 24, guest juga dapat checkout dengan nama, email, telepon, dan alamat, lalu membuka status order lewat tautan email. Kupon dan retur tetap khusus member. |
+| **Member (Pembeli)** | Pengguna terdaftar yang telah *login*. | Semua hak akses Guest, mengelola profil & alamat pengiriman (termasuk edit, hapus, dan pilih alamat utama), memperbarui sesi lewat *refresh token*, melakukan *checkout* dengan Midtrans Snap, memakai kupon, membatalkan pesanan `PENDING`, memantau status pembayaran/pengiriman, melihat riwayat pesanan, menerima notifikasi in-app, dan memberi ulasan setelah pesanan `DELIVERED`. Mulai Fase 22 member juga menerima email status order. Mulai Fase 23 member dapat mengajukan retur atau tukar ukuran. Mulai Fase 28 member dapat mengganti email setelah verifikasi. Mulai Fase 30 member dapat masuk daftar tunggu ukuran yang habis. Mulai Fase 31 ulasan dapat disertai foto. Mulai Fase 33 member dapat memilih kirim atau ambil di toko. |
+| **Staff (Fase 32)** | Petugas operasional toko. | Memproses order, stok, dan retur. Staff tidak mengubah kupon, ongkir, laporan, jejak admin, atau akun admin. |
+| **Admin (Tahap 1.5 / Opsional)** | Pengelola toko. | Mengelola kategori, menambah/mengubah/mengaktifkan ulang produk sepatu, mengatur stok per varian ukuran, mengunggah & menandai foto utama ke object storage S3-compatible (Silo), memantau seluruh transaksi beserta detailnya, memperbarui status pemenuhan pesanan (`PROCESSING` / `SHIPPED` / `DELIVERED`), melihat ringkasan stok menipis, mengatur tarif ongkir dan kupon, menyembunyikan ulasan, serta melihat laporan penjualan. Mulai Fase 20 admin mencari dan memfilter daftar produk serta mengatur kategori yang tampil di etalase. Mulai Fase 23 admin menyetujui atau menolak retur, menerima barang retur, dan memproses refund. Mulai Fase 29 admin melihat jejak aksi dan mengunduh laporan CSV. Mulai Fase 32 admin penuh mengelola akun staff. Mulai Fase 33 admin menandai pesanan siap diambil. Mulai Fase 34 (opsional) admin mengatur stok per gudang. |
 
 ---
 
@@ -45,9 +46,9 @@
 - **Cache & Rate Limiter:** Redis 7 (`github.com/redis/go-redis/v9`) — *caching* katalog/kategori sepatu, *rate limiting* endpoint sensitif, dan *blacklist* token saat *logout*.
 - **Object Storage Lokal:** **Silo** (Compose service `silo`, image `pgsty/silo`, API kompatibel S3/MinIO) + SDK Go `github.com/minio/minio-go/v7` — penyimpanan foto sepatu self-hosted gratis. *Catatan:* image resmi `minio/minio` / `quay.io/minio/minio` sudah tidak dipublish gratis (Oktober 2025). Nama service Compose = `silo` (runtime); variabel env tetap `MINIO_*` karena kontrak koneksi mengikuti API/SDK MinIO-compatible.
 - **Payment Gateway SDK:** Midtrans Go SDK (`github.com/midtrans/midtrans-go`) — pembuatan transaksi Snap dan verifikasi *webhook* notifikasi.
-- **Email transaksional:** Gmail SMTP (`smtp.gmail.com`, port `587`, STARTTLS) dengan App Password. Dipakai untuk tautan pemulihan password. Kredensial hanya di `.env`, tidak di kode atau log.
+- **Email transaksional:** Gmail SMTP (`smtp.gmail.com`, port `587`, STARTTLS) dengan App Password. Dipakai untuk tautan pemulihan password. Mulai Fase 22 juga dipakai untuk email status order. Mulai Fase 24 dipakai untuk tautan status order tamu. Mulai Fase 28 dipakai untuk verifikasi ganti email. Mulai Fase 30 dipakai untuk pemberitahuan restock. Kredensial hanya di `.env`, tidak di kode atau log.
 - **Keamanan & Validasi:** `golang-jwt/jwt/v5`, `golang.org/x/crypto/bcrypt`, `go-playground/validator/v10`, `gin-contrib/cors`.
-- **Dokumentasi & Logging:** Swaggo (`swaggo/gin-swagger`) untuk dokumentasi REST API interaktif dan `rs/zerolog` untuk *structured JSON logging*.
+- **Dokumentasi & Logging:** Swaggo (`swaggo/gin-swagger`) untuk dokumentasi REST API interaktif dan `rs/zerolog` untuk *structured JSON logging*. Mulai Fase 26, Swagger hanya aktif jika `APP_ENV` bukan `production`.
 
 ### 3.3 DevOps, Local Environment & CI/CD
 - **Containerization:** Docker + Docker Compose — orkestrasi lokal untuk `frontend`, `backend`, `postgres`, `redis`, `silo`, dan `nginx`.
@@ -61,17 +62,19 @@
 ## 4. Fitur Lengkap (Functional Requirements)
 
 ### 4.1 Modul Katalog (`catalog`) — Kategori & Varian Ukuran Sepatu
-- **Manajemen Kategori:** Menampilkan daftar kategori sepatu (contoh: *Running*, *Sneakers*, *Casual*, *Basketball*, *Training*) dengan URL berbasis *slug* (`/categories/[slug]`).
-- **Katalog:** Halaman katalog ada di `/catalog`. Filter dan pencarian tetap memakai query URL.
+- **Manajemen Kategori:** Menampilkan daftar kategori sepatu (contoh: *Running*, *Sneakers*, *Casual*, *Basketball*, *Training*) dengan URL berbasis *slug* (`/categories/[slug]`). Mulai Fase 20, kategori punya penanda etalase `is_storefront`. Daftar publik hanya menampilkan kategori etalase.
+- **Katalog:** Halaman katalog ada di `/catalog`. Filter dan pencarian tetap memakai query URL. Mulai Fase 20, daftar produk publik hanya menampilkan produk aktif dari kategori etalase; aturan ada di §4.14.
 - **Deskripsi produk:** Setiap produk wajib punya deskripsi 20–2000 karakter setelah dipangkas. Daftar produk publik dan admin mengembalikan `description`. Kartu katalog menampilkan cuplikan. Halaman detail menampilkan deskripsi lengkap.
 - **Pencarian & Filter Multi-Parameter:**
-  - Pencarian berdasarkan nama atau merek sepatu.
-  - Filter berdasarkan kategori, ukuran sepatu (misal EU `38`–`45`), rentang harga minimum–maksimum, dan ketersediaan stok.
+  - Pencarian berdasarkan nama atau merek sepatu. Mulai Fase 21, pencarian juga mencakup deskripsi dan SKU.
+  - Filter berdasarkan kategori, ukuran sepatu (misal EU `38`–`45`), rentang harga minimum–maksimum, dan ketersediaan stok. Mulai Fase 21, katalog juga bisa difilter merek.
   - Pengurutan produk (*Terbaru*, *Harga Terendah*, *Harga Tertinggi*).
 - **Halaman Detail Produk (`/products/[slug]`):**
   - Galeri gambar sepatu dari object storage S3-compatible (Silo) yang dioptimasi oleh `next/image` dengan transisi galeri dari **Motion Primitives**.
   - Pemilih varian ukuran interaktif berbasis **Origin UI + shadcn/ui** dengan acuan gaya dari **AntiSlopUI**: menampilkan setiap ukuran beserta status stoknya; ukuran dengan `stock == 0` dinonaktifkan (*disabled*).
   - Validasi jumlah pembelian agar tidak melebihi stok ukuran yang tersedia.
+  - Mulai Fase 21, detail produk menampilkan panduan ukuran EU.
+  - Mulai Fase 30, member yang login dapat masuk daftar tunggu pada ukuran yang stoknya 0.
 - **Optimasi Redis:** Respons daftar kategori dan halaman pertama katalog disimpan melalui abstraksi `CacheStore` (**Redis**, `TTL` 5 menit) dan otomatis dihapus (*cache invalidation*) ketika ada perubahan data produk/stok.
 
 ### 4.2 Keranjang Belanja (Shopping Cart — Client State + Stock Validation)
@@ -83,14 +86,15 @@
 - **Registrasi & Login:** Pendaftaran akun baru (nama lengkap, email unik, password di-*hash* dengan `bcrypt`) dan *login* yang menghasilkan *Access Token* (JWT) + *Refresh Token*.
 - **Refresh Token:** `POST /api/v1/auth/refresh` menukar *refresh token* yang masih berlaku (dan belum di-*blacklist*) menjadi pasangan *access* + *refresh* baru. Access token yang kedaluwarsa tidak boleh langsung mengakhiri sesi jika refresh masih sah.
 - **Logout Aman:** *Token* yang di-*logout* dicatat ke *blacklist* di **Redis** hingga masa berlakunya habis.
-- **Profil Member:** Member dapat melihat profil (`GET /api/v1/me`), mengubah nama (`PUT /api/v1/me`), dan mengganti password (`PUT /api/v1/me/password`) setelah memverifikasi password saat ini. Email tidak diubah pada tahap ini.
+- **Profil Member:** Member dapat melihat profil (`GET /api/v1/me`), mengubah nama (`PUT /api/v1/me`), dan mengganti password (`PUT /api/v1/me/password`) setelah memverifikasi password saat ini. Sampai Fase 27, email tidak diubah. Mulai Fase 28, member dapat meminta ganti email; aturan ada di §4.22.
 - **Pemulihan password (Fase 14):** Pengguna yang lupa password dapat meminta tautan reset. Detail aturan ada di §4.8.
 - **Manajemen Alamat Pengiriman:** Member dapat menambah, mengedit, menghapus, dan memilih alamat utama untuk pengiriman pesanan. Hanya satu alamat `is_default = true` per member.
 
 ### 4.4 Modul Order (`order`) & Modul Payment (`payment` — Midtrans Sandbox)
 1. **Inisiasi Checkout (`POST /api/v1/checkout`):**
-   - Service `order` memvalidasi identitas member, alamat pengiriman, dan daftar item di keranjang.
-   - Menggunakan **Transaction Manager** dan **Pessimistic Locking** (`SELECT ... FOR UPDATE`) pada tabel `product_variants` untuk memastikan stok ukuran mencukupi dan langsung melakukan reservasi/pengurangan stok sementara secara *atomic*.
+   - Service `order` memvalidasi identitas member, alamat pengiriman, dan daftar item di keranjang. Mulai Fase 24, checkout tamu memakai nama, email, telepon, dan alamat tanpa akun.
+   - Menggunakan **Transaction Manager** dan **Pessimistic Locking** (`SELECT ... FOR UPDATE`) pada tabel `product_variants` untuk memastikan stok ukuran mencukupi dan langsung melakukan reservasi/pengurangan stok sementara secara *atomic*. Mulai Fase 27, setiap order baru menyimpan batas waktu bayar yang juga dikirim ke Midtrans; aturan ada di §4.21.
+   - Mulai Fase 33, checkout menerima metode `delivery` atau `pickup`.
    - Total harga dihitung sepenuhnya di sisi backend (mengabaikan manipulasi harga dari *client*).
    - Membuat record `orders` dan `order_items` dengan status `PENDING`, lalu memanggil interface `PaymentGateway` (**Midtrans Snap API Sandbox**) untuk mendapatkan `snap_token` dan `redirect_url`.
 2. **Eksekusi Pembayaran di Frontend:**
@@ -103,9 +107,10 @@
      - `settlement` / `capture` (accept) -> ubah status order menjadi `PAID`, simpan waktu bayar & metode pembayaran. Hanya order `PENDING` yang masih menahan reservasi stok yang boleh menjadi `PAID`.
      - `expire` / `cancel` / `deny` / `failure` -> ubah status order menjadi `EXPIRED` / `CANCELLED` / `FAILED`, dan **kembalikan stok ukuran** ke tabel `product_variants` dalam satu transaksi database. `deny` dan `failure` sama-sama menjadi `FAILED`.
      - Settlement terlambat setelah `CANCELLED` / `EXPIRED` / `FAILED` diabaikan. Order yang stoknya sudah dikembalikan tidak boleh menjadi `PAID` tanpa reservasi ulang.
+     - Mulai Fase 23, `refund` / `partial_refund` hanya memperbarui catatan refund. Status order dan stok tidak berubah.
 4. **Riwayat & Detail Pesanan (`/account/orders`):** Menampilkan daftar seluruh pesanan member beserta status terkini, rincian sepatu/ukuran yang dibeli, tombol lanjut bayar jika status masih `PENDING`, dan tombol batalkan jika status masih `PENDING`. Daftar order member dan admin menampilkan 1–3 foto pratinjau item. Foto diambil dari foto utama produk saat ini, karena snapshot order tidak menyimpan gambar. Jika produk tidak punya foto, daftar menampilkan placeholder.
-5. **Pembatalan Member (`POST /api/v1/orders/:order_number/cancel`):** Hanya pemilik order dan hanya jika status `PENDING`. Sebelum status lokal diubah, backend wajib menutup transaksi Midtrans yang belum dibayar (`expire`). Jika Snap belum membuat charge Core API, backend membuat ulang Snap dengan `order_id` yang sama agar token/URL lama tidak berlaku. Jika Midtrans sudah `settlement`/`capture`, cancel ditolak. Jika penutupan Midtrans gagal, order tetap `PENDING` dan stok tidak dikembalikan. Pembatalan bersifat *idempoten*, mengubah status menjadi `CANCELLED`, dan **mengembalikan stok ukuran** dalam satu transaksi. Order `PAID` tidak dibatalkan lewat alur ini (refund Midtrans di luar cakupan Fase 11).
-6. **Pemenuhan setelah bayar:** Setelah `PAID`, admin dapat memajukan status secara berurutan: `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`. Saat `SHIPPED`, admin wajib mengisi `tracking_number` (maksimal 64 karakter). Status pembayaran Midtrans (`EXPIRED` / `FAILED` / `CANCELLED` dari webhook) tetap berlaku untuk order yang belum `PAID`. Webhook tidak boleh menimpa status pemenuhan yang sudah berjalan.
+5. **Pembatalan Member (`POST /api/v1/orders/:order_number/cancel`):** Hanya pemilik order dan hanya jika status `PENDING`. Sebelum status lokal diubah, backend wajib menutup transaksi Midtrans yang belum dibayar (`expire`). Jika Snap belum membuat charge Core API, backend membuat ulang Snap dengan `order_id` yang sama agar token/URL lama tidak berlaku. Jika Midtrans sudah `settlement`/`capture`, cancel ditolak. Jika penutupan Midtrans gagal, order tetap `PENDING` dan stok tidak dikembalikan. Pembatalan bersifat *idempoten*, mengubah status menjadi `CANCELLED`, dan **mengembalikan stok ukuran** dalam satu transaksi. Order `PAID` tidak dibatalkan lewat alur ini. Mulai Fase 23, refund order yang sudah dibayar hanya lewat retur yang disetujui admin setelah barangnya diterima toko; aturan ada di §4.17.
+6. **Pemenuhan setelah bayar:** Setelah `PAID`, admin dapat memajukan status secara berurutan: `PAID` → `PROCESSING` → `SHIPPED` → `DELIVERED`. Saat `SHIPPED`, admin wajib mengisi `tracking_number` (maksimal 64 karakter). Status pembayaran Midtrans (`EXPIRED` / `FAILED` / `CANCELLED` dari webhook) tetap berlaku untuk order yang belum `PAID`. Webhook tidak boleh menimpa status pemenuhan yang sudah berjalan. Mulai Fase 33, pesanan `pickup` memakai `PAID` → `PROCESSING` → `READY_FOR_PICKUP` → `DELIVERED`, dan nomor resi hanya wajib untuk pesanan yang dikirim. Mulai Fase 23, backend mencatat `delivered_at` saat order menjadi `DELIVERED`.
 7. **Rekonsiliasi pembayaran (Fase 13):** Status order `PENDING` tidak boleh bergantung hanya pada webhook. Detail aturan ada di §4.7.
 8. **Ongkir dan kupon (Fase 16–17):** Total yang dikirim ke Midtrans dihitung di backend, termasuk ongkir dan diskon. Detail aturan ada di §4.10 dan §4.11.
 
@@ -115,11 +120,14 @@
 - **Filter order:** `GET /api/v1/admin/orders` mendukung `status`, pencarian `order_number`, dan *pagination*.
 - **Reaktivasi produk:** Produk nonaktif dapat diaktifkan kembali (`is_active = true`) agar muncul lagi di katalog publik.
 - **Foto utama:** Admin dapat menandai satu gambar produk sebagai `is_primary`.
+- **Daftar produk admin (Fase 20):** `GET /api/v1/admin/products` mendukung `q`, `category`, `is_active`, dan *pagination*. UI admin menampilkan tabel dengan pencarian dan filter itu.
+- **Daftar kategori admin (Fase 20):** Panel admin membaca `GET /api/v1/admin/categories`, yang memuat semua kategori termasuk yang disembunyikan dari etalase.
 
 ### 4.6 Notifikasi In-App (Fase 12)
 - Notifikasi disimpan di database toko, tanpa layanan email/push berbayar.
 - Member menerima notifikasi saat status pesanannya berubah (`PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `PROCESSING`, `SHIPPED`, `DELIVERED`).
 - Member dapat melihat daftar notifikasi, menandai satu atau semua sebagai sudah dibaca, dan melihat jumlah yang belum dibaca.
+- Mulai Fase 22, perubahan status yang sama juga dikirim ke email akun memakai Gmail SMTP. Notifikasi in-app tetap ada. Aturan email ada di §4.16.
 
 ### 4.7 Rekonsiliasi Pembayaran (Fase 13)
 - Webhook Midtrans tetap menjadi jalur utama. Jika webhook tidak sampai, order `PENDING` harus bisa diselaraskan dengan status resmi Midtrans.
@@ -153,9 +161,10 @@
 - Member hanya boleh mengubah atau menghapus ulasan miliknya.
 - Member dapat membaca ulasannya sendiri, termasuk yang disembunyikan, agar bisa mengubahnya atau mengetahui produk yang sudah diulas.
 - Ulasan yang sudah disembunyikan admin tidak boleh dihapus member, supaya moderasi tidak dilewati dengan hapus lalu kirim ulang.
+- Mulai Fase 31, ulasan dapat disertai foto. Aturan ada di §4.25.
 
 ### 4.10 Ongkir (Fase 16)
-- Ongkir dihitung di backend dari kota pada alamat pengiriman yang dipilih. Nilai ongkir dari client diabaikan.
+- Ongkir dihitung di backend dari kota pada alamat pengiriman yang dipilih. Nilai ongkir dari client diabaikan. Mulai Fase 33, pesanan `pickup` memakai ongkir 0.
 - Admin mengatur tarif per kota. Kota yang belum punya tarif memakai tarif default.
 - Order menyimpan `items_subtotal`, `shipping_fee`, dan `total_amount`. `total_amount` adalah jumlah yang ditagihkan ke Midtrans.
 - Checkout, detail order member, dan detail order admin menampilkan rincian subtotal, ongkir, dan total.
@@ -167,6 +176,7 @@
 - Kupon yang tidak aktif, kedaluwarsa, di bawah minimum, atau sudah habis kuotanya ditolak. Total tetap dihitung ulang di backend.
 - Pemakaian kupon dicatat saat checkout berhasil dibuat. Jika order kemudian `CANCELLED`, `EXPIRED`, atau `FAILED`, pemakaian itu dikembalikan.
 - Order menyimpan kode kupon dan `discount_amount`.
+- Mulai Fase 23, retur tidak mengembalikan pemakaian kupon. Mulai Fase 24, kupon tetap khusus member.
 
 ### 4.12 Laporan Admin (Fase 18)
 - Admin dapat melihat laporan untuk rentang tanggal: omzet, jumlah order dibayar, produk terlaris, dan ukuran yang paling sering habis.
@@ -175,13 +185,15 @@
 - Produk terlaris memakai `line_subtotal`, yaitu jumlah harga baris sebelum diskon kupon dan tanpa ongkir. Jumlah `line_subtotal` seluruh produk pada rentang itu sama dengan `items_subtotal`.
 - Ukuran yang paling sering habis didefinisikan sebagai ukuran yang paling banyak terjual pada order berbayar di rentang itu. Stok historis tidak disimpan, jadi daftar ini tidak memakai stok saat ini dan tidak berubah hanya karena restock atau stok dinolkan admin.
 - Nama produk dan ukuran pada laporan diambil dari snapshot order, bukan dari katalog saat laporan dibuka.
-- Laporan hanya untuk admin. Member dan guest tidak boleh mengakses endpoint laporan.
+- Laporan hanya untuk admin. Member dan guest tidak boleh mengakses endpoint laporan. Staff Fase 32 juga tidak boleh mengakses laporan.
+- Mulai Fase 23, omzet di atas tetap dihitung sebagai omzet kotor. Laporan menambah `refund_amount` dan `net_revenue = omzet - refund_amount`; aturan ada di §4.17.
+- Mulai Fase 29, laporan dapat diunduh CSV dengan angka yang sama dengan laporan JSON, termasuk `refund_amount` dan `net_revenue`.
 
 ### 4.13 Perapian Etalase dan Panel Admin (Fase 19)
 - Pengunjung pertama membuka landing di `/`. Katalog pindah ke `/catalog`.
 - Landing menampilkan hero bergambar dari foto produk katalog, tombol ke katalog dan pasangan yang masih ada stok, kategori toko, pintasan ukuran EU ke `/catalog?size=...`, carousel, produk terbaru, produk yang masih ada stok, dan ringkasan cara belanja: pilih ukuran, masuk keranjang, bayar.
 - Landing hanya menampilkan kategori katalog toko. Daftar produk terbaru dan daftar produk yang masih ada stok tidak boleh mengulang kumpulan produk yang sama.
-- Kartu produk menampilkan sisa stok atau status stok menipis dari `total_stock`.
+- Kartu produk menampilkan sisa stok atau status stok menipis dari `total_stock`. Mulai Fase 20, kartu menampilkan jumlah ukuran yang masih ada, dan status habis atau stok menipis mengikuti aturan §4.14.
 - Navbar toko menampilkan menu belanja, pencarian yang mengarah ke `/catalog?q=...`, keranjang, dan menu akun. Checkout tetap dari keranjang. Toko punya footer.
 - Halaman akun member memakai navigasi yang sama untuk profil, alamat, order, wishlist, dan notifikasi. Tautan notifikasi tersedia di desktop.
 - Form tambah dan edit kategori, ongkir, dan kupon memakai dialog. Tambah produk memakai dialog. Edit produk, varian, stok, dan foto tetap di halaman detail. Setelah produk dibuat, admin masuk ke halaman detail itu.
@@ -193,17 +205,182 @@
 - Login, register, lupa password, reset password, profil, ganti password, dan checkout tetap berupa halaman.
 - Landing tidak mengklaim mesin rekomendasi. Bagian produk memakai data katalog yang sudah ada: terbaru dan masih ada stok.
 
+### 4.14 Kebersihan Katalog dan Stok Etalase (Fase 20)
+- **Penanda etalase:** Kategori punya `is_storefront` dengan default `true`. Migrasi mengisi `false` untuk kategori lama yang cocok dengan pola kategori tes di `frontend/src/features/catalog/store-categories.ts` (misalnya `race-cat-...`, `coupon-race-...`, `preview-cat-...`, dan `test`). Data lama hanya disembunyikan, tidak dihapus.
+- **Pengelolaan admin:** `GET /api/v1/admin/categories` mengembalikan semua kategori beserta `is_storefront`. Halaman kategori dan pilihan kategori pada form produk di panel admin memakai endpoint ini. Admin mengatur `is_storefront` lewat `POST /api/v1/admin/categories` dan `PUT /api/v1/admin/categories/:id`. Jika field itu tidak dikirim, kategori baru memakai `true` dan kategori lama mempertahankan nilainya.
+- **Produk etalase:** Produk tampil di publik hanya jika `is_active = true` dan kategorinya `is_storefront = true`. Penyaringan dilakukan di query backend, sehingga total dan pagination ikut benar.
+- **Akses langsung:** Produk di luar etalase diperlakukan seperti produk nonaktif. Detail produk dan ulasan publik mengembalikan `404`, ulasan baru dan penambahan wishlist ditolak, wishlist tidak menampilkannya, serta quote dan checkout menolaknya. Halaman kategori tersembunyi mengembalikan `404`. Riwayat order, pengembalian stok, laporan, dan panel admin tetap berjalan untuk produk itu.
+- **Cache:** Perubahan `is_storefront` menginvalidasi cache katalog.
+- **Tes integrasi:** Tes integrasi tidak meninggalkan data di database toko. Pakai database tes terpisah, atau daftarkan `t.Cleanup` sebelum fixture dibuat dan gagalkan tes jika pembersihan gagal. Fixture yang dipakai untuk checkout harus berada di kategori etalase.
+- **Data stok:** Daftar produk publik dan admin mengembalikan `total_stock`, `available_size_count` (jumlah ukuran dengan `stock > 0`), dan `low_stock_size_count` (jumlah ukuran dengan `stock` 1–3).
+- **Label stok kartu:** Kartu produk dan hero landing menampilkan jumlah ukuran yang masih ada, misalnya `3 sizes available`. Status habis jika `available_size_count = 0`. Status stok menipis jika semua ukuran yang masih ada tinggal 1–3 pasang (`low_stock_size_count = available_size_count`). Ambang 3 sama dengan dashboard admin.
+- **Daftar produk admin:** Mendukung `q` (nama atau merek), `category` (slug atau ID), dan `is_active`, termasuk produk dari kategori tersembunyi. UI admin menampilkannya sebagai tabel.
+- **Frontend:** Penyaringan kategori tes berdasarkan nama di frontend dihapus, supaya kategori yang ditampilkan admin benar-benar muncul.
+
+### 4.15 Pencarian, Merek, dan Panduan Ukuran (Fase 21)
+- Pencarian katalog mencakup nama, merek, deskripsi, dan SKU.
+- Katalog publik dapat difilter merek.
+- Detail produk menampilkan panduan ukuran EU.
+- Halaman produk dan katalog memakai Open Graph dan canonical URL.
+
+### 4.16 Email Transaksi Pesanan (Fase 22)
+- Backend mengirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
+- Email `SHIPPED` memuat nomor resi.
+- Email memakai Gmail SMTP yang sudah dipakai pemulihan password.
+- Kegagalan kirim dicatat di log tanpa secret, token, atau isi tautan.
+- Pengiriman email tidak mengubah status order atau stok.
+- Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun.
+- Mulai Fase 25, template email transaksi memakai bahasa Indonesia.
+
+### 4.17 Retur, Tukar Ukuran, dan Refund (Fase 23)
+
+**Pengajuan**
+- Hanya member pemilik order `DELIVERED` yang boleh mengajukan, paling lambat 7 × 24 jam setelah `delivered_at`. Untuk order lama yang sudah `DELIVERED`, migrasi mengisi `delivered_at` dari `updated_at`.
+- Satu pengajuan bertipe `RETURN` (retur dengan refund) atau `EXCHANGE` (tukar ukuran), berisi alasan 10–500 karakter dan satu atau lebih item beserta jumlahnya.
+- Jumlah per item tidak boleh melebihi jumlah yang dibeli dikurangi jumlah pada pengajuan lain yang `PENDING`, `APPROVED`, atau `COMPLETED`. Barang pengganti hasil tukar ukuran tidak bisa diajukan lagi.
+- Status order tetap `DELIVERED`. Tombol batal tetap hanya untuk order `PENDING`.
+
+**Alur**
+- `PENDING` → `APPROVED`: admin menyetujui dan member mengirim barang kembali. Belum ada perubahan stok atau refund.
+- `PENDING` → `REJECTED`: admin menolak dengan alasan.
+- `APPROVED` → `COMPLETED`: admin menandai barang sudah diterima toko dan menentukan per item apakah barang layak jual. Stok hanya kembali untuk item yang layak jual. Perubahan stok, status, dan pembuatan catatan refund terjadi dalam satu transaksi dan hanya sekali.
+- `APPROVED` → `REJECTED`: admin menutup pengajuan dengan alasan jika barang tidak sampai atau tidak sesuai. Tidak ada perubahan stok atau refund.
+- `COMPLETED` dan `REJECTED` bersifat final. Member melihat status pengajuan dan refund di detail order. Admin melihat antrean retur.
+
+**Tukar ukuran**
+- Varian pengganti harus ukuran lain dari produk yang sama, produknya masih tampil di etalase, dan harga saat ini sama dengan `unit_price` pada order. Tidak ada selisih bayar atau refund.
+- Stok pengganti dicek saat pengajuan dan persetujuan, lalu dikunci dan dikurangi saat barang diterima. Jika saat itu syarat tidak terpenuhi, seluruh langkah dibatalkan dan pengajuan tetap `APPROVED`.
+
+**Nominal refund**
+- Backend menghitung nominal dari snapshot order. Nominal dari client diabaikan.
+- `discount_amount` dibagi ke setiap item sebanding dengan `subtotal` item terhadap `items_subtotal`. Nilai bersih item = `subtotal` - bagian diskonnya. Jumlah nilai bersih semua item harus sama dengan `items_subtotal - discount_amount`.
+- Refund sebagian memakai bagian nilai bersih item sesuai jumlah yang diretur. Pembulatan Rupiah dihitung kumulatif per item, sehingga semua retur atas satu item berjumlah tepat sama dengan nilai bersihnya.
+- Ongkir awal tidak dikembalikan. Pemakaian kupon tidak dikembalikan. Biaya kirim balik dan kirim pengganti diatur di luar aplikasi.
+- Total refund satu order tidak boleh melebihi `items_subtotal - discount_amount`. Jika nominalnya 0, retur selesai tanpa catatan refund.
+
+**Pelaksanaan refund**
+- Satu pengajuan punya paling banyak satu catatan refund. Midtrans dipanggil setelah transaksi database commit, memakai Refund API (`POST /v2/{order_id}/refund`) dengan `refund_key` yang stabil.
+- Jalur `MIDTRANS` dipakai jika `payment_type` didukung Refund API. Per Desember 2026 daftarnya `credit_card`, `gopay`, `shopeepay`, `dana`, `ovo`, `qris`, `kredivo`, dan `akulaku`. Daftar dan batasnya dicek ulang di [dokumentasi Midtrans](https://docs.midtrans.com/reference/refund-transaction) saat implementasi.
+- Jalur `MANUAL` dipakai untuk metode lain, misalnya Virtual Account dan minimarket, serta jika `payment_type` kosong. Admin mentransfer di luar aplikasi, lalu menandai refund selesai dengan nomor referensi transfer. Aplikasi tidak menyimpan nomor rekening pembeli.
+- Status refund: `PROCESSING`, `AWAITING_MANUAL`, `FAILED`, `SUCCEEDED`. Refund Midtrans menjadi `SUCCEEDED` setelah Midtrans menerimanya, lewat respons sukses atau entri `refund_key` yang sama pada daftar `refunds` di status transaksi.
+- Jika hasil panggilan tidak pasti (timeout atau error server), refund tetap `PROCESSING`. Backend mengecek status Midtrans lewat job berkala sebelum mencoba lagi dengan `refund_key` yang sama. Refund seperti ini tidak boleh dialihkan ke manual.
+- Jika Midtrans menolak dengan pasti, misalnya karena batas waktu refund lewat, refund sebagian tidak didukung, atau fitur refund belum aktif, refund menjadi `FAILED`. Admin dapat mencoba lagi atau mengalihkannya ke `MANUAL`. `refund_key` baru hanya dibuat jika percobaan sebelumnya pasti gagal dan batas pakai ulang 7 hari sudah lewat.
+- Webhook `refund` dan `partial_refund` memicu pengecekan status ke Midtrans, karena rincian refund tidak tercakup `signature_key`. Pemrosesannya idempoten.
+
+**Laporan**
+- Omzet, jumlah order dibayar, produk terlaris, dan ukuran terlaris tetap memakai snapshot order.
+- `refund_amount` adalah jumlah refund `SUCCEEDED` yang `refunded_at`-nya masuk rentang laporan. `net_revenue = omzet - refund_amount` dan bisa bernilai negatif pada rentang tertentu.
+
+### 4.18 Checkout Tamu (Fase 24)
+- Tamu checkout dengan nama, email, telepon, dan alamat tanpa akun. Validasi alamat sama dengan alamat member.
+- Order tamu punya `user_id` kosong dan `guest_email` terisi (huruf kecil). Order member tetap punya `user_id`. Order tamu tidak dikaitkan ke akun member walaupun emailnya sama.
+- Request tanpa token diproses sebagai tamu. Token login yang tidak sah atau kedaluwarsa ditolak `401`. Member yang login tetap memakai alur alamat akun.
+- Harga, ongkir, dan stok dihitung di backend lewat jalur yang sama dengan member.
+- **Kupon:** Kupon khusus member. Quote dan checkout tamu yang mengirim kode kupon ditolak, dan frontend mengarahkan tamu untuk login.
+- **Batas:** Satu order tamu maksimal 5 pasang. Satu email maksimal punya 2 order tamu `PENDING`, dan batas ini tetap berlaku saat checkout bersamaan. Checkout, quote, dan permintaan tautan tamu memakai rate limit Redis per IP.
+- **Tautan status:** Tautan dikirim ke `guest_email` setelah order dibuat dan disertakan di email status Fase 22. Token berlaku 30 hari sejak diterbitkan, bisa dibuka berkali-kali, hanya membuka satu order, dan disimpan sebagai hash. Karena token mentah tidak disimpan, setiap email menerbitkan token baru.
+- **Tautan baru:** Tamu dapat meminta tautan baru dengan nomor order dan email. Respons selalu sama. Jika cocok, backend mencabut token lama dan mengirim token baru.
+- **Isi halaman:** Status, item, rincian biaya, dan nomor resi. Order `PENDING` direkonsiliasi ke Midtrans. Selama `PENDING`, tamu dapat melanjutkan pembayaran dan membatalkan order dengan aturan yang sama seperti member. Respons checkout tamu hanya memberi kredensial Snap untuk pembayaran saat itu.
+- Token yang salah, kedaluwarsa, atau dicabut mendapat respons `404` yang sama. Halaman status memakai `Referrer-Policy: no-referrer` dan `noindex`.
+- Order tamu tidak membuat notifikasi in-app dan tidak bisa dipakai untuk ulasan atau retur. Admin tetap melihat dan memprosesnya.
+
+### 4.19 Bahasa Indonesia di Etalase (Fase 25)
+- Landing, katalog, keranjang, checkout, akun, dan notifikasi memakai bahasa Indonesia.
+- Template email transaksi memakai bahasa Indonesia.
+- Panel admin tetap bahasa Inggris, kecuali diminta sebaliknya.
+- Format harga tetap Rupiah.
+
+### 4.20 Hardening Produksi (Fase 26)
+- Swagger hanya aktif jika `APP_ENV` bukan `production`.
+- Password admin di `.env.example` ditandai khusus lokal dan wajib diganti di production.
+- Host gambar produksi diizinkan, atau semua foto dilayani lewat `/silo-assets`.
+- `docs/deploy.md` menjelaskan HTTPS, backup Postgres, dan backup volume Silo.
+- Token sesi pindah ke cookie `HttpOnly`, plus proteksi CSRF.
+- Ada satu alur Playwright: login, keranjang, sampai halaman checkout.
+
+### 4.21 Batas Waktu Pembayaran (Fase 27)
+- Cara menahan stok tidak berubah. Checkout tetap mengurangi `product_variants.stock`, dan stok kembali lewat jalur Fase 11 dan Fase 13. Tidak ada tabel reservasi terpisah.
+- Setiap order baru menyimpan `payment_expires_at = created_at + PAYMENT_WINDOW_MINUTES`. Default 120 menit (2 jam), dapat diatur lewat env dalam rentang 15–1440 menit. Perubahan env tidak mengubah order yang sudah ada.
+- Batas yang sama dikirim ke Midtrans Snap lewat `expiry.start_time` dan `expiry.duration`, ditambah `page_expiry`, supaya batas bayar di Midtrans tidak melewati batas order.
+- Job rekonsiliasi Fase 13 memakai `payment_expires_at`. Jika Midtrans memberi batas yang lebih awal, batas Midtrans yang dipakai. Sebelum stok dikembalikan, backend tetap mengecek dan menutup transaksi Midtrans. Jika Midtrans sudah lunas, order menjadi `PAID`. Jika penutupan gagal, order tetap `PENDING`.
+- Order yang dibuat sebelum fase ini punya `payment_expires_at` kosong dan tetap mengikuti aturan Fase 13.
+- Detail order member, tamu, dan admin mengembalikan `payment_expires_at`. Quote mengembalikan durasi bayar dalam menit.
+- Checkout memberi tahu lama waktu bayar. Detail order `PENDING` menampilkan hitung mundur. Saat hitung mundur habis, tombol lanjut bayar disembunyikan dan halaman memuat ulang status dari backend. Selama backend masih `PENDING`, halaman menampilkan bahwa status sedang diperiksa.
+
+### 4.22 Ganti Email Profil (Fase 28)
+- Member meminta ganti email setelah memasukkan password saat ini.
+- Backend menyimpan permintaan tertunda dan mengirim tautan ke email baru.
+- Email akun baru berubah setelah tautan yang masih berlaku dibuka.
+- Email yang sudah dipakai akun lain ditolak.
+- Email lama tetap dipakai untuk login sampai verifikasi selesai.
+- Token verifikasi disimpan dalam bentuk hash dan tidak ditulis ke log.
+
+### 4.23 Jejak Admin dan Ekspor Laporan (Fase 29)
+- Aksi penting admin dicatat: siapa, aksi, objek, dan waktu.
+- Jejak mencakup perubahan stok, status order, kupon, ongkir, dan keputusan retur.
+- Jejak tidak menyimpan password, token, atau secret.
+- Daftar jejak admin mendukung filter aksi dan pagination.
+- Laporan dapat diunduh CSV untuk omzet, refund, omzet bersih, order dibayar, produk terlaris, dan ukuran terlaris. Angka CSV sama dengan laporan JSON.
+
+### 4.24 Daftar Tunggu Restock (Fase 30)
+- Member dapat menambah dan menghapus ukuran dari daftar tunggu.
+- Hanya ukuran dengan stok 0 yang boleh didaftarkan.
+- Tamu tidak masuk daftar tunggu.
+- Saat admin menambah stok ukuran itu dari 0, backend mengirim notifikasi in-app dan email, lalu menandai permintaan selesai.
+- Pengiriman bersifat idempoten jika stok diubah lagi.
+
+### 4.25 Foto Ulasan (Fase 31)
+- Ulasan dapat memiliki foto, dengan batas jumlah dan ukuran file.
+- Unggahan memeriksa tipe file yang diizinkan. Foto disimpan di Silo.
+- Hanya pemilik ulasan yang boleh menambah atau menghapus fotonya, selama ulasan belum disembunyikan.
+- Daftar ulasan publik hanya mengembalikan foto dari ulasan yang tampil.
+- Admin tetap menyembunyikan atau menampilkan ulasan, termasuk fotonya.
+
+### 4.26 Beberapa Peran Admin (Fase 32)
+- Ada peran `staff` di samping `admin`.
+- Endpoint admin dicek per izin.
+- Staff boleh memproses order, stok, dan retur, termasuk menerima barang retur dan memproses refund.
+- Staff tidak boleh mengubah kupon, ongkir, laporan, jejak admin, atau akun admin.
+- Admin penuh dapat membuat atau menonaktifkan akun staff.
+- Staff tidak bisa menaikkan perannya sendiri.
+- Menu admin mengikuti izin akun yang login.
+
+### 4.27 Ambil di Toko (Fase 33)
+- Checkout menerima metode `delivery` atau `pickup`.
+- `pickup` memakai ongkir 0 dan tidak wajib alamat kirim kota.
+- Status pemenuhan pickup: `PAID` → `PROCESSING` → `READY_FOR_PICKUP` → `DELIVERED`.
+- Pesanan kirim tetap memakai alur `SHIPPED` plus nomor resi.
+- Nomor resi hanya wajib untuk pesanan yang dikirim.
+
+### 4.28 Multi-Gudang (Fase 34)
+- Setiap varian ukuran punya stok per gudang.
+- Stok etalase adalah jumlah stok gudang yang aktif.
+- Checkout mengunci dan mengurangi stok pada gudang yang dipilih aturan toko, tanpa membuat stok gabungan minus.
+- Admin dapat melihat stok per gudang dan memindah stok antar gudang dalam satu transaksi.
+- Kartu dan detail produk tetap menampilkan ketersediaan ukuran secara gabungan.
+- Fase ini opsional dan dikerjakan jika toko punya lebih dari satu tempat stok. Fase 35 tidak bergantung pada fase ini.
+
+### 4.29 Pemantauan Produksi (Fase 35)
+- `/healthz` tetap untuk proses hidup.
+- `/api/v1/health` sudah memeriksa Postgres, Redis, dan Silo dan tetap dipertahankan. `/readyz` memakai ulang pemeriksaan yang sama: `200` jika semua siap dan `503` jika salah satu gagal. Responsnya hanya berisi status siap, tanpa rincian dependensi.
+- `/readyz` tidak memakai rate limit Redis, karena limiter itu mengembalikan `500` saat Redis mati. Hasil pemeriksaan disimpan sebentar di memori agar probe tidak membebani dependensi. Nginx meneruskan `/readyz` ke backend.
+- Backend mencatat metrik jumlah request, status error, dan hasil job rekonsiliasi. Metrik hanya tersedia di jaringan internal.
+- Log error tidak memuat token, password, atau kunci Midtrans.
+- `docs/deploy.md` menjelaskan cek uptime dan lokasi log.
+- Jika API tidak siap, toko menampilkan error yang jelas.
+- Panel admin tidak mendapat dashboard metrik baru, kecuali diminta.
+
 ---
 
 ## 5. Rancangan Skema Database (PostgreSQL)
 
-- **`users`**: `id`, `name`, `email` (unique), `password_hash`, `role` (`member` | `admin`), `created_at`, `updated_at`.
+- **`users`**: `id`, `name`, `email` (unique), `password_hash`, `role` (`member` | `admin`; mulai Fase 32 juga `staff`), `created_at`, `updated_at`.
 - **`addresses`**: `id`, `user_id` (FK), `recipient_name`, `phone`, `street_address`, `city`, `postal_code`, `is_default`, `created_at`, `updated_at`.
-- **`categories`**: `id`, `name`, `slug` (unique), `description`, `created_at`.
+- **`categories`**: `id`, `name`, `slug` (unique), `description`, `created_at`. Mulai Fase 20 juga `is_storefront` (default `true`).
 - **`products`**: `id`, `category_id` (FK), `name`, `slug` (unique), `brand`, `description` (wajib, 20–2000 karakter), `base_price`, `is_active`, `created_at`, `updated_at`.
 - **`product_images`**: `id`, `product_id` (FK), `image_url`, `is_primary`, `sort_order`.
-- **`product_variants`**: `id`, `product_id` (FK), `size` (misal `"40"`, `"41"`, `"42"`), `sku` (unique), `price_override` (nullable), `stock` (integer >= 0), `updated_at`.
-- **`orders`**: `id`, `order_number` (unique, dikirim sebagai `order_id` ke Midtrans), `user_id` (FK), `shipping_address_snapshot` (JSONB), `items_subtotal`, `shipping_fee`, `discount_amount`, `coupon_code` (nullable), `total_amount`, `status` (`PENDING`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `EXPIRED`, `FAILED`, `CANCELLED`), `snap_token`, `snap_redirect_url`, `payment_type`, `paid_at`, `tracking_number` (nullable), `shipped_at` (nullable), `created_at`, `updated_at`.
+- **`product_variants`**: `id`, `product_id` (FK), `size` (misal `"40"`, `"41"`, `"42"`), `sku` (unique), `price_override` (nullable), `stock` (integer >= 0), `updated_at`. Mulai Fase 34, stok etalase adalah jumlah stok gudang aktif; `stock` tetap menjadi angka gabungan yang dibaca etalase.
+- **`orders`**: `id`, `order_number` (unique, dikirim sebagai `order_id` ke Midtrans), `user_id` (FK, mulai Fase 24 boleh kosong untuk order tamu), `guest_email` (mulai Fase 24, nullable), `shipping_address_snapshot` (JSONB), `items_subtotal`, `shipping_fee`, `discount_amount`, `coupon_code` (nullable), `total_amount`, `status` (`PENDING`, `PAID`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `EXPIRED`, `FAILED`, `CANCELLED`; mulai Fase 33 juga `READY_FOR_PICKUP`), `fulfillment_method` (mulai Fase 33: `delivery` | `pickup`), `snap_token`, `snap_redirect_url`, `payment_type`, `paid_at`, `tracking_number` (nullable), `shipped_at` (nullable), `delivered_at` (mulai Fase 23, nullable), `payment_expires_at` (mulai Fase 27, nullable), `created_at`, `updated_at`.
 - **`order_items`**: `id`, `order_id` (FK), `product_variant_id` (FK), `product_name_snapshot`, `size_snapshot`, `unit_price`, `quantity`, `subtotal`.
 - **`wishlist_items`**: `id`, `user_id` (FK), `product_id` (FK), `created_at` (unique per member + product).
 - **`notifications`**: `id`, `user_id` (FK), `type`, `title`, `body`, `order_number` (nullable), `read_at` (nullable), `created_at`.
@@ -212,6 +389,16 @@
 - **`shipping_rates`**: `id`, `city` (unique, case-insensitive), `fee`, `is_default`, `created_at`, `updated_at`. Hanya satu baris `is_default = true`.
 - **`coupons`**: `id`, `code` (unique), `discount_type` (`PERCENT` | `FIXED`), `discount_value`, `min_subtotal`, `max_discount` (nullable), `usage_limit` (nullable), `per_user_limit`, `starts_at`, `ends_at`, `is_active`, `created_at`, `updated_at`.
 - **`coupon_redemptions`**: `id`, `coupon_id` (FK), `user_id` (FK), `order_id` (FK), `created_at`.
+- **`return_requests`** (Fase 23): `id`, `order_id` (FK), `user_id` (FK), `type` (`RETURN` | `EXCHANGE`), `reason`, `status` (`PENDING` | `APPROVED` | `REJECTED` | `COMPLETED`), `admin_note` (nullable), `decided_by` (FK, nullable), `decided_at` (nullable), `received_at` (nullable), `created_at`, `updated_at`.
+- **`return_request_items`** (Fase 23): `id`, `return_request_id` (FK), `order_item_id` (FK), `quantity`, `exchange_variant_id` (nullable), `exchange_size_snapshot` (nullable), `is_resellable` (nullable sampai barang diterima), `refund_amount` (0 untuk `EXCHANGE`). Unik per pengajuan + item order.
+- **`refunds`** (Fase 23): `id`, `return_request_id` (FK, unique), `order_id` (FK), `amount`, `method` (`MIDTRANS` | `MANUAL`), `status` (`PROCESSING` | `AWAITING_MANUAL` | `FAILED` | `SUCCEEDED`), `refund_key` (unique, nullable), `manual_reference` (nullable), `failure_reason` (nullable), `processed_by` (FK, nullable), `refunded_at` (nullable), `created_at`, `updated_at`.
+- **`guest_order_tokens`** (Fase 24): `id`, `order_id` (FK), `token_hash` (unique), `expires_at`, `revoked_at` (nullable), `created_at`.
+- **`email_change_tokens`** (Fase 28): `id`, `user_id` (FK), `new_email`, `token_hash` (unique), `expires_at`, `used_at` (nullable), `created_at`.
+- **`admin_audit_logs`** (Fase 29): `id`, `actor_id` (FK), `action`, `object_type`, `object_id`, `created_at`. Tidak menyimpan password, token, atau secret.
+- **`restock_waitlist`** (Fase 30): `id`, `user_id` (FK), `product_variant_id` (FK), `notified_at` (nullable), `created_at` (unique per member + varian yang masih aktif).
+- **`review_images`** (Fase 31): `id`, `review_id` (FK), `image_url`, `sort_order`.
+- **`warehouses`** (Fase 34): `id`, `name`, `is_active`, `created_at`, `updated_at`.
+- **`warehouse_stocks`** (Fase 34): `id`, `warehouse_id` (FK), `product_variant_id` (FK), `stock` (integer >= 0), `updated_at` (unique per gudang + varian).
 
 ---
 
@@ -233,18 +420,28 @@
 | `PUT` | `/api/v1/addresses/:id` | `member` | Member | Mengubah alamat milik member. |
 | `DELETE` | `/api/v1/addresses/:id` | `member` | Member | Menghapus alamat milik member. |
 | `PUT` | `/api/v1/addresses/:id/default` | `member` | Member | Menjadikan alamat sebagai alamat utama. |
-| `GET` | `/api/v1/categories` | `catalog` | Public | Daftar kategori sepatu (di-*cache* di Redis). |
-| `GET` | `/api/v1/products` | `catalog` | Public | Katalog sepatu dengan *pagination*, pencarian & filter. Setiap item menyertakan `description`. |
-| `GET` | `/api/v1/products/:slug` | `catalog` | Public | Detail produk lengkap beserta daftar varian ukuran & stok. |
-| `GET` | `/api/v1/products/:slug/reviews` | `review` | Public | Daftar ulasan produk yang tidak disembunyikan, plus rata-rata rating. |
-| `POST` | `/api/v1/checkout` | `order` | Member | Validasi stok ukuran, hitung ongkir dan kupon di backend, buat order, dan generate Midtrans `snap_token`. |
-| `POST` | `/api/v1/checkout/quote` | `order` | Member | Menghitung subtotal, ongkir, diskon, dan total tanpa membuat order. |
+| `GET` | `/api/v1/categories` | `catalog` | Public | Daftar kategori sepatu (di-*cache* di Redis). Mulai Fase 20 hanya kategori etalase. |
+| `GET` | `/api/v1/products` | `catalog` | Public | Katalog sepatu dengan *pagination*, pencarian & filter. Setiap item menyertakan `description`. Mulai Fase 20 hanya produk etalase, plus `available_size_count` dan `low_stock_size_count`. Mulai Fase 21 pencarian mencakup deskripsi dan SKU, serta filter merek. |
+| `GET` | `/api/v1/products/:slug` | `catalog` | Public | Detail produk lengkap beserta daftar varian ukuran & stok. Mulai Fase 20, produk di luar etalase mengembalikan `404`. |
+| `GET` | `/api/v1/products/:slug/reviews` | `review` | Public | Daftar ulasan produk yang tidak disembunyikan, plus rata-rata rating. Mulai Fase 20 hanya untuk produk etalase. Mulai Fase 31 menyertakan foto ulasan yang tampil. |
+| `POST` | `/api/v1/checkout` | `order` | Member | Validasi stok ukuran, hitung ongkir dan kupon di backend, buat order, dan generate Midtrans `snap_token`. Mulai Fase 24 juga untuk tamu, tanpa kupon. Mulai Fase 27 menyimpan batas waktu bayar. Mulai Fase 33 menerima `delivery` atau `pickup`. |
+| `POST` | `/api/v1/checkout/quote` | `order` | Member | Menghitung subtotal, ongkir, diskon, dan total tanpa membuat order. Mulai Fase 24 juga untuk tamu, tanpa kupon. |
 | `GET` | `/api/v1/orders` | `order` | Member | Daftar riwayat pesanan member, termasuk 1–3 foto pratinjau item. Order `PENDING` pada halaman itu direkonsiliasi ke Midtrans. |
-| `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. Untuk order `PENDING`, backend merekonsiliasi status ke Midtrans. Item menyertakan `product_id` agar ulasan bisa dikirim. |
+| `GET` | `/api/v1/orders/:order_number` | `order` | Member | Detail pesanan & status pembayaran terkini. Untuk order `PENDING`, backend merekonsiliasi status ke Midtrans. Item menyertakan `product_id` agar ulasan bisa dikirim. Mulai Fase 27 menyertakan `payment_expires_at`. |
 | `POST` | `/api/v1/orders/:order_number/cancel` | `order` | Member | Membatalkan order `PENDING` milik member, menutup transaksi Midtrans yang belum dibayar, dan mengembalikan stok. |
+| `GET` | `/api/v1/guest/orders/:token` | `order` | Public | Mulai Fase 24, status order tamu lewat token tautan email. |
+| `POST` | `/api/v1/guest/orders/:token/cancel` | `order` | Public | Mulai Fase 24, membatalkan order tamu `PENDING` lewat token. |
+| `POST` | `/api/v1/guest/order-links` | `order` | Public | Mulai Fase 24, meminta tautan status baru dengan nomor order dan email. Respons selalu sama. |
+| `POST` | `/api/v1/orders/:order_number/returns` | `order` | Member | Mulai Fase 23, mengajukan retur atau tukar ukuran maksimal 7 hari setelah `DELIVERED`. |
+| `GET` | `/api/v1/orders/:order_number/returns` | `order` | Member | Mulai Fase 23, status pengajuan retur milik member. |
+| `POST` | `/api/v1/me/email` | `member` | Member | Mulai Fase 28, meminta ganti email setelah verifikasi password. |
+| `POST` | `/api/v1/auth/verify-email` | `member` | Public | Mulai Fase 28, mengaktifkan email baru memakai token yang masih berlaku. |
+| `GET` | `/api/v1/waitlist` | `catalog` | Member | Mulai Fase 30, daftar tunggu restock milik member. |
+| `POST` | `/api/v1/waitlist` | `catalog` | Member | Mulai Fase 30, menambah ukuran habis ke daftar tunggu. |
+| `DELETE` | `/api/v1/waitlist/:id` | `catalog` | Member | Mulai Fase 30, menghapus ukuran dari daftar tunggu. |
 | `POST` | `/api/v1/payments/midtrans/notification` | `payment` | Webhook | Menerima & memverifikasi notifikasi status dari Midtrans. |
-| `GET` | `/api/v1/wishlist` | `wishlist` | Member | Daftar produk yang disimpan member. |
-| `POST` | `/api/v1/wishlist` | `wishlist` | Member | Menyimpan produk ke wishlist. |
+| `GET` | `/api/v1/wishlist` | `wishlist` | Member | Daftar produk yang disimpan member. Mulai Fase 20 hanya produk etalase. |
+| `POST` | `/api/v1/wishlist` | `wishlist` | Member | Menyimpan produk ke wishlist. Mulai Fase 20 hanya produk etalase. |
 | `DELETE` | `/api/v1/wishlist/:productId` | `wishlist` | Member | Menghapus produk dari wishlist. |
 | `GET` | `/api/v1/notifications` | `notification` | Member | Daftar notifikasi in-app milik member. |
 | `GET` | `/api/v1/notifications/unread-count` | `notification` | Member | Jumlah notifikasi yang belum dibaca. |
@@ -255,10 +452,13 @@
 | `GET` | `/api/v1/reviews/:id` | `review` | Member | Detail satu ulasan milik member, termasuk yang disembunyikan. |
 | `PUT` | `/api/v1/reviews/:id` | `review` | Member | Mengubah ulasan milik member. |
 | `DELETE` | `/api/v1/reviews/:id` | `review` | Member | Menghapus ulasan milik member yang belum disembunyikan. |
-| `POST` | `/api/v1/admin/categories` | `catalog` | Admin | Membuat kategori sepatu. |
-| `PUT` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Mengubah kategori sepatu. |
+| `POST` | `/api/v1/reviews/:id/images` | `review` | Member | Mulai Fase 31, unggah foto ulasan milik member. |
+| `DELETE` | `/api/v1/reviews/:id/images/:imageId` | `review` | Member | Mulai Fase 31, hapus foto ulasan milik member yang belum disembunyikan. |
+| `GET` | `/api/v1/admin/categories` | `catalog` | Admin | Mulai Fase 20, semua kategori termasuk yang tersembunyi, beserta `is_storefront`. |
+| `POST` | `/api/v1/admin/categories` | `catalog` | Admin | Membuat kategori sepatu. Mulai Fase 20 menerima `is_storefront`. |
+| `PUT` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Mengubah kategori sepatu. Mulai Fase 20 menerima `is_storefront`. |
 | `DELETE` | `/api/v1/admin/categories/:id` | `catalog` | Admin | Menghapus kategori yang tidak punya produk. |
-| `GET` | `/api/v1/admin/products` | `catalog` | Admin | Daftar produk termasuk yang nonaktif. Setiap item menyertakan `description` dan foto utama. |
+| `GET` | `/api/v1/admin/products` | `catalog` | Admin | Daftar produk termasuk yang nonaktif. Setiap item menyertakan `description` dan foto utama. Mulai Fase 20 mendukung `q`, `category`, dan `is_active`. |
 | `POST` | `/api/v1/admin/products` | `catalog` | Admin | Membuat produk sepatu. |
 | `GET` | `/api/v1/admin/products/:id` | `catalog` | Admin | Detail produk termasuk yang nonaktif. |
 | `PUT` | `/api/v1/admin/products/:id` | `catalog` | Admin | Mengubah produk sepatu, termasuk mengaktifkan ulang. |
@@ -271,7 +471,12 @@
 | `GET` | `/api/v1/admin/dashboard` | `order` | Admin | Ringkasan produk, order per status, dan stok menipis. |
 | `GET` | `/api/v1/admin/orders` | `order` | Admin | Memantau seluruh transaksi toko, dengan filter status, pencarian nomor order, dan 1–3 foto pratinjau item. |
 | `GET` | `/api/v1/admin/orders/:order_number` | `order` | Admin | Detail transaksi toko tanpa kredensial Snap. Order `PENDING` direkonsiliasi ke Midtrans. |
-| `PUT` | `/api/v1/admin/orders/:order_number/fulfillment` | `order` | Admin | Memajukan status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`). `tracking_number` wajib saat `SHIPPED` dan maksimal 64 karakter. |
+| `PUT` | `/api/v1/admin/orders/:order_number/fulfillment` | `order` | Admin | Memajukan status pemenuhan (`PROCESSING` / `SHIPPED` / `DELIVERED`). `tracking_number` wajib saat `SHIPPED` dan maksimal 64 karakter. Mulai Fase 32 juga untuk staff. Mulai Fase 33 pickup memakai `READY_FOR_PICKUP`. |
+| `GET` | `/api/v1/admin/returns` | `order` | Admin | Mulai Fase 23, antrean retur. Mulai Fase 32 juga untuk staff. |
+| `PUT` | `/api/v1/admin/returns/:id` | `order` | Admin | Mulai Fase 23, menyetujui atau menolak retur. Mulai Fase 32 juga untuk staff. |
+| `POST` | `/api/v1/admin/returns/:id/receive` | `order` | Admin | Mulai Fase 23, menandai barang diterima dan kelayakan jualnya, lalu memproses stok dan refund. Mulai Fase 32 juga untuk staff. |
+| `POST` | `/api/v1/admin/returns/:id/refund/retry` | `order` | Admin | Mulai Fase 23, mencoba lagi refund Midtrans yang `FAILED`. Mulai Fase 32 juga untuk staff. |
+| `POST` | `/api/v1/admin/returns/:id/refund/manual` | `order` | Admin | Mulai Fase 23, mengalihkan refund `FAILED` ke manual atau menandai refund manual selesai dengan nomor referensi. Mulai Fase 32 juga untuk staff. |
 | `GET` | `/api/v1/admin/reviews` | `review` | Admin | Daftar ulasan, termasuk yang disembunyikan. |
 | `PUT` | `/api/v1/admin/reviews/:id/visibility` | `review` | Admin | Menyembunyikan atau menampilkan kembali sebuah ulasan. |
 | `GET` | `/api/v1/admin/shipping-rates` | `order` | Admin | Daftar tarif ongkir. |
@@ -281,7 +486,19 @@
 | `GET` | `/api/v1/admin/coupons` | `coupon` | Admin | Daftar kupon. |
 | `POST` | `/api/v1/admin/coupons` | `coupon` | Admin | Membuat kupon. |
 | `PUT` | `/api/v1/admin/coupons/:id` | `coupon` | Admin | Mengubah kupon. |
-| `GET` | `/api/v1/admin/reports` | `order` | Admin | Laporan omzet, order dibayar, produk terlaris, dan ukuran yang sering habis. |
+| `GET` | `/api/v1/admin/reports` | `order` | Admin | Laporan omzet, order dibayar, produk terlaris, dan ukuran yang sering habis. Mulai Fase 23 juga `refund_amount` dan `net_revenue`. |
+| `GET` | `/api/v1/admin/reports.csv` | `order` | Admin | Mulai Fase 29, unduh laporan CSV dengan angka yang sama dengan laporan JSON. |
+| `GET` | `/api/v1/admin/audit-logs` | `order` | Admin | Mulai Fase 29, jejak aksi admin dengan filter dan pagination. |
+| `GET` | `/api/v1/admin/staff` | `member` | Admin | Mulai Fase 32, daftar akun staff. |
+| `POST` | `/api/v1/admin/staff` | `member` | Admin | Mulai Fase 32, membuat akun staff. |
+| `PUT` | `/api/v1/admin/staff/:id` | `member` | Admin | Mulai Fase 32, menonaktifkan atau mengaktifkan akun staff. |
+| `GET` | `/api/v1/admin/warehouses` | `catalog` | Admin | Mulai Fase 34, daftar gudang. |
+| `POST` | `/api/v1/admin/warehouses` | `catalog` | Admin | Mulai Fase 34, membuat gudang. |
+| `PUT` | `/api/v1/admin/warehouses/:id` | `catalog` | Admin | Mulai Fase 34, mengubah gudang. |
+| `POST` | `/api/v1/admin/warehouse-stocks/transfer` | `catalog` | Admin | Mulai Fase 34, memindah stok antar gudang dalam satu transaksi. |
+| `GET` | `/healthz` | `platform` | Public | Proses hidup. |
+| `GET` | `/api/v1/health` | `platform` | Public | Status Postgres, Redis, dan Silo beserta versi API. |
+| `GET` | `/readyz` | `platform` | Public | Mulai Fase 35, `200` jika Postgres, Redis, dan Silo siap, selain itu `503`. Memakai ulang pemeriksaan `/api/v1/health`. |
 
 ---
 
@@ -293,7 +510,7 @@
    - `service/` (Use Case) hanya bergantung pada `entity/` dan *interface* (`Repository`, `CacheStore`, `PaymentGateway`, `TransactionManager`).
    - `handler/` (HTTP Gin) dan `repository/` (PostgreSQL) berada di lapisan terluar yang mengimplementasikan *interface* atau menerjemahkan request/response melalui `dto/` dan `model/`.
 2. **Feature-Based Modularity (`internal/modules/`):**
-   - Kode bisnis dipecah menjadi modul independen (`catalog`, `member`, `order`, `payment`, `wishlist`, `notification`, `review`, `coupon`).
+   - Kode bisnis dipecah menjadi modul independen (`catalog`, `member`, `order`, `payment`, `wishlist`, `notification`, `review`, `coupon`). Retur, daftar tunggu, jejak admin, dan gudang tetap di modul yang sudah ada, kecuali implementasi nanti membutuhkan modul baru yang tetap mengikuti batas konteks yang sama.
    - Komunikasi lintas modul dilakukan melalui kontrak *interface* yang jelas (misalnya modul `order` memanggil kontrak `StockReserver` milik `catalog` dan `PaymentGateway` milik `payment`) sehingga mudah di-*mock* saat *unit testing* dan siap diekstrak menjadi *microservice* jika suatu saat dibutuhkan.
 3. **Infrastruktur Terisolasi (`internal/platform/`):**
    - Implementasi konkret koneksi PostgreSQL, Redis, object storage S3/MinIO-API (Silo), dan Midtrans SDK dibungkus dalam *adapter* di `platform/` sehingga pergantian vendor/driver tidak mengubah kode logika bisnis di `modules/`.
@@ -487,3 +704,5 @@ Berjalan otomatis ketika kode di-*merge* ke branch `main`:
 - **Keamanan Kredensial:** `MIDTRANS_SERVER_KEY`, `JWT_SECRET`, dan kredensial database/object storage (`MINIO_*`) dikelola melalui file `.env` (diabaikan di `.gitignore`) dan tidak pernah terekspos ke *client bundle* Next.js.
 - **Performa Katalog & UI:** Endpoint `GET /api/v1/products` dan `GET /api/v1/categories` yang terkena *cache hit* Redis merespons di bawah `50ms` di lingkungan lokal, sementara animasi **Motion Primitives** tetap menjaga *frame rate* mulus tanpa membebani *initial bundle* dan mengikuti acuan **AntiSlopUI** agar UI tetap bersih serta tidak berlebihan.
 - **Kemudahan Onboarding:** Seluruh stack lokal dapat dinyalakan dari nol hanya dengan menyalin `.env.example` ke `.env` dan menjalankan `docker compose up -d`.
+- **Kesiapan produksi (Fase 26 dan 35):** Swagger tertutup di production, sesi memakai cookie `HttpOnly` plus CSRF, ada backup Postgres dan Silo, serta `/readyz` dan metrik internal untuk pemantauan.
+- **Di luar Fase 20–35:** API kurir berbayar, mesin rekomendasi, aplikasi mobile, dan hapus produk permanen.

@@ -18,8 +18,12 @@ type WishlistRepository interface {
 	ListByUserID(ctx context.Context, userID uuid.UUID) ([]entity.ListItem, error)
 	Add(ctx context.Context, userID, productID uuid.UUID) error
 	Remove(ctx context.Context, userID, productID uuid.UUID) error
+	// ProductExistsActive reports whether the product is active in a storefront category.
 	ProductExistsActive(ctx context.Context, productID uuid.UUID) (bool, error)
 }
+
+// storefrontProductSQL mirrors the catalog visibility rule for products p joined to categories c.
+const storefrontProductSQL = "p.is_active = TRUE AND c.is_storefront = TRUE"
 
 type wishlistRepository struct {
 	store *postgres.Store
@@ -40,7 +44,8 @@ func (r *wishlistRepository) ListByUserID(ctx context.Context, userID uuid.UUID)
 			w.created_at
 		FROM wishlist_items w
 		INNER JOIN products p ON p.id = w.product_id
-		WHERE w.user_id = $1 AND p.is_active = TRUE
+		INNER JOIN categories c ON c.id = p.category_id
+		WHERE w.user_id = $1 AND ` + storefrontProductSQL + `
 		ORDER BY w.created_at DESC
 	`
 	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q, userID)
@@ -67,17 +72,24 @@ func (r *wishlistRepository) ListByUserID(ctx context.Context, userID uuid.UUID)
 }
 
 func (r *wishlistRepository) Add(ctx context.Context, userID, productID uuid.UUID) error {
+	// Visibility is rechecked in the insert so a product hidden after the first check is refused.
 	const q = `
 		INSERT INTO wishlist_items (id, user_id, product_id)
-		VALUES ($1, $2, $3)
+		SELECT $1::uuid, $2::uuid, p.id
+		FROM products p
+		INNER JOIN categories c ON c.id = p.category_id
+		WHERE p.id = $3 AND ` + storefrontProductSQL + `
 	`
-	_, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, uuid.New(), userID, productID)
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, uuid.New(), userID, productID)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return apperrors.Conflict("product already in wishlist")
 		}
 		return apperrors.Internal("failed to add wishlist item", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return apperrors.NotFound("product not found")
 	}
 	return nil
 }
@@ -95,7 +107,12 @@ func (r *wishlistRepository) Remove(ctx context.Context, userID, productID uuid.
 }
 
 func (r *wishlistRepository) ProductExistsActive(ctx context.Context, productID uuid.UUID) (bool, error) {
-	const q = `SELECT 1 FROM products WHERE id = $1 AND is_active = TRUE LIMIT 1`
+	const q = `
+		SELECT 1
+		FROM products p
+		INNER JOIN categories c ON c.id = p.category_id
+		WHERE p.id = $1 AND ` + storefrontProductSQL + `
+		LIMIT 1`
 	var marker int
 	err := r.store.QuerierFromContext(ctx).QueryRow(ctx, q, productID).Scan(&marker)
 	if err != nil {

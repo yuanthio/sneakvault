@@ -1,4 +1,7 @@
+import { cache } from "react";
+
 import { catalogFiltersToQuery } from "./filters";
+import { storeCategories } from "./store-categories";
 import type {
   ApiSuccess,
   CatalogFilters,
@@ -22,56 +25,29 @@ function getServerApiBaseUrl(): string {
   );
 }
 
-async function serverGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${getServerApiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.headers ?? {}),
-    },
-    next: { revalidate: 60 },
+// No Next.js data cache: its stale-while-revalidate window would keep serving
+// categories and products after an admin hides them. The backend already caches
+// these reads in Redis and invalidates them on every visibility change.
+function catalogRequest(path: string): Promise<Response> {
+  return fetch(`${getServerApiBaseUrl()}${path}`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
   });
+}
 
+async function serverGet<T>(path: string): Promise<ApiSuccess<T>> {
+  const response = await catalogRequest(path);
   if (!response.ok) {
     throw new Error(`Catalog API ${path} failed with ${response.status}`);
   }
-
-  const body = (await response.json()) as ApiSuccess<T>;
-  return body.data;
+  return (await response.json()) as ApiSuccess<T>;
 }
 
-async function serverGetWithMeta(
-  path: string,
-  init?: RequestInit,
-): Promise<{ data: ProductListItem[]; meta: CatalogMeta }> {
-  const response = await fetch(`${getServerApiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.headers ?? {}),
-    },
-    next: { revalidate: 60 },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Catalog API ${path} failed with ${response.status}`);
-  }
-
-  const body = (await response.json()) as ApiSuccess<ProductListItem[]>;
-  return {
-    data: body.data,
-    meta: body.meta ?? {
-      page: 1,
-      page_size: 20,
-      total_items: body.data.length,
-      total_pages: 1,
-    },
-  };
-}
-
-export async function fetchCategories(): Promise<Category[]> {
-  return serverGet<Category[]>("/categories");
-}
+// Deduplicated per request, since the footer, metadata, and page share one result.
+export const fetchCategories = cache(async (): Promise<Category[]> => {
+  const body = await serverGet<Category[]>("/categories");
+  return storeCategories(body.data);
+});
 
 export async function fetchProducts(filters: CatalogFilters): Promise<ProductPage> {
   const params = new URLSearchParams();
@@ -79,16 +55,25 @@ export async function fetchProducts(filters: CatalogFilters): Promise<ProductPag
   for (const [key, value] of Object.entries(query)) {
     params.set(key, String(value));
   }
-  const result = await serverGetWithMeta(`/products?${params.toString()}`);
-  return { items: result.data, meta: result.meta };
+  const body = await serverGet<ProductListItem[]>(`/products?${params.toString()}`);
+  const items = Array.isArray(body.data) ? body.data : [];
+  const meta: CatalogMeta = body.meta ?? {
+    page: 1,
+    page_size: 20,
+    total_items: items.length,
+    total_pages: 1,
+  };
+  return { items, meta };
 }
 
-export async function fetchProductBySlug(slug: string): Promise<ProductDetail | null> {
-  const response = await fetch(`${getServerApiBaseUrl()}/products/${encodeURIComponent(slug)}`, {
-    headers: { Accept: "application/json" },
-    next: { revalidate: 60 },
-  });
-  if (response.status === 404) {
+export const fetchProductBySlug = cache(async (slug: string): Promise<ProductDetail | null> => {
+  // encodeURIComponent keeps dots, and fetch would resolve them to another API path.
+  if (slug === "." || slug === "..") {
+    return null;
+  }
+  const response = await catalogRequest(`/products/${encodeURIComponent(slug)}`);
+  // 400 only happens for a blank slug, which cannot name a product either.
+  if (response.status === 404 || response.status === 400) {
     return null;
   }
   if (!response.ok) {
@@ -96,4 +81,4 @@ export async function fetchProductBySlug(slug: string): Promise<ProductDetail | 
   }
   const body = (await response.json()) as ApiSuccess<ProductDetail>;
   return body.data;
-}
+});

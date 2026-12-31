@@ -24,6 +24,7 @@ func NewReviewHandler(reviews *service.ReviewService) *ReviewHandler {
 
 // ListPublic godoc
 // @Summary List visible product reviews
+// @Description Returns 404 for inactive products and products in hidden categories.
 // @Tags reviews
 // @Produce json
 // @Param slug path string true "Product slug"
@@ -45,6 +46,7 @@ func (h *ReviewHandler) ListPublic(c *gin.Context) {
 
 // Create godoc
 // @Summary Create a product review
+// @Description Returns 404 for inactive products and products in hidden categories.
 // @Tags reviews
 // @Security BearerAuth
 // @Accept json

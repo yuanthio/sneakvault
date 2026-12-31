@@ -29,6 +29,7 @@ func RegisterAdminRoutes(
 	admin.Use(middleware.JWTAuth(jwtSecret, blacklist, versions), middleware.RequireAdmin())
 	admin.Use(middleware.RateLimit(limiter, "admin-catalog", 60, time.Minute))
 	{
+		admin.GET("/categories", adminHandler.ListCategories)
 		admin.POST("/categories", adminHandler.CreateCategory)
 		admin.PUT("/categories/:id", adminHandler.UpdateCategory)
 		admin.DELETE("/categories/:id", adminHandler.DeleteCategory)

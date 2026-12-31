@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -30,6 +29,10 @@ func TestConcurrentCheckoutHonorsCouponUsageLimit(t *testing.T) {
 	variantID, users := seedCouponQuotaFixture(t, store, workers)
 	couponCode := "RACE" + uuid.NewString()[:8]
 	couponID := uuid.New()
+	cleanupFixture(t, store,
+		fixtureStmt{`DELETE FROM coupon_redemptions WHERE coupon_id = $1`, []any{couponID}},
+		fixtureStmt{`DELETE FROM coupons WHERE id = $1`, []any{couponID}},
+	)
 	if _, err := store.Pool().Exec(ctx, `
 		INSERT INTO coupons (
 			id, code, discount_type, discount_value, min_subtotal, usage_limit, per_user_limit,
@@ -38,12 +41,6 @@ func TestConcurrentCheckoutHonorsCouponUsageLimit(t *testing.T) {
 	`, couponID, couponCode); err != nil {
 		t.Fatalf("seed coupon: %v", err)
 	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM coupon_redemptions WHERE coupon_id = $1`, couponID)
-		_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM coupons WHERE id = $1`, couponID)
-	})
 
 	catalogService := catalogservice.NewCatalogService(
 		catalogrepo.NewCatalogRepository(store),
@@ -123,8 +120,12 @@ func seedCouponQuotaFixture(t *testing.T, store *postgres.Store, workers int) (u
 	productID := uuid.New()
 	suffix := uuid.NewString()[:8]
 	users := make([]couponQuotaUser, 0, workers)
+	cleanupFixture(t, store,
+		fixtureStmt{`DELETE FROM products WHERE id = $1`, []any{productID}},
+		fixtureStmt{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
+	)
 
-	if _, err := store.Pool().Exec(ctx, `INSERT INTO categories (id, name, slug) VALUES ($1, $2, $3)`,
+	if _, err := store.Pool().Exec(ctx, `INSERT INTO categories (id, name, slug, is_storefront) VALUES ($1, $2, $3, TRUE)`,
 		categoryID, "Coupon Race "+suffix, "coupon-race-"+suffix); err != nil {
 		t.Fatalf("seed category: %v", err)
 	}
@@ -143,6 +144,11 @@ func seedCouponQuotaFixture(t *testing.T, store *postgres.Store, workers int) (u
 	for i := 0; i < workers; i++ {
 		userID := uuid.New()
 		addressID := uuid.New()
+		cleanupFixture(t, store,
+			fixtureStmt{`DELETE FROM coupon_redemptions WHERE order_id IN (SELECT id FROM orders WHERE user_id = $1)`, []any{userID}},
+			fixtureStmt{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
+			fixtureStmt{`DELETE FROM users WHERE id = $1`, []any{userID}},
+		)
 		if _, err := store.Pool().Exec(ctx, `
 			INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, 'Coupon Racer', $2, 'x', 'member')
 		`, userID, fmt.Sprintf("coupon-race-%s-%d@example.com", suffix, i)); err != nil {
@@ -156,20 +162,6 @@ func seedCouponQuotaFixture(t *testing.T, store *postgres.Store, workers int) (u
 		}
 		users = append(users, couponQuotaUser{userID: userID, addressID: addressID})
 	}
-
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		for _, user := range users {
-			_, _ = store.Pool().Exec(cleanupCtx, `
-				DELETE FROM coupon_redemptions WHERE order_id IN (SELECT id FROM orders WHERE user_id = $1)
-			`, user.userID)
-			_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM orders WHERE user_id = $1`, user.userID)
-			_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM users WHERE id = $1`, user.userID)
-		}
-		_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM products WHERE id = $1`, productID)
-		_, _ = store.Pool().Exec(cleanupCtx, `DELETE FROM categories WHERE id = $1`, categoryID)
-	})
 
 	return variantID, users
 }

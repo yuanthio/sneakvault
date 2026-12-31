@@ -5,6 +5,23 @@ type UpsertCategoryRequest struct {
 	Name        string `json:"name" binding:"required"`
 	Slug        string `json:"slug"`
 	Description string `json:"description"`
+	// Optional. Defaults to true on create and keeps the stored value on update.
+	IsStorefront *bool `json:"is_storefront"`
+}
+
+// AdminCategoryResponse includes the storefront flag for store management.
+type AdminCategoryResponse struct {
+	CategoryResponse
+	IsStorefront bool `json:"is_storefront"`
+}
+
+// AdminListProductsQuery holds admin list filters from the query string.
+type AdminListProductsQuery struct {
+	Page     int
+	PageSize int
+	Search   string
+	Category string // slug or UUID
+	IsActive *bool
 }
 
 // UpsertProductRequest creates or updates a product.

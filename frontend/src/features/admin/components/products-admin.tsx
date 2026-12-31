@@ -1,15 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { FadeIn } from "@/components/motion/fade-in";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -21,8 +19,8 @@ import {
 import { PageControls } from "@/components/ui/page-controls";
 import { useAuthStore } from "@/features/auth";
 import { getErrorMessage } from "@/lib/errors";
-import { formatIDR } from "@/lib/format";
 
+import { hiddenCategoryIDs } from "../category-label";
 import { deactivateProductConfirm } from "../confirm";
 import {
   useAdminCategoriesQuery,
@@ -32,11 +30,28 @@ import {
   useReactivateProductMutation,
 } from "../hooks";
 import { productDetailPath } from "../list-media";
+import {
+  DEFAULT_ADMIN_PRODUCT_FILTERS,
+  adminProductCountLabel,
+  adminProductPageFallback,
+  adminProductsPagePath,
+  changeAdminProductFilters,
+  hasAdminProductFilters,
+  parseAdminProductFilters,
+  type AdminProductFilters,
+} from "../product-filters";
 import { productSchema, type ProductValues } from "../schemas";
 import { AdminListSkeleton } from "./admin-list-skeleton";
-import { AdminProductThumb } from "./admin-product-thumb";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { ProductFormFields } from "./product-form-fields";
+import { ProductTableFilters } from "./product-table-filters";
+import { ProductsTable } from "./products-table";
+
+// Filters live in the URL so they survive a trip to a product's detail page.
+// The native history API updates them without a server round trip.
+function showFilters(filters: AdminProductFilters) {
+  window.history.replaceState(null, "", adminProductsPagePath(filters));
+}
 
 const emptyProduct: ProductValues = {
   category_id: "",
@@ -51,11 +66,25 @@ const emptyProduct: ProductValues = {
 export function ProductsAdmin() {
   const router = useRouter();
   const accessToken = useAuthStore((state) => state.accessToken);
-  const [page, setPage] = useState(1);
+  const searchParams = useSearchParams();
+  const query = searchParams.toString();
+  const filters = useMemo(() => parseAdminProductFilters(new URLSearchParams(query)), [query]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingDeactivate, setPendingDeactivate] = useState<{ id: string; name: string } | null>(null);
   const categoriesQuery = useAdminCategoriesQuery(Boolean(accessToken));
-  const productsQuery = useAdminProductsQuery(page, Boolean(accessToken));
+  const productsQuery = useAdminProductsQuery(filters, Boolean(accessToken));
+  const hiddenCategories = useMemo(() => hiddenCategoryIDs(categoriesQuery.data), [categoriesQuery.data]);
+  const products = productsQuery.data?.items ?? [];
+  const meta = productsQuery.data?.meta;
+  const fallbackPage = productsQuery.isPlaceholderData
+    ? null
+    : adminProductPageFallback(filters.page, meta?.total_pages);
+
+  useEffect(() => {
+    if (fallbackPage !== null) {
+      showFilters({ ...filters, page: fallbackPage });
+    }
+  }, [fallbackPage, filters]);
   const createMutation = useCreateProductMutation();
   const deactivateMutation = useDeactivateProductMutation();
   const reactivateMutation = useReactivateProductMutation();
@@ -141,75 +170,82 @@ export function ProductsAdmin() {
         </DialogContent>
       </Dialog>
 
-      {productsQuery.isLoading ? <AdminListSkeleton withPhoto /> : null}
-      {productsQuery.isError ? (
-        <p className="text-sm text-destructive" role="alert">
-          {getErrorMessage(productsQuery.error, "Unable to load products")}
-        </p>
-      ) : null}
+      <div className="space-y-4">
+        <ProductTableFilters
+          filters={filters}
+          categories={categoriesQuery.data}
+          onChange={(patch) => showFilters(changeAdminProductFilters(filters, patch))}
+          onClear={() => showFilters(DEFAULT_ADMIN_PRODUCT_FILTERS)}
+        />
 
-      <div className="space-y-3">
-        {productsQuery.data?.items.map((product) => {
-          const detailPath = productDetailPath(product.id);
-          return (
-          <div
-            key={product.id}
-            className="flex flex-col gap-3 border border-border bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <AdminProductThumb src={product.primary_image} alt={product.name} />
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-medium">{product.name}</p>
-                  {!product.is_active ? <Badge variant="secondary">Inactive</Badge> : null}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {product.brand} · {formatIDR(product.base_price)} · stock {product.total_stock}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              {detailPath ? (
-                <Link href={detailPath} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Manage
-                </Link>
-              ) : null}
-              {product.is_active ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPendingDeactivate({ id: product.id, name: product.name })}
-                >
-                  Deactivate
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={reactivateMutation.isPending}
-                  onClick={() =>
-                    reactivateMutation.mutate(product.id, {
-                      onSuccess: () => toast.success("Product reactivated"),
-                      onError: (error) => toast.error(getErrorMessage(error, "Unable to reactivate product")),
-                    })
-                  }
-                >
-                  Reactivate
-                </Button>
-              )}
-            </div>
+        {categoriesQuery.isError ? (
+          <p className="text-sm text-destructive" role="alert">
+            {getErrorMessage(categoriesQuery.error, "Unable to load categories")}
+          </p>
+        ) : null}
+        {productsQuery.isLoading ? <AdminListSkeleton withPhoto /> : null}
+        {productsQuery.isError ? (
+          <div className="flex flex-wrap items-center gap-3" role="alert">
+            <p className="text-sm text-destructive">
+              {getErrorMessage(productsQuery.error, "Unable to load products")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={productsQuery.isFetching}
+              onClick={() => void productsQuery.refetch()}
+            >
+              Try again
+            </Button>
           </div>
-          );
-        })}
+        ) : null}
+
+        {meta ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {adminProductCountLabel(meta.total_items)}
+            {productsQuery.isFetching ? " · updating" : ""}
+          </p>
+        ) : null}
+
+        {products.length > 0 ? (
+          <ProductsTable
+            products={products}
+            hiddenCategories={hiddenCategories}
+            stale={productsQuery.isPlaceholderData}
+            busy={reactivateMutation.isPending || deactivateMutation.isPending}
+            onDeactivate={(product) => setPendingDeactivate({ id: product.id, name: product.name })}
+            onReactivate={(product) =>
+              reactivateMutation.mutate(product.id, {
+                onSuccess: () =>
+                  toast.success(
+                    hiddenCategories.has(product.category_id)
+                      ? "Product reactivated. It stays hidden while its category is hidden."
+                      : "Product reactivated",
+                  ),
+                onError: (error) => toast.error(getErrorMessage(error, "Unable to reactivate product")),
+              })
+            }
+          />
+        ) : null}
+
+        {productsQuery.isSuccess && products.length === 0 && fallbackPage === null ? (
+          <p className="border border-dashed border-border bg-white px-6 py-12 text-center text-sm text-muted-foreground">
+            {hasAdminProductFilters(filters)
+              ? "No products match these filters."
+              : "No products yet. Add your first product to get started."}
+          </p>
+        ) : null}
+
+        {fallbackPage === null ? (
+          <PageControls
+            page={meta?.page ?? filters.page}
+            totalPages={meta?.total_pages ?? 1}
+            disabled={productsQuery.isFetching}
+            onPageChange={(page) => showFilters({ ...filters, page })}
+          />
+        ) : null}
       </div>
-      <PageControls
-        page={productsQuery.data?.meta?.page ?? page}
-        totalPages={productsQuery.data?.meta?.total_pages ?? 1}
-        disabled={productsQuery.isFetching}
-        onPageChange={setPage}
-      />
 
       <ConfirmActionDialog
         open={pendingDeactivate !== null}

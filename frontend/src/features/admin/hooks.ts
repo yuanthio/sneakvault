@@ -1,10 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { catalogKeys } from "@/features/catalog";
-import { listCategories } from "@/features/catalog/api";
 import { notificationKeys } from "@/features/notification";
+import { wishlistKeys } from "@/features/wishlist/hooks";
+import { getErrorCode } from "@/lib/errors";
 
 import {
   createAdminCoupon,
@@ -20,6 +21,7 @@ import {
   getAdminOrder,
   getAdminProduct,
   getAdminReport,
+  listAdminCategories,
   listAdminCoupons,
   listAdminOrders,
   listAdminProducts,
@@ -34,12 +36,13 @@ import {
   updateVariant,
   uploadProductImage,
 } from "./api";
-import type { UpsertCouponPayload, UpsertShippingRatePayload } from "./types";
+import type { AdminCategory, UpsertCategoryPayload, UpsertCouponPayload, UpsertShippingRatePayload } from "./types";
 import type { AdminOrderFilters } from "./order-filters";
+import type { AdminProductFilters } from "./product-filters";
 import type { ReportDateRange } from "./reports";
 
 export const adminKeys = {
-  products: (page: number) => ["admin", "products", page] as const,
+  products: (filters: AdminProductFilters) => ["admin", "products", "list", filters] as const,
   product: (id: string) => ["admin", "products", id] as const,
   orders: (page: number, filters: AdminOrderFilters) => ["admin", "orders", page, filters] as const,
   order: (orderNumber: string) => ["admin", "orders", orderNumber] as const,
@@ -52,22 +55,39 @@ export const adminKeys = {
 
 function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
-  void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+  // Drop idle storefront entries so the next visit uses fresh server data
+  // instead of briefly showing items that were just hidden.
+  for (const queryKey of [catalogKeys.all, wishlistKeys.all]) {
+    queryClient.removeQueries({ queryKey, type: "inactive" });
+    void queryClient.invalidateQueries({ queryKey });
+  }
+}
+
+// Retrying a rejected or throttled request only spends more of the 60/min admin budget.
+function retryAdminCatalog(failureCount: number, error: unknown): boolean {
+  const code = getErrorCode(error);
+  if (code && code !== "internal") {
+    return false;
+  }
+  return failureCount < 1;
 }
 
 export function useAdminCategoriesQuery(enabled: boolean) {
   return useQuery({
     queryKey: adminKeys.categories,
-    queryFn: listCategories,
+    queryFn: listAdminCategories,
     enabled,
+    retry: retryAdminCatalog,
   });
 }
 
-export function useAdminProductsQuery(page: number, enabled: boolean) {
+export function useAdminProductsQuery(filters: AdminProductFilters, enabled: boolean) {
   return useQuery({
-    queryKey: adminKeys.products(page),
-    queryFn: () => listAdminProducts(page),
+    queryKey: adminKeys.products(filters),
+    queryFn: () => listAdminProducts(filters),
     enabled,
+    placeholderData: keepPreviousData,
+    retry: retryAdminCatalog,
   });
 }
 
@@ -145,11 +165,19 @@ export function useCreateCategoryMutation() {
 export function useUpdateCategoryMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { name: string; slug?: string; description?: string } }) =>
-      updateCategory(id, payload),
-    onSuccess: () => {
+    mutationFn: ({ id, payload }: { id: string; payload: UpsertCategoryPayload }) => updateCategory(id, payload),
+    onSuccess: (saved) => {
+      // Apply the saved row now, so reopening the form cannot show the old switch state.
+      queryClient.setQueryData<AdminCategory[]>(adminKeys.categories, (current) =>
+        current?.map((category) => (category.id === saved.id ? saved : category)),
+      );
       void queryClient.invalidateQueries({ queryKey: adminKeys.categories });
       invalidateCatalog(queryClient);
+    },
+    onError: (error) => {
+      if (getErrorCode(error) === "not_found") {
+        void queryClient.invalidateQueries({ queryKey: adminKeys.categories });
+      }
     },
   });
 }

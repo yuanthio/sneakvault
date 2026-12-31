@@ -31,6 +31,10 @@ export type ProductListItem = {
   min_price: number;
   max_price: number;
   total_stock: number;
+  /** Sizes with stock above 0. */
+  available_size_count: number;
+  /** Sizes with 1–3 pairs left. */
+  low_stock_size_count: number;
   primary_image: string;
   created_at: string;
 };

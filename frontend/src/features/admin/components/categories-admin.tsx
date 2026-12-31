@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { FadeIn } from "@/components/motion/fade-in";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,11 +16,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/features/auth";
-import { getErrorMessage } from "@/lib/errors";
+import { getErrorCode, getErrorMessage } from "@/lib/errors";
 
+import {
+  EMPTY_CATEGORY_FORM,
+  categoryDeleteErrorMessage,
+  categoryFieldError,
+  categoryFormValues,
+  categoryPayload,
+  categorySavedMessage,
+  isCategoryHidden,
+} from "../category-form";
 import { deleteCategoryConfirm } from "../confirm";
 import {
   useAdminCategoriesQuery,
@@ -28,10 +36,10 @@ import {
   useUpdateCategoryMutation,
 } from "../hooks";
 import { categorySchema, type CategoryValues } from "../schemas";
+import type { AdminCategory } from "../types";
 import { AdminListSkeleton } from "./admin-list-skeleton";
+import { CategoryFormFields } from "./category-form-fields";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
-
-const emptyCategory: CategoryValues = { name: "", slug: "", description: "" };
 
 export function CategoriesAdmin() {
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -40,37 +48,56 @@ export function CategoriesAdmin() {
   const updateMutation = useUpdateCategoryMutation();
   const deleteMutation = useDeleteCategoryMutation();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // Snapshot from when the form opened, so a background refetch cannot change
+  // what counts as an edited switch.
+  const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const form = useForm<CategoryValues>({
     resolver: zodResolver(categorySchema),
-    defaultValues: emptyCategory,
+    defaultValues: EMPTY_CATEGORY_FORM,
   });
-  const editingCategory = categoriesQuery.data?.find((category) => category.id === editingId);
-  const busy = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
+  const saving = createMutation.isPending || updateMutation.isPending;
+  const busy = saving || deleteMutation.isPending;
 
   const closeDialog = () => {
     setDialogOpen(false);
-    setEditingId(null);
-    form.reset(emptyCategory);
+    setEditing(null);
+    form.reset(EMPTY_CATEGORY_FORM);
     createMutation.reset();
     updateMutation.reset();
   };
 
-  const openCreate = () => {
-    setEditingId(null);
-    form.reset(emptyCategory);
+  const openForm = (category: AdminCategory | null) => {
+    setEditing(category);
+    form.reset(category ? categoryFormValues(category) : EMPTY_CATEGORY_FORM);
     setDialogOpen(true);
   };
 
-  const startEdit = (category: { id: string; name: string; slug: string; description: string }) => {
-    setEditingId(category.id);
-    form.reset({
-      name: category.name,
-      slug: category.slug,
-      description: category.description ?? "",
-    });
-    setDialogOpen(true);
+  const saveCategory = (values: CategoryValues) => {
+    if (busy) {
+      return;
+    }
+    const original = editing;
+    const payload = categoryPayload(values, original);
+    const callbacks = {
+      onSuccess: (saved: AdminCategory) => {
+        toast.success(categorySavedMessage(saved, original));
+        closeDialog();
+      },
+      onError: (error: Error) => {
+        const fieldError = categoryFieldError(getErrorCode(error));
+        if (fieldError) {
+          form.setError(fieldError.field, { message: fieldError.message }, { shouldFocus: true });
+          return;
+        }
+        toast.error(getErrorMessage(error, original ? "Unable to update category" : "Unable to create category"));
+      },
+    };
+    if (original) {
+      updateMutation.mutate({ id: original.id, payload }, callbacks);
+      return;
+    }
+    createMutation.mutate(payload, callbacks);
   };
 
   return (
@@ -80,7 +107,7 @@ export function CategoriesAdmin() {
           <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight">
             Categories
           </h1>
-          <Button type="button" onClick={openCreate}>
+          <Button type="button" onClick={() => openForm(null)}>
             Add category
           </Button>
         </div>
@@ -93,70 +120,27 @@ export function CategoriesAdmin() {
             setDialogOpen(true);
             return;
           }
-          if (createMutation.isPending || updateMutation.isPending) {
+          if (saving) {
             return;
           }
           closeDialog();
         }}
       >
-        <DialogContent className="sm:max-w-lg" showCloseButton={!createMutation.isPending && !updateMutation.isPending}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" showCloseButton={!saving}>
           <DialogHeader>
-            <DialogTitle>{editingCategory ? `Edit ${editingCategory.name}` : "Add category"}</DialogTitle>
+            <DialogTitle>{editing ? `Edit ${editing.name}` : "Add category"}</DialogTitle>
             <DialogDescription>
-              {editingCategory ? "Update the fields below, then save." : "Create a catalog category."}
+              {editing ? "Update the fields below, then save." : "Create a catalog category."}
             </DialogDescription>
           </DialogHeader>
-          <form
-            className="grid gap-4"
-            onSubmit={form.handleSubmit((values) => {
-              if (editingId) {
-                updateMutation.mutate(
-                  { id: editingId, payload: values },
-                  {
-                    onSuccess: () => {
-                      toast.success("Category updated");
-                      closeDialog();
-                    },
-                    onError: (error) => toast.error(getErrorMessage(error, "Unable to update category")),
-                  },
-                );
-                return;
-              }
-              createMutation.mutate(values, {
-                onSuccess: () => {
-                  toast.success("Category created");
-                  closeDialog();
-                },
-                onError: (error) => toast.error(getErrorMessage(error, "Unable to create category")),
-              });
-            })}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="category-name">Name</Label>
-              <Input id="category-name" {...form.register("name")} />
-              {form.formState.errors.name ? (
-                <p className="text-sm text-destructive">{form.formState.errors.name.message}</p>
-              ) : null}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="category-slug">Slug (optional)</Label>
-              <Input id="category-slug" {...form.register("slug")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="category-description">Description</Label>
-              <Input id="category-description" {...form.register("description")} />
-            </div>
+          <form className="grid gap-4" onSubmit={form.handleSubmit(saveCategory)}>
+            <CategoryFormFields form={form} />
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={createMutation.isPending || updateMutation.isPending}
-                onClick={closeDialog}
-              >
+              <Button type="button" variant="outline" disabled={saving} onClick={closeDialog}>
                 Cancel
               </Button>
               <Button type="submit" disabled={busy}>
-                {editingId ? "Save category" : "Add category"}
+                {editing ? "Save category" : "Add category"}
               </Button>
             </DialogFooter>
           </form>
@@ -169,22 +153,41 @@ export function CategoriesAdmin() {
           {getErrorMessage(categoriesQuery.error, "Unable to load categories")}
         </p>
       ) : null}
+      {categoriesQuery.data?.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No categories yet.</p>
+      ) : null}
 
       <div className="space-y-3">
         {categoriesQuery.data?.map((category) => (
-          <div key={category.id} className="flex items-center justify-between border border-border bg-white p-4">
-            <div>
-              <p className="font-medium">{category.name}</p>
-              <p className="text-sm text-muted-foreground">{category.slug}</p>
+          <div
+            key={category.id}
+            className="flex flex-wrap items-center justify-between gap-3 border border-border bg-white p-4"
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium break-words">{category.name}</p>
+                {isCategoryHidden(category) ? (
+                  <Badge variant="secondary">Hidden from storefront</Badge>
+                ) : (
+                  <Badge variant="outline">On storefront</Badge>
+                )}
+              </div>
+              <p className="text-sm break-words text-muted-foreground">{category.slug}</p>
             </div>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => startEdit(category)}>
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={`Edit ${category.name}`}
+                onClick={() => openForm(category)}
+              >
                 Edit
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
+                aria-label={`Delete ${category.name}`}
                 onClick={() => setPendingDelete({ id: category.id, name: category.name })}
               >
                 Delete
@@ -211,11 +214,15 @@ export function CategoriesAdmin() {
             onSuccess: () => {
               toast.success("Category deleted");
               setPendingDelete(null);
-              if (editingId === pendingDelete.id) {
+              if (editing?.id === pendingDelete.id) {
                 closeDialog();
               }
             },
-            onError: (error) => toast.error(getErrorMessage(error, "Unable to delete category")),
+            onError: (error) =>
+              toast.error(
+                categoryDeleteErrorMessage(getErrorCode(error)) ??
+                  getErrorMessage(error, "Unable to delete category"),
+              ),
           });
         }}
       />

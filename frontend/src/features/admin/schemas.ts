@@ -4,11 +4,44 @@ import { unicodeLength } from "@/lib/text-length";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const categorySchema = z.object({
-  name: z.string().trim().min(2, "Name is required").max(80),
-  slug: z.string().trim().max(80).optional().or(z.literal("")),
-  description: z.string().trim().max(255).optional().or(z.literal("")),
-});
+/** Mirrors backend Slugify so an unusable slug is caught next to its input. */
+export function categorySlugify(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+const categoryText = (label: string, max: number) =>
+  z
+    .string()
+    .trim()
+    .refine((value) => unicodeLength(value) <= max, `${label} must be at most ${max} characters`)
+    .refine((value) => !value.includes("\u0000"), `${label} contains invalid characters`);
+
+export const categorySchema = z
+  .object({
+    name: categoryText("Name", 80).refine((value) => unicodeLength(value) >= 2, "Name is required"),
+    slug: categoryText("Slug", 80),
+    description: categoryText("Description", 255),
+    is_storefront: z.boolean(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.slug) {
+      if (!categorySlugify(values.slug)) {
+        ctx.addIssue({ code: "custom", path: ["slug"], message: "Slug needs at least one letter or number" });
+      }
+      return;
+    }
+    if (unicodeLength(values.name) >= 2 && !categorySlugify(values.name)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["slug"],
+        message: "Enter a slug with letters or numbers for this name",
+      });
+    }
+  });
 
 export const productSchema = z.object({
   category_id: z.string().regex(uuidPattern, "Select a category"),

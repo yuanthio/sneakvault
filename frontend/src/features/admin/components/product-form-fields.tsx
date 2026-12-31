@@ -6,13 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+import { hiddenCategoryIDs } from "../category-label";
 import type { ProductValues } from "../schemas";
-import type { Category } from "../types";
+import type { AdminCategory } from "../types";
 import { CategorySelect } from "./category-select";
 
 type ProductFormFieldsProps = {
   form: UseFormReturn<ProductValues>;
-  categories: Category[] | undefined;
+  categories: AdminCategory[] | undefined;
   idPrefix: string;
   showActiveToggle?: boolean;
 };
@@ -31,12 +32,19 @@ export function ProductFormFields({
           control={form.control}
           name="category_id"
           render={({ field }) => (
-            <CategorySelect
-              id={`${idPrefix}-category`}
-              value={field.value}
-              categories={categories}
-              onChange={field.onChange}
-            />
+            <>
+              <CategorySelect
+                id={`${idPrefix}-category`}
+                value={field.value}
+                categories={categories}
+                onChange={field.onChange}
+              />
+              {hiddenCategoryIDs(categories).has(field.value) ? (
+                <p className="text-sm text-muted-foreground">
+                  This category is hidden, so shoppers cannot see or buy this product even when it is active.
+                </p>
+              ) : null}
+            </>
           )}
         />
         {form.formState.errors.category_id ? (

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -26,6 +25,12 @@ func TestOrderListItemsPreferPrimaryPhotoThenSortOrder(t *testing.T) {
 	fallbackVariantID := uuid.New()
 	emptyVariantID := uuid.New()
 	suffix := uuid.NewString()[:8]
+	cleanupFixture(t, store,
+		fixtureStmt{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
+		fixtureStmt{`DELETE FROM products WHERE category_id = $1`, []any{categoryID}},
+		fixtureStmt{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
+		fixtureStmt{`DELETE FROM users WHERE id = $1`, []any{userID}},
+	)
 
 	seed := []struct {
 		sql  string
@@ -82,24 +87,6 @@ func TestOrderListItemsPreferPrimaryPhotoThenSortOrder(t *testing.T) {
 			t.Fatalf("seed: %v\nsql=%s", err, stmt.sql)
 		}
 	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		deletes := []struct {
-			sql  string
-			args []any
-		}{
-			{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
-			{`DELETE FROM products WHERE id = ANY($1::uuid[])`, []any{[]string{primaryProductID.String(), fallbackProductID.String(), emptyProductID.String()}}},
-			{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
-			{`DELETE FROM users WHERE id = $1`, []any{userID}},
-		}
-		for _, stmt := range deletes {
-			if _, err := store.Pool().Exec(cleanupCtx, stmt.sql, stmt.args...); err != nil {
-				t.Errorf("cleanup: %v\nsql=%s", err, stmt.sql)
-			}
-		}
-	})
 
 	first := previewOrder(userID, "SV-PREVIEW-A-"+suffix, []entity.OrderItem{
 		{ProductVariantID: primaryVariantID, ProductNameSnapshot: "Primary Shoe", SizeSnapshot: "42", UnitPrice: 100000, Quantity: 1, Subtotal: 100000},

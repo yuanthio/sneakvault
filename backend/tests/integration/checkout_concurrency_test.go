@@ -64,8 +64,14 @@ func (noopCache) Set(context.Context, string, string, time.Duration) error {
 	return nil
 }
 func (noopCache) Delete(context.Context, ...string) error { return nil }
+func (noopCache) SetIfGeneration(context.Context, string, string, string, string, time.Duration) (bool, error) {
+	return true, nil
+}
+func (noopCache) InvalidateGeneration(context.Context, string, string, time.Duration, ...string) error {
+	return nil
+}
 
-var _ redis.CacheStore = (*noopCache)(nil)
+var _ redis.FencedCacheStore = (*noopCache)(nil)
 
 func TestConcurrentCheckoutAntiOverselling(t *testing.T) {
 	store := openIntegrationStore(t)
@@ -253,40 +259,6 @@ func (r userLookup) FindByID(ctx context.Context, id uuid.UUID) (*memberentity.U
 	return &u, nil
 }
 
-func openIntegrationStore(t *testing.T) *postgres.Store {
-	t.Helper()
-	host := envOr("POSTGRES_HOST", "")
-	if host == "" {
-		t.Skip("POSTGRES_HOST not set; skipping integration test")
-	}
-	user := envOr("POSTGRES_USER", "sneakvault")
-	pass := envOr("POSTGRES_PASSWORD", "sneakvault_secret")
-	db := envOr("POSTGRES_DB", "sneakvault")
-	port := envOr("POSTGRES_PORT", "5432")
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", user, pass, host, port, db)
-
-	migrationsPath := findMigrationsPath(t)
-	if err := postgres.RunMigrations(dsn, migrationsPath); err != nil {
-		if os.Getenv("CI") == "" {
-			t.Skipf("postgres not reachable at %s:%s (%v); run via: docker compose exec -e POSTGRES_HOST=postgres backend go test ./tests/integration/...", host, port, err)
-		}
-		t.Fatalf("migrations: %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	store, err := postgres.New(ctx, dsn)
-	if err != nil {
-		if os.Getenv("CI") == "" {
-			t.Skipf("postgres ping failed (%v); prefer docker compose exec for integration tests", err)
-		}
-		t.Fatalf("postgres: %v", err)
-	}
-	// Keep the pool open until fixture t.Cleanup functions finish.
-	t.Cleanup(store.Close)
-	return store
-}
-
 func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID, addressID, variantID uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
@@ -296,6 +268,13 @@ func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID
 	categoryID := uuid.New()
 	productID := uuid.New()
 	suffix := uuid.NewString()[:8]
+	cleanupFixture(t, store,
+		fixtureStmt{`DELETE FROM product_reviews WHERE user_id = $1`, []any{userID}},
+		fixtureStmt{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
+		fixtureStmt{`DELETE FROM products WHERE id = $1`, []any{productID}},
+		fixtureStmt{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
+		fixtureStmt{`DELETE FROM users WHERE id = $1`, []any{userID}},
+	)
 
 	stmts := []struct {
 		sql  string
@@ -311,7 +290,7 @@ func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID
 			[]any{addressID, userID},
 		},
 		{
-			`INSERT INTO categories (id, name, slug) VALUES ($1, $2, $3)`,
+			`INSERT INTO categories (id, name, slug, is_storefront) VALUES ($1, $2, $3, TRUE)`,
 			[]any{categoryID, "Race Cat " + suffix, "race-cat-" + suffix},
 		},
 		{
@@ -329,25 +308,6 @@ func seedCheckoutFixture(t *testing.T, store *postgres.Store, stock int) (userID
 			t.Fatalf("seed: %v\nsql=%s", err, stmt.sql)
 		}
 	}
-
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		deletes := []struct {
-			sql  string
-			args []any
-		}{
-			{`DELETE FROM orders WHERE user_id = $1`, []any{userID}},
-			{`DELETE FROM products WHERE id = $1`, []any{productID}},
-			{`DELETE FROM categories WHERE id = $1`, []any{categoryID}},
-			{`DELETE FROM users WHERE id = $1`, []any{userID}},
-		}
-		for _, stmt := range deletes {
-			if _, err := store.Pool().Exec(cleanupCtx, stmt.sql, stmt.args...); err != nil {
-				t.Errorf("cleanup fixture: %v\nsql=%s", err, stmt.sql)
-			}
-		}
-	})
 
 	return userID, addressID, variantID
 }

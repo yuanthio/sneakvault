@@ -11,15 +11,12 @@ import (
 	catalogdto "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/dto"
 	catalogrepo "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/repository"
 	catalogservice "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/service"
-	"github.com/yuanthio/sneakvault/backend/internal/platform/config"
-	"github.com/yuanthio/sneakvault/backend/internal/platform/redis"
 )
 
 const catalogCacheHitBudget = 50 * time.Millisecond
 
 func TestCatalogCategoriesCacheHitUnder50ms(t *testing.T) {
-	svc, cleanup := newCatalogServiceWithRedis(t)
-	defer cleanup()
+	svc := newCatalogServiceWithRedis(t)
 	ctx := context.Background()
 
 	if _, err := svc.ListCategories(ctx); err != nil {
@@ -36,8 +33,7 @@ func TestCatalogCategoriesCacheHitUnder50ms(t *testing.T) {
 }
 
 func TestCatalogProductsFirstPageCacheHitUnder50ms(t *testing.T) {
-	svc, cleanup := newCatalogServiceWithRedis(t)
-	defer cleanup()
+	svc := newCatalogServiceWithRedis(t)
 	ctx := context.Background()
 
 	query := catalogdto.ListProductsQuery{Page: 1, PageSize: 20}
@@ -71,33 +67,8 @@ func medianDuration(t *testing.T, samples int, fn func() error) time.Duration {
 	return durs[len(durs)/2]
 }
 
-func newCatalogServiceWithRedis(t *testing.T) (*catalogservice.CatalogService, func()) {
+func newCatalogServiceWithRedis(t *testing.T) *catalogservice.CatalogService {
 	t.Helper()
-	host := envOr("REDIS_HOST", "")
-	if host == "" {
-		t.Skip("REDIS_HOST not set; skipping redis latency test")
-	}
-
-	ctx := context.Background()
 	store := openIntegrationStore(t)
-
-	port := envOr("REDIS_PORT", "6379")
-	rdb, err := redis.New(ctx, config.RedisConfig{
-		Host: host,
-		Port: port,
-		DB:   0,
-		Addr: host + ":" + port,
-	})
-	if err != nil {
-		t.Fatalf("redis: %v", err)
-	}
-
-	svc := catalogservice.NewCatalogService(
-		catalogrepo.NewCatalogRepository(store),
-		rdb,
-		zerolog.Nop(),
-	)
-	return svc, func() {
-		_ = rdb.Close()
-	}
+	return catalogservice.NewCatalogService(catalogrepo.NewCatalogRepository(store), openIsolatedCache(t), zerolog.Nop())
 }

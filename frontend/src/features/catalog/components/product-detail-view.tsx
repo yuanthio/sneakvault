@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { ProductReviewsSection, type ProductReviewsPage } from "@/features/revie
 import { WishlistButton } from "@/features/wishlist";
 import { formatIDR } from "@/lib/format";
 
-import { useProductDetailQuery } from "../hooks";
+import { isCatalogNotFound, useProductDetailQuery } from "../hooks";
 import type { ProductDetail } from "../types";
 import { ProductGallery } from "./product-gallery";
 import { SizePicker } from "./size-picker";
@@ -21,6 +22,12 @@ type ProductDetailViewProps = {
 export function ProductDetailView({ initialProduct, initialReviews }: ProductDetailViewProps) {
   const productQuery = useProductDetailQuery(initialProduct.slug, initialProduct);
   const product = productQuery.data ?? initialProduct;
+
+  // The product was hidden or deactivated after this page rendered. Only a
+  // result from this visit counts, so an older cached 404 cannot hide a restored product.
+  if (productQuery.isFetchedAfterMount && isCatalogNotFound(productQuery.error)) {
+    notFound();
+  }
 
   const priceLabel =
     product.min_price === product.max_price

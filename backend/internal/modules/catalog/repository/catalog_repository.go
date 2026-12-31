@@ -3,8 +3,6 @@ package repository
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,6 +17,7 @@ import (
 // CatalogRepository persists catalog reads, admin writes, and stock mutations.
 type CatalogRepository interface {
 	ListCategories(ctx context.Context) ([]entity.Category, error)
+	ListAdminCategories(ctx context.Context) ([]entity.Category, error)
 	ListProducts(ctx context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error)
 	GetProductBySlug(ctx context.Context, slug string) (*entity.ProductDetail, error)
 	GetVariantByID(ctx context.Context, variantID uuid.UUID) (*entity.ProductVariant, error)
@@ -28,10 +27,12 @@ type CatalogRepository interface {
 
 	GetCategoryByID(ctx context.Context, id uuid.UUID) (*entity.Category, error)
 	CreateCategory(ctx context.Context, category *entity.Category) error
-	UpdateCategory(ctx context.Context, category *entity.Category) error
+	// UpdateCategory keeps the stored storefront flag when isStorefront is nil
+	// and writes the resulting flag back to category.
+	UpdateCategory(ctx context.Context, category *entity.Category, isStorefront *bool) error
 	DeleteCategory(ctx context.Context, id uuid.UUID) error
 
-	ListAdminProducts(ctx context.Context, page, pageSize int) ([]entity.ProductListItem, int64, error)
+	ListAdminProducts(ctx context.Context, query dto.AdminListProductsQuery) ([]entity.ProductListItem, int64, error)
 	GetProductByID(ctx context.Context, id uuid.UUID) (*entity.ProductDetail, error)
 	CreateProduct(ctx context.Context, product *entity.Product) error
 	UpdateProduct(ctx context.Context, product *entity.Product) error
@@ -59,11 +60,14 @@ func NewCatalogRepository(store *postgres.Store) CatalogRepository {
 }
 
 func (r *catalogRepository) ListCategories(ctx context.Context) ([]entity.Category, error) {
-	const q = `
-		SELECT id, name, slug, description, created_at
-		FROM categories
-		ORDER BY name ASC
-	`
+	return r.listCategories(ctx, `SELECT `+categoryColumnsSQL+` FROM categories WHERE is_storefront = TRUE ORDER BY name ASC, id ASC`)
+}
+
+func (r *catalogRepository) ListAdminCategories(ctx context.Context) ([]entity.Category, error) {
+	return r.listCategories(ctx, `SELECT `+categoryColumnsSQL+` FROM categories ORDER BY name ASC, id ASC`)
+}
+
+func (r *catalogRepository) listCategories(ctx context.Context, q string) ([]entity.Category, error) {
 	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, q)
 	if err != nil {
 		return nil, apperrors.Internal("failed to list categories", err)
@@ -73,7 +77,7 @@ func (r *catalogRepository) ListCategories(ctx context.Context) ([]entity.Catego
 	items := make([]entity.Category, 0)
 	for rows.Next() {
 		var item entity.Category
-		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.Description, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.Description, &item.IsStorefront, &item.CreatedAt); err != nil {
 			return nil, apperrors.Internal("failed to scan category", err)
 		}
 		items = append(items, item)
@@ -85,57 +89,37 @@ func (r *catalogRepository) ListCategories(ctx context.Context) ([]entity.Catego
 }
 
 func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProductsQuery) ([]entity.ProductListItem, int64, error) {
-	args := make([]any, 0, 12)
-	where := []string{"p.is_active = TRUE"}
-	argPos := 1
-
-	add := func(clause string, value any) {
-		where = append(where, fmt.Sprintf(clause, argPos))
-		args = append(args, value)
-		argPos++
-	}
-
-	if query.Search != "" {
-		pattern := "%" + strings.ToLower(query.Search) + "%"
-		where = append(where, fmt.Sprintf("(LOWER(p.name) LIKE $%d OR LOWER(p.brand) LIKE $%d)", argPos, argPos))
-		args = append(args, pattern)
-		argPos++
-	}
-	if query.Category != "" {
-		if id, err := uuid.Parse(query.Category); err == nil {
-			add("p.category_id = $%d", id)
-		} else {
-			add("c.slug = $%d", strings.ToLower(query.Category))
-		}
-	}
+	filter := &productFilter{}
+	filter.addStatic(storefrontProductSQL)
+	filter.addSearch(query.Search)
+	filter.addCategory(query.Category)
 	if query.Size != "" {
-		add(`EXISTS (
+		filter.add(`EXISTS (
 			SELECT 1 FROM product_variants pv_size
 			WHERE pv_size.product_id = p.id AND pv_size.size = $%d AND pv_size.stock > 0
 		)`, query.Size)
 	}
 	if query.InStock != nil && *query.InStock {
-		where = append(where, `EXISTS (
+		filter.addStatic(`EXISTS (
 			SELECT 1 FROM product_variants pv_stock
 			WHERE pv_stock.product_id = p.id AND pv_stock.stock > 0
 		)`)
 	}
 	if query.MinPrice != nil {
-		add(`COALESCE((
+		filter.add(`COALESCE((
 			SELECT MIN(COALESCE(pv.price_override, p.base_price))
 			FROM product_variants pv
 			WHERE pv.product_id = p.id
 		), p.base_price) >= $%d`, *query.MinPrice)
 	}
 	if query.MaxPrice != nil {
-		add(`COALESCE((
+		filter.add(`COALESCE((
 			SELECT MIN(COALESCE(pv.price_override, p.base_price))
 			FROM product_variants pv
 			WHERE pv.product_id = p.id
 		), p.base_price) <= $%d`, *query.MaxPrice)
 	}
 
-	whereSQL := strings.Join(where, " AND ")
 	var orderSQL string
 	switch query.Sort {
 	case "price_asc":
@@ -147,103 +131,17 @@ func (r *catalogRepository) ListProducts(ctx context.Context, query dto.ListProd
 	default:
 		return nil, 0, apperrors.Validation("invalid sort value")
 	}
-
-	countSQL := fmt.Sprintf(`
-		SELECT COUNT(*)
-		FROM products p
-		INNER JOIN categories c ON c.id = p.category_id
-		WHERE %s
-	`, whereSQL)
-
-	var total int64
-	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
-		return nil, 0, apperrors.Internal("failed to count products", err)
-	}
-
-	limitPos := argPos
-	offsetPos := argPos + 1
-	listArgs := append(append([]any{}, args...), query.PageSize, (query.Page-1)*query.PageSize)
-
-	listSQL := fmt.Sprintf(`
-		SELECT
-			p.id,
-			p.category_id,
-			c.slug,
-			c.name,
-			p.name,
-			p.slug,
-			p.brand,
-			p.description,
-			p.base_price,
-			COALESCE((
-				SELECT MIN(COALESCE(pv.price_override, p.base_price))
-				FROM product_variants pv WHERE pv.product_id = p.id
-			), p.base_price) AS min_price,
-			COALESCE((
-				SELECT MAX(COALESCE(pv.price_override, p.base_price))
-				FROM product_variants pv WHERE pv.product_id = p.id
-			), p.base_price) AS max_price,
-			COALESCE((
-				SELECT SUM(pv.stock) FROM product_variants pv WHERE pv.product_id = p.id
-			), 0) AS total_stock,
-			COALESCE((
-				SELECT pi.image_url
-				FROM product_images pi
-				WHERE pi.product_id = p.id
-				ORDER BY pi.is_primary DESC, pi.sort_order ASC
-				LIMIT 1
-			), '') AS primary_image,
-			p.created_at
-		FROM products p
-		INNER JOIN categories c ON c.id = p.category_id
-		WHERE %s
-		ORDER BY %s
-		LIMIT $%d OFFSET $%d
-	`, whereSQL, orderSQL, limitPos, offsetPos)
-
-	rows, err := r.store.QuerierFromContext(ctx).Query(ctx, listSQL, listArgs...)
-	if err != nil {
-		return nil, 0, apperrors.Internal("failed to list products", err)
-	}
-	defer rows.Close()
-
-	items := make([]entity.ProductListItem, 0)
-	for rows.Next() {
-		var item entity.ProductListItem
-		if err := rows.Scan(
-			&item.ID,
-			&item.CategoryID,
-			&item.CategorySlug,
-			&item.CategoryName,
-			&item.Name,
-			&item.Slug,
-			&item.Brand,
-			&item.Description,
-			&item.BasePrice,
-			&item.MinPrice,
-			&item.MaxPrice,
-			&item.TotalStock,
-			&item.PrimaryImage,
-			&item.CreatedAt,
-		); err != nil {
-			return nil, 0, apperrors.Internal("failed to scan product list item", err)
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, apperrors.Internal("failed while iterating products", err)
-	}
-	return items, total, nil
+	return r.listProductPage(ctx, filter, orderSQL, query.Page, query.PageSize)
 }
 
 func (r *catalogRepository) GetProductBySlug(ctx context.Context, slug string) (*entity.ProductDetail, error) {
 	const productSQL = `
 		SELECT
 			p.id, p.category_id, p.name, p.slug, p.brand, p.description, p.base_price, p.is_active, p.created_at, p.updated_at,
-			c.id, c.name, c.slug, c.description, c.created_at
+			c.id, c.name, c.slug, c.description, c.is_storefront, c.created_at
 		FROM products p
 		INNER JOIN categories c ON c.id = p.category_id
-		WHERE p.slug = $1 AND p.is_active = TRUE
+		WHERE p.slug = $1 AND ` + storefrontProductSQL + `
 		LIMIT 1
 	`
 	var detail entity.ProductDetail
@@ -262,6 +160,7 @@ func (r *catalogRepository) GetProductBySlug(ctx context.Context, slug string) (
 		&detail.Category.Name,
 		&detail.Category.Slug,
 		&detail.Category.Description,
+		&detail.Category.IsStorefront,
 		&detail.Category.CreatedAt,
 	)
 	if err != nil {
@@ -382,9 +281,10 @@ func (r *catalogRepository) GetVariantSellable(ctx context.Context, variantID uu
 	const q = `
 		SELECT
 			pv.id, pv.product_id, pv.size, pv.sku, pv.price_override, pv.stock, pv.updated_at,
-			p.id, p.name, p.slug, p.brand, p.base_price, p.is_active
+			p.id, p.name, p.slug, p.brand, p.base_price, p.is_active, c.is_storefront
 		FROM product_variants pv
 		INNER JOIN products p ON p.id = pv.product_id
+		INNER JOIN categories c ON c.id = p.category_id
 		WHERE pv.id = $1
 		LIMIT 1
 	`
@@ -407,6 +307,7 @@ func (r *catalogRepository) GetVariantSellable(ctx context.Context, variantID uu
 		&sellable.Brand,
 		&basePrice,
 		&sellable.IsActive,
+		&sellable.IsStorefront,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -426,17 +327,23 @@ func (r *catalogRepository) ReserveStock(ctx context.Context, variantID uuid.UUI
 
 	// Row lock so checkout cannot oversell under concurrent requests.
 	const lockSQL = `
-		SELECT stock
+		SELECT stock, product_id
 		FROM product_variants
 		WHERE id = $1
 		FOR UPDATE
 	`
-	var stock int
-	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, lockSQL, variantID).Scan(&stock); err != nil {
+	var (
+		stock     int
+		productID uuid.UUID
+	)
+	if err := r.store.QuerierFromContext(ctx).QueryRow(ctx, lockSQL, variantID).Scan(&stock, &productID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperrors.NotFound("variant not found")
 		}
 		return apperrors.Internal("failed to lock variant stock", err)
+	}
+	if err := r.lockStorefrontProduct(ctx, productID); err != nil {
+		return err
 	}
 	if stock < quantity {
 		return apperrors.Conflict("insufficient stock for selected size")
@@ -453,6 +360,44 @@ func (r *catalogRepository) ReserveStock(ctx context.Context, variantID uuid.UUI
 	return nil
 }
 
+// lockStorefrontProduct rechecks visibility after the variant lock and holds it until
+// commit, so a product hidden or deactivated mid-checkout cannot be reserved.
+// Rows are locked one at a time, product before category, to read the latest category.
+func (r *catalogRepository) lockStorefrontProduct(ctx context.Context, productID uuid.UUID) error {
+	q := r.store.QuerierFromContext(ctx)
+	unavailable := apperrors.Conflict("product is not available for purchase")
+
+	var (
+		categoryID uuid.UUID
+		isActive   bool
+	)
+	err := q.QueryRow(ctx, `SELECT category_id, is_active FROM products WHERE id = $1 FOR SHARE`, productID).
+		Scan(&categoryID, &isActive)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return unavailable
+	}
+	if err != nil {
+		return apperrors.Internal("failed to lock product", err)
+	}
+	if !isActive {
+		return unavailable
+	}
+
+	var isStorefront bool
+	err = q.QueryRow(ctx, `SELECT is_storefront FROM categories WHERE id = $1 FOR SHARE`, categoryID).Scan(&isStorefront)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return unavailable
+	}
+	if err != nil {
+		return apperrors.Internal("failed to lock category", err)
+	}
+	if !isStorefront {
+		return unavailable
+	}
+	return nil
+}
+
+// ReleaseStock ignores storefront visibility so stock from older orders always comes back.
 func (r *catalogRepository) ReleaseStock(ctx context.Context, variantID uuid.UUID, quantity int) error {
 	if quantity <= 0 {
 		return apperrors.Validation("quantity must be positive")

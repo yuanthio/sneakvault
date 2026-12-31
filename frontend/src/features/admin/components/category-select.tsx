@@ -8,13 +8,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { selectedCategoryLabel } from "../category-label";
-import type { Category } from "../types";
+import { adminCategoryLabel, selectedCategoryLabel } from "../category-label";
+import type { AdminCategory } from "../types";
 
 type CategorySelectProps = {
   id: string;
   value: string;
-  categories: Category[] | undefined;
+  categories: AdminCategory[] | undefined;
   disabled?: boolean;
   onChange: (value: string) => void;
 };
@@ -45,7 +45,7 @@ export function CategorySelect({
       <SelectContent>
         {categories?.map((category) => (
           <SelectItem key={category.id} value={category.id}>
-            {category.name}
+            {adminCategoryLabel(category)}
           </SelectItem>
         ))}
       </SelectContent>

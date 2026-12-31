@@ -24,6 +24,7 @@ func NewShippingHandler(orders *service.OrderService, rates *service.ShippingRat
 
 // Quote godoc
 // @Summary Quote checkout subtotal, coupon discount, shipping, and total
+// @Description Inactive products and products in hidden categories are rejected with 409.
 // @Tags orders
 // @Security BearerAuth
 // @Accept json
@@ -33,6 +34,7 @@ func NewShippingHandler(orders *service.OrderService, rates *service.ShippingRat
 // @Failure 400 {object} map[string]interface{}
 // @Failure 401 {object} map[string]interface{}
 // @Failure 403 {object} map[string]interface{}
+// @Failure 409 {object} map[string]interface{}
 // @Router /checkout/quote [post]
 func (h *ShippingHandler) Quote(c *gin.Context) {
 	userID, err := middleware.UserIDFromContext(c)

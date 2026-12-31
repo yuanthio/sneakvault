@@ -28,6 +28,8 @@ function product(id: string, overrides: Partial<ProductListItem> = {}): ProductL
     min_price: 1000000,
     max_price: 1000000,
     total_stock: 20,
+    available_size_count: 4,
+    low_stock_size_count: 0,
     primary_image: `https://images.unsplash.com/photo-${id}`,
     created_at: "2026-12-23T00:00:00Z",
     ...overrides,
@@ -92,23 +94,23 @@ describe("splitLandingProducts", () => {
   });
 
   it("keeps sold-out products out of the in-stock rail", () => {
-    const soldOut = products(8, { total_stock: 0 });
+    const soldOut = products(8, { total_stock: 0, available_size_count: 0 });
     const available = product("9");
-    const { newest, inStock } = splitLandingProducts(soldOut, [product("x", { total_stock: 0 }), available]);
+    const { newest, inStock } = splitLandingProducts(soldOut, [product("x", { total_stock: 0, available_size_count: 0 }), available]);
     expect(newest).toHaveLength(8);
     expect(ids(inStock)).toEqual(["9"]);
   });
 
-  it("drops duplicates and products from test categories", () => {
-    const leftover = product("t", { category_slug: "test", category_name: "test" });
-    const pool = [leftover, product("1"), product("1"), product("2")];
+  it("drops duplicates and keeps products from any category the backend returns", () => {
+    const shown = product("t", { category_slug: "test", category_name: "test" });
+    const pool = [shown, product("1"), product("1"), product("2")];
     const { newest, inStock } = splitLandingProducts(pool, pool);
-    expect(ids(newest)).toEqual(["1"]);
+    expect(ids(newest)).toEqual(["t", "1"]);
     expect(ids(inStock)).toEqual(["2"]);
   });
 
-  it("trusts the newest copy when cached stock disagrees", () => {
-    const newestPool = [product("1"), product("2", { total_stock: 0 })];
+  it("trusts the newest copy when stock disagrees", () => {
+    const newestPool = [product("1"), product("2", { total_stock: 0, available_size_count: 0 })];
     const { inStock } = splitLandingProducts(newestPool, [product("2", { total_stock: 5 })]);
     expect(inStock).toEqual([]);
   });
@@ -136,20 +138,20 @@ describe("landing hero", () => {
   it("prefers an in-stock product with a photo", () => {
     const hero = pickLandingHero([
       product("1", { primary_image: "" }),
-      product("2", { total_stock: 0 }),
+      product("2", { total_stock: 0, available_size_count: 0 }),
       product("3"),
     ]);
     expect(hero?.product.id).toBe("3");
   });
 
   it("falls back to a sold-out photo, then to no hero", () => {
-    expect(pickLandingHero([product("1", { total_stock: 0 })])?.product.id).toBe("1");
+    expect(pickLandingHero([product("1", { total_stock: 0, available_size_count: 0 })])?.product.id).toBe("1");
     expect(pickLandingHero([product("1", { primary_image: "" })])).toBeNull();
   });
 });
 
 describe("buildLandingContent", () => {
-  it("filters categories and keeps the hero out of the carousel", () => {
+  it("keeps every returned category and keeps the hero out of the carousel", () => {
     const pool = products(20);
     const content = buildLandingContent({
       categories: [
@@ -159,7 +161,7 @@ describe("buildLandingContent", () => {
       newest: pool,
       inStock: pool,
     });
-    expect(content.categories.map((category) => category.slug)).toEqual(["running"]);
+    expect(content.categories.map((category) => category.slug)).toEqual(["running", "test"]);
     expect(content.hero?.product.id).toBe("1");
     expect(content.carousel).toHaveLength(LANDING_RAIL_SIZE);
     expect(ids(content.carousel)).not.toContain("1");

@@ -22,8 +22,12 @@ type ProductListItemResponse struct {
 	MinPrice     int64  `json:"min_price"`
 	MaxPrice     int64  `json:"max_price"`
 	TotalStock   int    `json:"total_stock"`
-	PrimaryImage string `json:"primary_image"`
-	CreatedAt    string `json:"created_at"`
+	// Number of sizes with stock greater than 0.
+	AvailableSizeCount int `json:"available_size_count"`
+	// Number of sizes with stock between 1 and 3.
+	LowStockSizeCount int    `json:"low_stock_size_count"`
+	PrimaryImage      string `json:"primary_image"`
+	CreatedAt         string `json:"created_at"`
 }
 
 // ProductImageResponse is a gallery image payload.

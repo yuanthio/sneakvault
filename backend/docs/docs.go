@@ -260,12 +260,65 @@ const docTemplate = `{
             }
         },
         "/admin/categories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Includes categories hidden from the storefront. Each category carries is_storefront.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List all footwear categories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminCategoryResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "description": "is_storefront is optional and defaults to true.",
                 "consumes": [
                     "application/json"
                 ],
@@ -291,8 +344,19 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminCategoryResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -326,6 +390,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "is_storefront is optional and keeps its stored value when omitted. Changing it invalidates the catalog cache.",
                 "consumes": [
                     "application/json"
                 ],
@@ -358,8 +423,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminCategoryResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -872,7 +948,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Each product includes description, primary image, and active flag.",
+                "description": "Includes products in hidden categories. Each product includes description, primary image, active flag, total_stock, available_size_count, and low_stock_size_count.",
                 "produces": [
                     "application/json"
                 ],
@@ -892,11 +968,57 @@ const docTemplate = `{
                         "description": "Page size",
                         "name": "page_size",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search name or brand (max 100 characters)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Category slug or UUID",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Filter by active flag; omit for all",
+                        "name": "is_active",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminProductListItem"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2161,6 +2283,7 @@ const docTemplate = `{
         },
         "/categories": {
             "get": {
+                "description": "Only storefront categories are returned.",
                 "produces": [
                     "application/json"
                 ],
@@ -2186,6 +2309,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Inactive products and products in hidden categories are rejected with 409.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2246,6 +2370,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Inactive products and products in hidden categories are rejected with 409.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2291,6 +2416,13 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2848,7 +2980,7 @@ const docTemplate = `{
         },
         "/products": {
             "get": {
-                "description": "Each product includes description and the current primary image.",
+                "description": "Only active products in storefront categories are listed and counted. Each product includes description, the current primary image, total_stock, available_size_count (sizes with stock \u003e 0), and low_stock_size_count (sizes with stock 1-3).",
                 "produces": [
                     "application/json"
                 ],
@@ -2871,7 +3003,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Search name or brand",
+                        "description": "Search name or brand (max 100 characters)",
                         "name": "q",
                         "in": "query"
                     },
@@ -2916,6 +3048,27 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Body"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.ProductListItemResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
@@ -2925,6 +3078,7 @@ const docTemplate = `{
         },
         "/products/{slug}": {
             "get": {
+                "description": "Returns 404 for inactive products and products in hidden categories.",
                 "produces": [
                     "application/json"
                 ],
@@ -2961,6 +3115,7 @@ const docTemplate = `{
         },
         "/products/{slug}/reviews": {
             "get": {
+                "description": "Returns 404 for inactive products and products in hidden categories.",
                 "produces": [
                     "application/json"
                 ],
@@ -3071,6 +3226,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns 404 for inactive products and products in hidden categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3318,6 +3474,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Inactive products and products in hidden categories are omitted.",
                 "produces": [
                     "application/json"
                 ],
@@ -3348,6 +3505,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns 404 for inactive products and products in hidden categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3458,6 +3616,139 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminCategoryResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_storefront": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.AdminProductListItem": {
+            "type": "object",
+            "properties": {
+                "available_size_count": {
+                    "description": "Number of sizes with stock greater than 0.",
+                    "type": "integer"
+                },
+                "base_price": {
+                    "type": "integer"
+                },
+                "brand": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "category_name": {
+                    "type": "string"
+                },
+                "category_slug": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "low_stock_size_count": {
+                    "description": "Number of sizes with stock between 1 and 3.",
+                    "type": "integer"
+                },
+                "max_price": {
+                    "type": "integer"
+                },
+                "min_price": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "primary_image": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "total_stock": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.ProductListItemResponse": {
+            "type": "object",
+            "properties": {
+                "available_size_count": {
+                    "description": "Number of sizes with stock greater than 0.",
+                    "type": "integer"
+                },
+                "base_price": {
+                    "type": "integer"
+                },
+                "brand": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "category_name": {
+                    "type": "string"
+                },
+                "category_slug": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "low_stock_size_count": {
+                    "description": "Number of sizes with stock between 1 and 3.",
+                    "type": "integer"
+                },
+                "max_price": {
+                    "type": "integer"
+                },
+                "min_price": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "primary_image": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "total_stock": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_yuanthio_sneakvault_backend_internal_modules_catalog_dto.UpsertCategoryRequest": {
             "type": "object",
             "required": [
@@ -3466,6 +3757,10 @@ const docTemplate = `{
             "properties": {
                 "description": {
                     "type": "string"
+                },
+                "is_storefront": {
+                    "description": "Optional. Defaults to true on create and keeps the stored value on update.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -3939,6 +4234,35 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "github_com_yuanthio_sneakvault_backend_internal_shared_response.Body": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "meta": {
+                    "$ref": "#/definitions/github_com_yuanthio_sneakvault_backend_internal_shared_response.Meta"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_yuanthio_sneakvault_backend_internal_shared_response.Meta": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total_items": {
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "type": "integer"
+                }
+            }
         }
     },
     "securityDefinitions": {
@@ -3952,7 +4276,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "0.19.0",
+	Version:          "0.20.0",
 	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},

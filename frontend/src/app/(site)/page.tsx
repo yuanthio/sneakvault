@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
+
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 import {
   DEFAULT_CATALOG_FILTERS,
@@ -26,6 +29,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     redirect(catalogRedirect);
   }
 
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <HomeContent />
+    </Suspense>
+  );
+}
+
+async function HomeContent() {
   const [categories, newest, inStock] = await Promise.all([
     fetchCategories(),
     fetchProducts({ ...DEFAULT_CATALOG_FILTERS, pageSize: LANDING_FETCH_SIZE, sort: "newest" }),

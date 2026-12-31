@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import {
   CatalogExplorer,
   fetchCategories,
   fetchProducts,
+  findCategoryBySlug,
   parseCatalogFilters,
+  type CatalogFilters,
+  type Category,
 } from "@/features/catalog";
 
 type CategoryPageProps = {
@@ -15,8 +20,7 @@ type CategoryPageProps = {
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const categories = await fetchCategories();
-  const category = categories.find((item) => item.slug === slug);
+  const category = findCategoryBySlug(await fetchCategories(), slug);
   if (!category) {
     return { title: "Category · SneakVault" };
   }
@@ -30,7 +34,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const { slug } = await params;
   const query = await searchParams;
   const categories = await fetchCategories();
-  const category = categories.find((item) => item.slug === slug);
+  const category = findCategoryBySlug(categories, slug);
+  // Checked before the Suspense boundary starts streaming, so a hidden or
+  // unknown category gets a real HTTP 404.
   if (!category) {
     notFound();
   }
@@ -39,6 +45,23 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     ...parseCatalogFilters(query),
     category: category.slug,
   };
+
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <CategoryCatalog category={category} categories={categories} filters={filters} />
+    </Suspense>
+  );
+}
+
+async function CategoryCatalog({
+  category,
+  categories,
+  filters,
+}: {
+  category: Category;
+  categories: Category[];
+  filters: CatalogFilters;
+}) {
   const products = await fetchProducts(filters);
 
   return (
