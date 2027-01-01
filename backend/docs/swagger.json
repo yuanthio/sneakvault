@@ -1,10 +1,10 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, and order preview photos).",
+        "description": "Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, order preview photos, and order status email).",
         "title": "SneakVault API",
         "contact": {},
-        "version": "0.21.0"
+        "version": "0.22.0"
     },
     "basePath": "/api/v1",
     "paths": {
@@ -2854,7 +2854,7 @@
                 "tags": [
                     "orders"
                 ],
-                "summary": "Get member order detail and reconcile a pending Midtrans payment",
+                "summary": "Get member order detail, reconcile a pending payment, and report email confirmation state",
                 "parameters": [
                     {
                         "type": "string",

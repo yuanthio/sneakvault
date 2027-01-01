@@ -6,7 +6,9 @@ import {
   closedUnpaidOrderNotice,
   fulfillmentActionLabel,
   isClosedUnpaidStatus,
+  isOrderEmailStatus,
   isPendingPaymentRefresh,
+  memberOrderEmailNotice,
   memberOrderActions,
   nextFulfillmentStatus,
   orderStatusBadgeVariant,
@@ -110,6 +112,34 @@ describe("reconciled pending order display", () => {
       canCancel: true,
       showClosedUnpaidNotice: false,
     });
+  });
+});
+
+describe("memberOrderEmailNotice", () => {
+  it("explains account email confirmations without claiming inbox delivery", () => {
+    expect(memberOrderEmailNotice("PENDING")).toMatch(/account email/);
+    expect(memberOrderEmailNotice("PAID", "sent")).toMatch(/was sent to your account email/);
+    expect(memberOrderEmailNotice("SHIPPED", "sent")).toMatch(/tracking number/);
+    expect(memberOrderEmailNotice("DELIVERED", "pending")).toMatch(/waiting to be sent/);
+    expect(memberOrderEmailNotice("CANCELLED", "unconfirmed")).toMatch(/may already have been sent/);
+    expect(memberOrderEmailNotice("EXPIRED", "none")).toMatch(/was not recorded/);
+    expect(memberOrderEmailNotice("FAILED", "none")).toMatch(/was not recorded/);
+  });
+
+  it("does not claim a confirmation was sent when the send state is missing or unfinished", () => {
+    expect(memberOrderEmailNotice("PAID")).not.toMatch(/was sent|has been sent|already sent/i);
+    expect(memberOrderEmailNotice("PAID", "pending")).not.toMatch(/was sent|has been sent/i);
+    expect(memberOrderEmailNotice("SHIPPED", "none")).not.toMatch(/was sent|has been sent/i);
+    expect(memberOrderEmailNotice("DELIVERED", "unconfirmed")).not.toMatch(/delivered to your inbox/i);
+  });
+
+  it("keeps processing on in-app notifications and ignores unknown statuses", () => {
+    expect(isOrderEmailStatus("PROCESSING")).toBe(false);
+    expect(memberOrderEmailNotice("PROCESSING", "sent")).toMatch(/stay in notifications/);
+    expect(memberOrderEmailNotice("PROCESSING", "sent")).toMatch(/payment confirmation was sent/);
+    expect(memberOrderEmailNotice("PROCESSING", "none")).toMatch(/was not recorded/);
+    expect(memberOrderEmailNotice("PROCESSING")).not.toMatch(/tracking number/);
+    expect(memberOrderEmailNotice("UNKNOWN", "sent")).toBeNull();
   });
 });
 

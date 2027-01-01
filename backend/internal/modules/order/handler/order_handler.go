@@ -83,7 +83,7 @@ func (h *OrderHandler) List(c *gin.Context) {
 }
 
 // Get godoc
-// @Summary Get member order detail and reconcile a pending Midtrans payment
+// @Summary Get member order detail, reconcile a pending payment, and report email confirmation state
 // @Tags orders
 // @Security BearerAuth
 // @Produce json

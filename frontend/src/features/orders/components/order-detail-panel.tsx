@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { FadeIn } from "@/components/motion/fade-in";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import {
   closedUnpaidOrderNotice,
   isPendingPaymentRefresh,
   memberOrderActions,
+  memberOrderEmailNotice,
   paymentStatusSyncMessage,
 } from "../status";
 import { OrderFulfillmentInfo } from "./order-fulfillment-info";
@@ -59,6 +60,34 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
     ? memberOrderActions(orderQuery.data, { isFetching: orderQuery.isFetching })
     : null;
   const closedNotice = orderQuery.data ? closedUnpaidOrderNotice(orderQuery.data.status) : null;
+  const emailNotice = orderQuery.data
+    ? memberOrderEmailNotice(orderQuery.data.status, orderQuery.data.email_confirmation?.state)
+    : null;
+  const pendingEmailRefreshKey = useRef<string | null>(null);
+  const refetchOrder = orderQuery.refetch;
+
+  useEffect(() => {
+    const status = orderQuery.data?.status;
+    const confirmationState = orderQuery.data?.email_confirmation?.state;
+    if (!status || confirmationState !== "pending") {
+      return;
+    }
+    const refreshKey = `${orderNumber}:${status}`;
+    if (pendingEmailRefreshKey.current === refreshKey) {
+      return;
+    }
+    // GET starts an async retry. One follow-up read shows the send result without polling.
+    const timer = window.setTimeout(() => {
+      pendingEmailRefreshKey.current = refreshKey;
+      void refetchOrder();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [
+    orderNumber,
+    refetchOrder,
+    orderQuery.data?.email_confirmation?.state,
+    orderQuery.data?.status,
+  ]);
 
   const onContinuePay = async () => {
     const order = orderQuery.data;
@@ -177,6 +206,9 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
           ) : null}
           {closedNotice ? (
             <p className="text-sm text-muted-foreground">{closedNotice}</p>
+          ) : null}
+          {emailNotice ? (
+            <p className="text-sm text-muted-foreground">{emailNotice}</p>
           ) : null}
 
           <section className="space-y-3">

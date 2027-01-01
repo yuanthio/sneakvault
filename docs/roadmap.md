@@ -604,16 +604,16 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Konfirmasi bayar dan nomor resi sampai ke email akun, memakai SMTP yang sudah ada. Kerjakan backend dulu, lalu frontend.
 
 ### 22A — Backend (`backend/internal/platform/mail` dan `order`)
-- [ ] Kirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
-- [ ] Email `SHIPPED` memuat nomor resi.
-- [ ] Kegagalan kirim dicatat di log tanpa secret, token, atau isi tautan.
-- [ ] Pengiriman email tidak mengubah status order atau stok.
-- [ ] Unit test pemicu status, isi email, dan kegagalan SMTP.
+- [x] Kirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
+- [x] Email `SHIPPED` memuat nomor resi.
+- [x] Kegagalan kirim dicatat di log tanpa secret, token, atau isi tautan.
+- [x] Pengiriman email tidak mengubah status order atau stok.
+- [x] Unit test pemicu status, isi email, dan kegagalan SMTP.
 
 ### 22B — Frontend (`frontend/src`)
-- [ ] Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun.
-- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
-- [ ] Verifikasi di browser: detail order setelah bayar dan setelah dikirim.
+- [x] Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Verifikasi di browser: detail order setelah bayar dan setelah dikirim.
 
 **Catatan Fase 22:** notifikasi in-app Fase 12 tetap ada. Email memakai Gmail SMTP yang sudah dipakai pemulihan password, tanpa layanan berbayar. Jangan mulai 22B sebelum 22A hijau. Jangan mulai Fase 23 sebelum 22B selesai.
 

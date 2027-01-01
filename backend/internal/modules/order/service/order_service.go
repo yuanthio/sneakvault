@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	couponcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/contracts"
 	memberentity "github.com/yuanthio/sneakvault/backend/internal/modules/member/entity"
 	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
+	ordercontracts "github.com/yuanthio/sneakvault/backend/internal/modules/order/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/dto"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
@@ -53,25 +55,39 @@ const defaultLowStockThreshold = catalogcontracts.LowStockThreshold
 
 const notificationWriteTimeout = 3 * time.Second
 
+const orderEmailTimeout = 12 * time.Second
+
 // OrderService orchestrates atomic checkout: lock stock, persist PENDING order, create Snap.
 type OrderService struct {
-	orders    repository.OrderRepository
-	addresses AddressReader
-	users     UserReader
-	variants  catalogcontracts.VariantReader
-	stock     catalogcontracts.StockReserver
-	inventory catalogcontracts.InventoryReader
-	payments  SnapPayment
-	rates     ShippingRateReader
-	coupons   couponcontracts.CheckoutCoupon
-	notifier  notificationcontracts.OrderStatusNotifier
-	tx        postgres.TransactionManager
-	log       zerolog.Logger
+	orders      repository.OrderRepository
+	addresses   AddressReader
+	users       UserReader
+	variants    catalogcontracts.VariantReader
+	stock       catalogcontracts.StockReserver
+	inventory   catalogcontracts.InventoryReader
+	payments    SnapPayment
+	rates       ShippingRateReader
+	coupons     couponcontracts.CheckoutCoupon
+	notifier    notificationcontracts.OrderStatusNotifier
+	orderMailer ordercontracts.OrderStatusEmailer
+	tx          postgres.TransactionManager
+	log         zerolog.Logger
+	mailWG      sync.WaitGroup
 }
 
 // SetNotifier attaches the in-app notification writer used after order status commits.
 func (s *OrderService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
 	s.notifier = notifier
+}
+
+// SetOrderMailer attaches the account email sender used after order status commits.
+func (s *OrderService) SetOrderMailer(mailer ordercontracts.OrderStatusEmailer) {
+	s.orderMailer = mailer
+}
+
+// WaitOrderMail blocks until in-flight order emails finish. Tests use it after a status change.
+func (s *OrderService) WaitOrderMail() {
+	s.mailWG.Wait()
 }
 
 // SetCoupons attaches the checkout coupon pricer and redemption store.
@@ -104,11 +120,72 @@ func (s *OrderService) notifyOrderStatus(ctx context.Context, order *entity.Orde
 
 // recoverOrderNotification recreates a missed notification when the member reads the order.
 // PENDING is skipped because that status is not notifiable.
+// Historical reads do not create a new order email; only an unsent delivery row is retried.
 func (s *OrderService) recoverOrderNotification(ctx context.Context, order *entity.Order) {
 	if order == nil || order.Status == entity.StatusPending {
 		return
 	}
 	s.notifyOrderStatus(ctx, order)
+}
+
+func (s *OrderService) recordOrderEmailIntent(ctx context.Context, order *entity.Order) error {
+	if s.orderMailer == nil || order == nil || !entity.IsOrderEmailStatus(order.Status) {
+		return nil
+	}
+	return s.orderMailer.RecordOrderEmailIntent(ctx, order.ID, order.UserID, string(order.Status))
+}
+
+// notifyOrderEmail sends the account email after the order status is committed.
+// PROCESSING is ignored. A mail failure is logged and never undoes the order change.
+func (s *OrderService) notifyOrderEmail(ctx context.Context, order *entity.Order) {
+	if s.orderMailer == nil || order == nil || !entity.IsOrderEmailStatus(order.Status) {
+		return
+	}
+	if err := s.recordOrderEmailIntent(ctx, order); err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Str("status", string(order.Status)).
+			Msg("failed to record order status email")
+	}
+	change := ordercontracts.OrderStatusEmailChange{
+		OrderNumber:    order.OrderNumber,
+		Status:         string(order.Status),
+		TrackingNumber: order.TrackingNumber,
+	}
+	s.mailWG.Add(1)
+	go func() {
+		defer s.mailWG.Done()
+		mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orderEmailTimeout)
+		defer cancel()
+		if err := s.orderMailer.NotifyOrderEmail(mailCtx, change); err != nil {
+			s.log.Error().
+				Err(err).
+				Str("order_number", change.OrderNumber).
+				Str("status", change.Status).
+				Msg("failed to send order status email")
+		}
+	}()
+}
+
+// retryUnsentOrderEmail retries a recorded delivery that never started SMTP.
+func (s *OrderService) retryUnsentOrderEmail(ctx context.Context, order *entity.Order) {
+	if s.orderMailer == nil || order == nil || order.OrderNumber == "" {
+		return
+	}
+	orderNumber := order.OrderNumber
+	s.mailWG.Add(1)
+	go func() {
+		defer s.mailWG.Done()
+		mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orderEmailTimeout)
+		defer cancel()
+		if err := s.orderMailer.RetryUnsentOrderEmails(mailCtx, orderNumber); err != nil {
+			s.log.Error().
+				Err(err).
+				Str("order_number", orderNumber).
+				Msg("failed to retry order status email")
+		}
+	}()
 }
 
 func NewOrderService(
@@ -270,6 +347,9 @@ func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber
 			return apperrors.Forbidden("order does not belong to the authenticated member")
 		}
 		if order.Status == entity.StatusCancelled {
+			if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+				return err
+			}
 			cancelled = order
 			return nil
 		}
@@ -301,6 +381,9 @@ func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber
 			return err
 		}
 		order.Status = entity.StatusCancelled
+		if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+			return err
+		}
 		cancelled = order
 		return nil
 	})
@@ -310,8 +393,10 @@ func (s *OrderService) Cancel(ctx context.Context, userID uuid.UUID, orderNumber
 
 	// Also runs for an already-cancelled order so a missed notification can be recorded.
 	s.notifyOrderStatus(ctx, cancelled)
+	s.notifyOrderEmail(ctx, cancelled)
 	s.log.Info().Str("order_number", cancelled.OrderNumber).Msg("pending order cancelled by member")
 	detail := dto.ToOrderDetail(*cancelled)
+	s.attachEmailConfirmation(ctx, cancelled, &detail)
 	return &detail, nil
 }
 
@@ -341,6 +426,9 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 
 		// Repeating the current fulfillment status is a no-op that can recover a missed notification.
 		if order.Status == requested && order.IsFulfillment() {
+			if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+				return err
+			}
 			updated = order
 			alreadyApplied = true
 			return nil
@@ -370,6 +458,9 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 		if shippedAt != nil {
 			order.ShippedAt = shippedAt
 		}
+		if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+			return err
+		}
 		updated = order
 		return nil
 	})
@@ -378,6 +469,7 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 	}
 
 	s.notifyOrderStatus(ctx, updated)
+	s.notifyOrderEmail(ctx, updated)
 	if alreadyApplied {
 		s.log.Info().
 			Str("order_number", updated.OrderNumber).
@@ -410,8 +502,29 @@ func (s *OrderService) Get(ctx context.Context, userID uuid.UUID, orderNumber st
 		order = s.reconcilePendingOrder(ctx, order)
 	}
 	s.recoverOrderNotification(ctx, order)
+	s.retryUnsentOrderEmail(ctx, order)
 	detail := dto.ToOrderDetail(*order)
+	s.attachEmailConfirmation(ctx, order, &detail)
 	return &detail, nil
+}
+
+// attachEmailConfirmation adds the owner-only send state. A lookup failure leaves the order readable.
+func (s *OrderService) attachEmailConfirmation(ctx context.Context, order *entity.Order, detail *dto.OrderDetail) {
+	if s.orderMailer == nil || order == nil || detail == nil {
+		return
+	}
+	confirmation, err := s.orderMailer.DescribeOrderEmail(ctx, order.ID, string(order.Status))
+	if err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Msg("failed to read order email confirmation")
+		return
+	}
+	if confirmation.State == "" {
+		return
+	}
+	detail.EmailConfirmation = &dto.EmailConfirmation{State: confirmation.State}
 }
 
 // reconcilePendingOrder asks Midtrans for the official status of a PENDING order.
@@ -607,7 +720,13 @@ func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.O
 		if err := s.orders.UpdateStatus(txCtx, locked.ID, entity.StatusFailed); err != nil {
 			return err
 		}
+		locked.Status = entity.StatusFailed
+		if err := s.recordOrderEmailIntent(txCtx, locked); err != nil {
+			return err
+		}
 		order.Status = entity.StatusFailed
+		order.ID = locked.ID
+		order.UserID = locked.UserID
 		return nil
 	})
 	if err != nil {
@@ -615,6 +734,7 @@ func (s *OrderService) compensateFailedSnap(ctx context.Context, order *entity.O
 	}
 	if order.Status == entity.StatusFailed {
 		s.notifyOrderStatus(ctx, order)
+		s.notifyOrderEmail(ctx, order)
 	}
 	return nil
 }

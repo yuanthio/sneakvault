@@ -50,8 +50,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.21.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, and order preview photos).
+// @version 0.22.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, order preview photos, and order status email).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -119,6 +119,15 @@ func main() {
 	notificationHTTPHandler := notificationhandler.NewNotificationHandler(notificationService)
 
 	orderRepository := orderrepo.NewOrderRepository(pg)
+	orderEmailRepository := orderrepo.NewOrderEmailRepository(pg)
+	orderEmailService := orderservice.NewOrderStatusEmailService(
+		orderRepository,
+		userRepo,
+		orderEmailRepository,
+		mailer,
+		cfg.App.FrontendURL,
+		log,
+	)
 	shippingRateRepository := orderrepo.NewShippingRateRepository(pg)
 	couponRepository := couponrepo.NewCouponRepository(pg)
 	couponService := couponservice.NewCouponService(couponRepository)
@@ -133,6 +142,7 @@ func main() {
 		log,
 	)
 	paymentService.SetNotifier(notificationService)
+	paymentService.SetOrderMailer(orderEmailService)
 	paymentService.SetLocker(rdb)
 	paymentService.SetCoupons(couponService)
 	orderService := orderservice.NewOrderService(
@@ -148,6 +158,7 @@ func main() {
 		log,
 	)
 	orderService.SetNotifier(notificationService)
+	orderService.SetOrderMailer(orderEmailService)
 	orderService.SetCoupons(couponService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
 	shippingRateService := orderservice.NewShippingRateService(shippingRateRepository, pg)
@@ -288,7 +299,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.21.0-phase21",
+			"version": "0.22.0-phase22",
 			"checks":  checks,
 		}
 		if !healthy {

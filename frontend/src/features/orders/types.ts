@@ -45,9 +45,16 @@ export type ShippingAddress = {
   postal_code: string;
 };
 
+export type OrderEmailConfirmationState = "none" | "pending" | "sent" | "unconfirmed";
+
+export type OrderEmailConfirmation = {
+  state: OrderEmailConfirmationState | string;
+};
+
 export type OrderDetail = {
   order_number: string;
   status: string;
+  email_confirmation?: OrderEmailConfirmation;
   items_subtotal: number;
   shipping_fee: number;
   discount_amount: number;

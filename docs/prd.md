@@ -227,12 +227,15 @@
 - Halaman produk dan katalog memakai Open Graph dan canonical URL. Canonical memakai origin dari `NEXT_PUBLIC_SITE_URL` dan tidak memuat query filter.
 
 ### 4.16 Email Transaksi Pesanan (Fase 22)
-- Backend mengirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`.
+- Backend mengirim email saat order menjadi `PAID`, `CANCELLED`, `EXPIRED`, `FAILED`, `SHIPPED`, dan `DELIVERED`. Status `PROCESSING` tetap hanya notifikasi in-app.
 - Email `SHIPPED` memuat nomor resi.
-- Email memakai Gmail SMTP yang sudah dipakai pemulihan password.
+- Email memakai Gmail SMTP yang sudah dipakai pemulihan password dan dikirim ke email akun, setelah transaksi status order commit.
+- Setiap status hanya dikirim paling banyak sekali. Webhook atau pembacaan ulang tidak mengirim email status yang sama lagi.
+- Niat kirim dicatat bersama perubahan status. Kiriman ditandai dimulai saat isi pesan mulai dikirim ke SMTP. Crash sebelum titik itu boleh dicoba lagi.
+- Jika SMTP gagal atau menolak pesan sebelum pesan diterima, kiriman boleh dicoba lagi. Jika hasil SMTP tidak pasti, status itu tidak dikirim ulang.
 - Kegagalan kirim dicatat di log tanpa secret, token, atau isi tautan.
 - Pengiriman email tidak mengubah status order atau stok.
-- Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun.
+- Detail order member menjelaskan bahwa konfirmasi juga dikirim ke email akun, dan menampilkan status kirim yang sebenarnya: sudah dikirim, masih menunggu, hasil tidak pasti, atau tidak tercatat pada order lama. Halaman itu tidak mengklaim email sudah sampai jika kiriman belum diterima SMTP.
 - Mulai Fase 25, template email transaksi memakai bahasa Indonesia.
 
 ### 4.17 Retur, Tukar Ukuran, dan Refund (Fase 23)
@@ -388,6 +391,7 @@
 - **`wishlist_items`**: `id`, `user_id` (FK), `product_id` (FK), `created_at` (unique per member + product).
 - **`notifications`**: `id`, `user_id` (FK), `type`, `title`, `body`, `order_number` (nullable), `read_at` (nullable), `created_at`.
 - **`password_reset_tokens`**: `id`, `user_id` (FK), `token_hash` (unique), `expires_at`, `used_at` (nullable), `created_at`.
+- **`order_status_emails`** (Fase 22): `id`, `order_id` (FK), `user_id` (FK), `status` (`PAID` | `CANCELLED` | `EXPIRED` | `FAILED` | `SHIPPED` | `DELIVERED`), `claimed_at` (nullable), `send_started_at` (nullable), `sent_at` (nullable), `created_at`. Unik per order + status.
 - **`product_reviews`**: `id`, `user_id` (FK), `product_id` (FK), `order_id` (FK), `rating` (1–5), `comment`, `is_hidden`, `created_at`, `updated_at` (unique per member + product).
 - **`shipping_rates`**: `id`, `city` (unique, case-insensitive), `fee`, `is_default`, `created_at`, `updated_at`. Hanya satu baris `is_default = true`.
 - **`coupons`**: `id`, `code` (unique), `discount_type` (`PERCENT` | `FIXED`), `discount_value`, `min_subtotal`, `max_discount` (nullable), `usage_limit` (nullable), `per_user_limit`, `starts_at`, `ends_at`, `is_active`, `created_at`, `updated_at`.

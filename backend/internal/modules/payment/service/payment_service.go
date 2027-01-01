@@ -15,6 +15,7 @@ import (
 	catalogcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/catalog/contracts"
 	couponcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/coupon/contracts"
 	notificationcontracts "github.com/yuanthio/sneakvault/backend/internal/modules/notification/contracts"
+	ordercontracts "github.com/yuanthio/sneakvault/backend/internal/modules/order/contracts"
 	"github.com/yuanthio/sneakvault/backend/internal/modules/order/entity"
 	orderrepo "github.com/yuanthio/sneakvault/backend/internal/modules/order/repository"
 	paymentdto "github.com/yuanthio/sneakvault/backend/internal/modules/payment/dto"
@@ -24,6 +25,8 @@ import (
 )
 
 const notificationWriteTimeout = 3 * time.Second
+
+const orderEmailTimeout = 12 * time.Second
 
 // snapPaymentWindow is the default Midtrans Snap checkout lifetime when no charge expiry exists yet.
 const snapPaymentWindow = 24 * time.Hour
@@ -42,15 +45,17 @@ type ReconcileLocker interface {
 
 // PaymentService exposes Midtrans Snap creation and webhook reconciliation.
 type PaymentService struct {
-	gateway  midtrans.PaymentGateway
-	verifier midtrans.SignatureVerifier
-	orders   orderrepo.OrderRepository
-	stock    catalogcontracts.StockReserver
-	coupons  couponcontracts.CouponRestorer
-	notifier notificationcontracts.OrderStatusNotifier
-	locker   ReconcileLocker
-	tx       postgres.TransactionManager
-	log      zerolog.Logger
+	gateway     midtrans.PaymentGateway
+	verifier    midtrans.SignatureVerifier
+	orders      orderrepo.OrderRepository
+	stock       catalogcontracts.StockReserver
+	coupons     couponcontracts.CouponRestorer
+	notifier    notificationcontracts.OrderStatusNotifier
+	orderMailer ordercontracts.OrderStatusEmailer
+	locker      ReconcileLocker
+	tx          postgres.TransactionManager
+	log         zerolog.Logger
+	mailWG      sync.WaitGroup
 
 	reconcileMu     sync.Mutex
 	reconcileCursor orderrepo.PendingReconcileCursor
@@ -59,6 +64,16 @@ type PaymentService struct {
 // SetNotifier attaches the in-app notification writer used after payment status commits.
 func (s *PaymentService) SetNotifier(notifier notificationcontracts.OrderStatusNotifier) {
 	s.notifier = notifier
+}
+
+// SetOrderMailer attaches the account email sender used after payment status commits.
+func (s *PaymentService) SetOrderMailer(mailer ordercontracts.OrderStatusEmailer) {
+	s.orderMailer = mailer
+}
+
+// WaitOrderMail blocks until in-flight order emails finish. Tests use it after a webhook.
+func (s *PaymentService) WaitOrderMail() {
+	s.mailWG.Wait()
 }
 
 // SetLocker attaches the Redis lock used by the periodic reconciliation job.
@@ -92,6 +107,46 @@ func (s *PaymentService) notifyOrderStatus(ctx context.Context, order *entity.Or
 			Str("status", string(order.Status)).
 			Msg("failed to record order status notification")
 	}
+}
+
+func (s *PaymentService) recordOrderEmailIntent(ctx context.Context, order *entity.Order) error {
+	if s.orderMailer == nil || order == nil || !entity.IsOrderEmailStatus(order.Status) {
+		return nil
+	}
+	return s.orderMailer.RecordOrderEmailIntent(ctx, order.ID, order.UserID, string(order.Status))
+}
+
+// notifyOrderEmail sends the account email after the payment status is committed.
+// A mail failure is logged and never fails the Midtrans webhook.
+func (s *PaymentService) notifyOrderEmail(ctx context.Context, order *entity.Order) {
+	if s.orderMailer == nil || order == nil || !entity.IsOrderEmailStatus(order.Status) {
+		return
+	}
+	if err := s.recordOrderEmailIntent(ctx, order); err != nil {
+		s.log.Error().
+			Err(err).
+			Str("order_number", order.OrderNumber).
+			Str("status", string(order.Status)).
+			Msg("failed to record order status email")
+	}
+	change := ordercontracts.OrderStatusEmailChange{
+		OrderNumber:    order.OrderNumber,
+		Status:         string(order.Status),
+		TrackingNumber: order.TrackingNumber,
+	}
+	s.mailWG.Add(1)
+	go func() {
+		defer s.mailWG.Done()
+		mailCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orderEmailTimeout)
+		defer cancel()
+		if err := s.orderMailer.NotifyOrderEmail(mailCtx, change); err != nil {
+			s.log.Error().
+				Err(err).
+				Str("order_number", change.OrderNumber).
+				Str("status", change.Status).
+				Msg("failed to send order status email")
+		}
+	}()
 }
 
 func NewPaymentService(
@@ -205,6 +260,9 @@ func (s *PaymentService) applyPaymentTransition(ctx context.Context, change paym
 		// Idempotent: already at the same state. Still notify so a notification
 		// that failed after the first commit can be recorded on retry.
 		if order.Status == target {
+			if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+				return err
+			}
 			changed = order
 			return nil
 		}
@@ -259,6 +317,9 @@ func (s *PaymentService) applyPaymentTransition(ctx context.Context, change paym
 			return err
 		}
 		order.Status = target
+		if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
+			return err
+		}
 		changed = order
 		return nil
 	})
@@ -266,6 +327,7 @@ func (s *PaymentService) applyPaymentTransition(ctx context.Context, change paym
 		return err
 	}
 	s.notifyOrderStatus(ctx, changed)
+	s.notifyOrderEmail(ctx, changed)
 	return nil
 }
 

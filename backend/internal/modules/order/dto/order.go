@@ -55,6 +55,11 @@ type OrderSummary struct {
 	CanCancel      bool       `json:"can_cancel"`
 }
 
+// EmailConfirmation is the member-facing send state for an order status email.
+type EmailConfirmation struct {
+	State string `json:"state"`
+}
+
 // OrderDetail is returned by GET /orders/:order_number.
 type OrderDetail struct {
 	OrderNumber             string                         `json:"order_number"`
@@ -76,6 +81,7 @@ type OrderDetail struct {
 	TrackingNumber          string                         `json:"tracking_number,omitempty"`
 	CanContinuePay          bool                           `json:"can_continue_pay"`
 	CanCancel               bool                           `json:"can_cancel"`
+	EmailConfirmation       *EmailConfirmation             `json:"email_confirmation,omitempty"`
 }
 
 func ToOrderSummary(order entity.Order) OrderSummary {
