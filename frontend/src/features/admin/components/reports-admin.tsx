@@ -17,6 +17,7 @@ import {
   displayedLineSubtotal,
   productLineSubtotalMatches,
   reportListIsCapped,
+  reportNetRevenueMatches,
   reportRevenueMatches,
   validateReportRange,
   type ReportDateRange,
@@ -41,6 +42,7 @@ export function ReportsAdmin() {
   }, []);
   const report = reportQuery.data;
   const moneyMatches = report ? reportRevenueMatches(report) : false;
+  const netMatches = report ? reportNetRevenueMatches(report) : false;
   const shownLineSubtotal = report ? displayedLineSubtotal(report.top_products) : 0;
   const productListCapped = report ? reportListIsCapped(report.top_products.length) : false;
   const sizeListCapped = report ? reportListIsCapped(report.sold_out_sizes.length) : false;
@@ -127,6 +129,11 @@ export function ReportsAdmin() {
           Displayed product line amounts do not match the product subtotal.
         </p>
       ) : null}
+      {report && !netMatches ? (
+        <p className="text-sm text-destructive">
+          Net revenue does not match revenue minus refunds. The figures below are not reconciled.
+        </p>
+      ) : null}
 
       {report ? (
         <>
@@ -136,12 +143,15 @@ export function ReportsAdmin() {
         <ReportCard label="Product subtotal" value={formatIDR(report.items_subtotal)} />
         <ReportCard label="Coupon discount" value={formatIDR(report.discount_amount)} />
         <ReportCard label="Shipping" value={formatIDR(report.shipping_fee)} />
+        <ReportCard label="Refunds" value={formatIDR(report.refund_amount)} />
+        <ReportCard label="Net revenue" value={formatIDR(report.net_revenue)} />
       </div>
 
       {moneyMatches ? (
         <p className="text-sm text-muted-foreground">
-          Revenue equals product subtotal minus coupon discount plus shipping. Pending, cancelled,
-          expired, and failed orders are excluded.
+          Revenue stays the gross amount: product subtotal minus coupon discount plus shipping.
+          Refunds count succeeded returns in this range. Net revenue is revenue minus refunds and can
+          be negative. Pending, cancelled, expired, and failed orders are excluded.
         </p>
       ) : null}
 

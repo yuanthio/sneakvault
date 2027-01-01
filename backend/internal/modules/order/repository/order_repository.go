@@ -22,7 +22,7 @@ type OrderRepository interface {
 	UpdateSnapDetails(ctx context.Context, orderID uuid.UUID, snapToken, snapRedirectURL string) error
 	UpdateStatus(ctx context.Context, orderID uuid.UUID, status entity.Status) error
 	UpdatePaymentOutcome(ctx context.Context, orderID uuid.UUID, status entity.Status, paymentType string, paidAt *time.Time) error
-	UpdateFulfillment(ctx context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error
+	UpdateFulfillment(ctx context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt, deliveredAt *time.Time) error
 	GetByID(ctx context.Context, orderID uuid.UUID) (*entity.Order, error)
 	GetByOrderNumber(ctx context.Context, orderNumber string) (*entity.Order, error)
 	GetByOrderNumberForUpdate(ctx context.Context, orderNumber string) (*entity.Order, error)
@@ -57,7 +57,7 @@ const orderSelectColumns = `
 	id, order_number, user_id, shipping_address_snapshot, items_subtotal, shipping_fee,
 	discount_amount, COALESCE(coupon_code, ''), total_amount, status,
 	COALESCE(snap_token, ''), COALESCE(snap_redirect_url, ''), COALESCE(payment_type, ''),
-	paid_at, created_at, updated_at, COALESCE(tracking_number, ''), shipped_at
+	paid_at, created_at, updated_at, COALESCE(tracking_number, ''), shipped_at, delivered_at
 `
 
 type orderRepository struct {
@@ -218,17 +218,18 @@ func (r *orderRepository) UpdateFulfillment(
 	orderID uuid.UUID,
 	status entity.Status,
 	trackingNumber string,
-	shippedAt *time.Time,
+	shippedAt, deliveredAt *time.Time,
 ) error {
 	const q = `
 		UPDATE orders
 		SET status = $2,
 			tracking_number = NULLIF($3, ''),
 			shipped_at = COALESCE($4, shipped_at),
+			delivered_at = COALESCE($5, delivered_at),
 			updated_at = NOW()
 		WHERE id = $1
 	`
-	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, string(status), trackingNumber, shippedAt)
+	tag, err := r.store.QuerierFromContext(ctx).Exec(ctx, q, orderID, string(status), trackingNumber, shippedAt, deliveredAt)
 	if err != nil {
 		return apperrors.Internal("failed to update order fulfillment", err)
 	}
@@ -451,6 +452,7 @@ func (r *orderRepository) scanOrderPage(ctx context.Context, query string, args 
 			&order.UpdatedAt,
 			&order.TrackingNumber,
 			&order.ShippedAt,
+			&order.DeliveredAt,
 		); err != nil {
 			return nil, apperrors.Internal("failed to scan order", err)
 		}
@@ -497,6 +499,7 @@ func (r *orderRepository) getOne(ctx context.Context, query string, arg any) (*e
 		&order.UpdatedAt,
 		&order.TrackingNumber,
 		&order.ShippedAt,
+		&order.DeliveredAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

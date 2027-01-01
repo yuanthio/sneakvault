@@ -23,6 +23,13 @@ func (s *OrderService) Report(ctx context.Context, query dto.AdminReportQuery) (
 	if err != nil {
 		return nil, err
 	}
+	refundAmount := sales.RefundAmount
+	if s.returns != nil {
+		refundAmount, err = s.returns.SumSucceededRefunds(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	report := &dto.AdminReport{
 		StartDate:      startDate,
@@ -32,6 +39,8 @@ func (s *OrderService) Report(ctx context.Context, query dto.AdminReportQuery) (
 		DiscountAmount: sales.DiscountAmount,
 		ShippingFee:    sales.ShippingFee,
 		PaidOrderCount: sales.PaidOrderCount,
+		RefundAmount:   refundAmount,
+		NetRevenue:     sales.Revenue - refundAmount,
 		TopProducts:    make([]dto.ReportProductSale, 0, len(sales.TopProducts)),
 		SoldOutSizes:   make([]dto.ReportSoldOutSize, 0, len(sales.SoldOutSizes)),
 	}

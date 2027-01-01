@@ -8,6 +8,7 @@ type AdminReportQuery struct {
 
 // AdminReport is returned by GET /admin/reports.
 // Revenue is the sum of paid total_amount values and equals ItemsSubtotal - DiscountAmount + ShippingFee.
+// RefundAmount is succeeded refunds whose refunded_at falls in the window. NetRevenue is Revenue - RefundAmount.
 type AdminReport struct {
 	StartDate      string              `json:"start_date"`
 	EndDate        string              `json:"end_date"`
@@ -16,6 +17,8 @@ type AdminReport struct {
 	DiscountAmount int64               `json:"discount_amount"`
 	ShippingFee    int64               `json:"shipping_fee"`
 	PaidOrderCount int64               `json:"paid_order_count"`
+	RefundAmount   int64               `json:"refund_amount"`
+	NetRevenue     int64               `json:"net_revenue"`
 	TopProducts    []ReportProductSale `json:"top_products"`
 	SoldOutSizes   []ReportSoldOutSize `json:"sold_out_sizes"`
 }

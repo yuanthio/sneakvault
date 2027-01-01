@@ -114,7 +114,7 @@ func (r *memoryOrderRepo) UpdatePaymentOutcome(_ context.Context, orderID uuid.U
 	return nil
 }
 
-func (r *memoryOrderRepo) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error {
+func (r *memoryOrderRepo) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt, deliveredAt *time.Time) error {
 	order, ok := r.orders[orderID]
 	if !ok {
 		return apperrors.NotFound("order not found")
@@ -123,6 +123,9 @@ func (r *memoryOrderRepo) UpdateFulfillment(_ context.Context, orderID uuid.UUID
 	order.TrackingNumber = trackingNumber
 	if shippedAt != nil {
 		order.ShippedAt = shippedAt
+	}
+	if deliveredAt != nil && order.DeliveredAt == nil {
+		order.DeliveredAt = deliveredAt
 	}
 	return nil
 }

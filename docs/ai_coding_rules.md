@@ -205,7 +205,7 @@ Bagian ini memuat batasan yang wajib dijaga. Aturan bertanda Fase 20–35 baru b
 - Stok dan refund hanya diproses saat barang diterima. Jika stok pengganti kurang, seluruh langkah penerimaan dibatalkan.
 - Nominal refund dihitung backend dari snapshot order setelah diskon kupon, tanpa ongkir.
 - Periksa dokumentasi refund Midtrans terbaru sebelum 23A. Selalu kirim `amount`, karena Midtrans me-refund seluruh transaksi jika `amount` kosong.
-- Panggil Midtrans di luar transaksi database dengan `refund_key` yang stabil. Selama hasilnya tidak pasti, cek statusnya dan jangan alihkan ke refund manual.
+- Panggil Midtrans di luar transaksi database dengan `refund_key` yang stabil. Selama hasilnya tidak pasti, cek statusnya dan jangan alihkan ke refund manual. Penolakan Refund API baru menjadi `FAILED` setelah status Midtrans memastikan `refund_key` belum diterima. Pengecekan status yang gagal tidak boleh dianggap refund belum ada, dan tidak boleh memicu panggilan Refund API atau `refund_key` baru.
 - Webhook refund hanya memicu pengecekan status ke Midtrans dan tidak boleh diproses sebagai pembayaran baru.
 
 ### 5.13 Checkout tamu (Fase 24)

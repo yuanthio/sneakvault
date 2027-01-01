@@ -50,6 +50,7 @@ type OrderSummary struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	PaidAt         *time.Time `json:"paid_at,omitempty"`
 	ShippedAt      *time.Time `json:"shipped_at,omitempty"`
+	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
 	TrackingNumber string     `json:"tracking_number,omitempty"`
 	CanContinuePay bool       `json:"can_continue_pay"`
 	CanCancel      bool       `json:"can_cancel"`
@@ -78,6 +79,7 @@ type OrderDetail struct {
 	UpdatedAt               time.Time                      `json:"updated_at"`
 	PaidAt                  *time.Time                     `json:"paid_at,omitempty"`
 	ShippedAt               *time.Time                     `json:"shipped_at,omitempty"`
+	DeliveredAt             *time.Time                     `json:"delivered_at,omitempty"`
 	TrackingNumber          string                         `json:"tracking_number,omitempty"`
 	CanContinuePay          bool                           `json:"can_continue_pay"`
 	CanCancel               bool                           `json:"can_cancel"`
@@ -95,6 +97,7 @@ func ToOrderSummary(order entity.Order) OrderSummary {
 		CreatedAt:      order.CreatedAt,
 		PaidAt:         order.PaidAt,
 		ShippedAt:      order.ShippedAt,
+		DeliveredAt:    order.DeliveredAt,
 		TrackingNumber: order.TrackingNumber,
 		CanContinuePay: order.Status == entity.StatusPending && order.SnapToken != "",
 		CanCancel:      order.Status == entity.StatusPending,
@@ -127,6 +130,7 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 	items := make([]CheckoutItemResponse, 0, len(order.Items))
 	for _, item := range order.Items {
 		items = append(items, CheckoutItemResponse{
+			ID:                  item.ID,
 			ProductVariantID:    item.ProductVariantID,
 			ProductID:           item.ProductID,
 			ProductSlug:         item.ProductSlug,
@@ -154,6 +158,7 @@ func ToOrderDetail(order entity.Order) OrderDetail {
 		UpdatedAt:               order.UpdatedAt,
 		PaidAt:                  order.PaidAt,
 		ShippedAt:               order.ShippedAt,
+		DeliveredAt:             order.DeliveredAt,
 		TrackingNumber:          order.TrackingNumber,
 		CanContinuePay:          order.Status == entity.StatusPending && order.SnapToken != "",
 		CanCancel:               order.Status == entity.StatusPending,

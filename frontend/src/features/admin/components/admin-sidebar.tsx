@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowUUpLeft,
   ChartBar,
   ChatTeardropText,
   Package,
@@ -23,6 +24,7 @@ const NAV_ICONS = {
   "/admin/categories": Tag,
   "/admin/products": Package,
   "/admin/orders": Receipt,
+  "/admin/returns": ArrowUUpLeft,
   "/admin/shipping": Truck,
   "/admin/coupons": Ticket,
   "/admin/reviews": ChatTeardropText,

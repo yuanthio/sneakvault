@@ -22,6 +22,7 @@ export {
 } from "./routes";
 export { catalogKeys, useBrandsQuery, useCategoriesQuery, useProductDetailQuery, useProductsQuery } from "./hooks";
 export { fetchBrands, fetchCategories, fetchProductBySlug, fetchProducts } from "./server";
+export { getProductBySlug } from "./api";
 export { resolveBrandFilter } from "./brands";
 export { findCategoryBySlug } from "./store-categories";
 export type {

@@ -27,6 +27,7 @@ import {
 } from "../status";
 import { OrderFulfillmentInfo } from "./order-fulfillment-info";
 import { OrderMoneySummary } from "./order-money-summary";
+import { OrderReturnPanel } from "./order-return-panel";
 import { OrderStatusBadge } from "./order-status-badge";
 
 type OrderDetailPanelProps = {
@@ -216,7 +217,7 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
             <ul className="divide-y divide-border/70 rounded-xl border border-border/80">
               {orderQuery.data.items.map((item) => (
                 <li
-                  key={`${item.product_variant_id}-${item.size}`}
+                  key={item.id || `${item.product_variant_id}-${item.size}`}
                   className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                 >
                   <div>
@@ -249,6 +250,14 @@ export function OrderDetailPanel({ orderNumber }: OrderDetailPanelProps) {
             trackingNumber={orderQuery.data.tracking_number}
             shippedAt={orderQuery.data.shipped_at}
           />
+
+          {orderQuery.data.status === "DELIVERED" ? (
+            <OrderReturnPanel
+              orderNumber={orderQuery.data.order_number}
+              deliveredAt={orderQuery.data.delivered_at}
+              items={orderQuery.data.items}
+            />
+          ) : null}
 
           {orderQuery.data.status === "DELIVERED" ? (
             <OrderReviewSection orderNumber={orderQuery.data.order_number} items={orderQuery.data.items} />

@@ -7,6 +7,7 @@ import {
   parseReportDate,
   productLineSubtotalMatches,
   reportListIsCapped,
+  reportNetRevenueMatches,
   reportRevenueMatches,
   storeCalendarDate,
   validateReportRange,
@@ -81,6 +82,30 @@ describe("report money helpers", () => {
         items_subtotal: 23_983_000,
         discount_amount: 349_600,
         shipping_fee: 65_000,
+      }),
+    ).toBe(false);
+  });
+
+  it("matches net revenue to gross revenue minus succeeded refunds", () => {
+    expect(
+      reportNetRevenueMatches({
+        revenue: 23_698_400,
+        refund_amount: 100_000,
+        net_revenue: 23_598_400,
+      }),
+    ).toBe(true);
+    expect(
+      reportNetRevenueMatches({
+        revenue: 100_000,
+        refund_amount: 150_000,
+        net_revenue: -50_000,
+      }),
+    ).toBe(true);
+    expect(
+      reportNetRevenueMatches({
+        revenue: 100_000,
+        refund_amount: 10_000,
+        net_revenue: 100_000,
       }),
     ).toBe(false);
   });

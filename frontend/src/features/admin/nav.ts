@@ -8,6 +8,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/orders", label: "Orders" },
+  { href: "/admin/returns", label: "Returns" },
   { href: "/admin/shipping", label: "Shipping" },
   { href: "/admin/coupons", label: "Coupons" },
   { href: "/admin/reviews", label: "Reviews" },
@@ -39,6 +40,9 @@ export function getAdminPageTitle(pathname: string): string {
   }
   if (pathname === "/admin/orders") {
     return "Orders";
+  }
+  if (pathname === "/admin/returns" || pathname.startsWith("/admin/returns/")) {
+    return "Returns";
   }
   if (pathname === "/admin/shipping" || pathname.startsWith("/admin/shipping/")) {
     return "Shipping";

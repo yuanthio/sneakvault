@@ -32,6 +32,7 @@ func TestAdminReportsRejectGuestAndMember(t *testing.T) {
 		v1,
 		NewOrderHandler(svc),
 		NewShippingHandler(svc, nil),
+		NewReturnHandler(nil),
 		allowLimiter{},
 		secret,
 		openBlacklist{},
@@ -98,7 +99,7 @@ func (reportMemoryOrders) UpdateStatus(context.Context, uuid.UUID, entity.Status
 func (reportMemoryOrders) UpdatePaymentOutcome(context.Context, uuid.UUID, entity.Status, string, *time.Time) error {
 	return nil
 }
-func (reportMemoryOrders) UpdateFulfillment(context.Context, uuid.UUID, entity.Status, string, *time.Time) error {
+func (reportMemoryOrders) UpdateFulfillment(context.Context, uuid.UUID, entity.Status, string, *time.Time, *time.Time) error {
 	return nil
 }
 func (reportMemoryOrders) GetByID(context.Context, uuid.UUID) (*entity.Order, error) {

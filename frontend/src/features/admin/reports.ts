@@ -85,6 +85,14 @@ export function reportRevenueMatches(report: {
   return report.revenue === report.items_subtotal - report.discount_amount + report.shipping_fee;
 }
 
+export function reportNetRevenueMatches(report: {
+  revenue: number;
+  refund_amount: number;
+  net_revenue: number;
+}): boolean {
+  return report.net_revenue === report.revenue - report.refund_amount;
+}
+
 export function displayedLineSubtotal(products: Array<{ line_subtotal: number }>): number {
   return products.reduce((sum, product) => sum + product.line_subtotal, 0);
 }

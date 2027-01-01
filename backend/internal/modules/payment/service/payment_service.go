@@ -43,6 +43,12 @@ type ReconcileLocker interface {
 	Unlock(ctx context.Context, key, token string) error
 }
 
+// RefundNotificationHandler confirms refunds after a signed Midtrans refund webhook.
+// Refund webhooks must not be applied as a new payment.
+type RefundNotificationHandler interface {
+	HandleRefundNotification(ctx context.Context, orderNumber, grossAmount string) error
+}
+
 // PaymentService exposes Midtrans Snap creation and webhook reconciliation.
 type PaymentService struct {
 	gateway     midtrans.PaymentGateway
@@ -53,6 +59,7 @@ type PaymentService struct {
 	notifier    notificationcontracts.OrderStatusNotifier
 	orderMailer ordercontracts.OrderStatusEmailer
 	locker      ReconcileLocker
+	refunds     RefundNotificationHandler
 	tx          postgres.TransactionManager
 	log         zerolog.Logger
 	mailWG      sync.WaitGroup
@@ -79,6 +86,11 @@ func (s *PaymentService) WaitOrderMail() {
 // SetLocker attaches the Redis lock used by the periodic reconciliation job.
 func (s *PaymentService) SetLocker(locker ReconcileLocker) {
 	s.locker = locker
+}
+
+// SetRefundNotifications attaches the return workflow that confirms refund webhooks.
+func (s *PaymentService) SetRefundNotifications(handler RefundNotificationHandler) {
+	s.refunds = handler
 }
 
 // SetCoupons attaches coupon usage restoration for cancelled, expired, or failed orders.
@@ -204,6 +216,18 @@ func (s *PaymentService) HandleMidtransNotification(ctx context.Context, note pa
 	if !s.verifier.VerifySignature(note.OrderID, note.StatusCode, note.GrossAmount, note.SignatureKey) {
 		s.log.Warn().Str("order_id", note.OrderID).Msg("midtrans webhook signature rejected")
 		return apperrors.Unauthorized("invalid midtrans signature")
+	}
+
+	status := strings.ToLower(strings.TrimSpace(note.TransactionStatus))
+	if status == "refund" || status == "partial_refund" {
+		// Refund details are outside signature_key, so confirm them with a Midtrans status check.
+		// Never treat this notification as a new payment or a stock change.
+		if s.refunds == nil {
+			s.log.Error().Str("order_id", note.OrderID).Msg("refund webhook received before refund handler was configured")
+			return apperrors.Internal("refund handler is not configured", nil)
+		}
+		s.log.Info().Str("order_id", note.OrderID).Str("transaction_status", status).Msg("midtrans refund webhook accepted")
+		return s.refunds.HandleRefundNotification(ctx, note.OrderID, note.GrossAmount)
 	}
 
 	return s.applyPaymentTransition(ctx, paymentTransition{

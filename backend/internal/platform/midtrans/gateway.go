@@ -85,6 +85,7 @@ type Gateway struct {
 	signatureSecretKey string
 	production         bool
 	snapStatusBaseURL  string
+	apiBaseURL         string
 	httpClient         *http.Client
 }
 

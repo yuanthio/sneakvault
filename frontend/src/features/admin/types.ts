@@ -107,6 +107,8 @@ export type AdminReport = {
   discount_amount: number;
   shipping_fee: number;
   paid_order_count: number;
+  refund_amount: number;
+  net_revenue: number;
   top_products: ReportProductSale[];
   sold_out_sizes: ReportSoldOutSize[];
 };

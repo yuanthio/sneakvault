@@ -1,7 +1,8 @@
 import { api } from "@/lib/api";
 
 import type { ApiSuccess, CatalogMeta, ProductDetail } from "@/features/catalog";
-import type { OrderDetail, OrderSummary } from "@/features/orders";
+import type { OrderDetail, OrderSummary, ReturnRequest } from "@/features/orders";
+import { adminReturnsPath } from "@/features/orders/returns";
 
 import { buildAdminOrdersPath, type AdminOrderFilters } from "./order-filters";
 import { buildAdminProductsApiPath, type AdminProductFilters } from "./product-filters";
@@ -201,7 +202,50 @@ export async function getAdminReport(range: ReportDateRange): Promise<AdminRepor
   const { data } = await api.get<ApiSuccess<AdminReport>>(buildAdminReportsPath(range));
   return {
     ...data.data,
+    refund_amount: data.data.refund_amount ?? 0,
+    net_revenue: data.data.net_revenue ?? data.data.revenue - (data.data.refund_amount ?? 0),
     top_products: data.data.top_products ?? [],
     sold_out_sizes: data.data.sold_out_sizes ?? [],
   };
+}
+
+export async function listAdminReturns(
+  status: string,
+  page: number,
+): Promise<{ items: ReturnRequest[]; meta?: { page: number; page_size: number; total_items: number; total_pages: number } }> {
+  const { data } = await api.get<ApiSuccess<ReturnRequest[]>>(adminReturnsPath(status, page));
+  return { items: data.data, meta: data.meta };
+}
+
+export async function decideAdminReturn(
+  id: string,
+  payload: { status: "APPROVED" | "REJECTED"; admin_note?: string },
+): Promise<ReturnRequest> {
+  const { data } = await api.put<ApiSuccess<ReturnRequest>>(`/admin/returns/${encodeURIComponent(id)}`, payload);
+  return data.data;
+}
+
+export async function receiveAdminReturn(
+  id: string,
+  items: Array<{ return_item_id: string; is_resellable: boolean }>,
+): Promise<ReturnRequest> {
+  const { data } = await api.post<ApiSuccess<ReturnRequest>>(`/admin/returns/${encodeURIComponent(id)}/receive`, {
+    items,
+  });
+  return data.data;
+}
+
+export async function retryAdminRefund(id: string): Promise<ReturnRequest> {
+  const { data } = await api.post<ApiSuccess<ReturnRequest>>(
+    `/admin/returns/${encodeURIComponent(id)}/refund/retry`,
+  );
+  return data.data;
+}
+
+export async function manualAdminRefund(id: string, manualReference = ""): Promise<ReturnRequest> {
+  const { data } = await api.post<ApiSuccess<ReturnRequest>>(
+    `/admin/returns/${encodeURIComponent(id)}/refund/manual`,
+    { manual_reference: manualReference },
+  );
+  return data.data;
 }

@@ -86,6 +86,7 @@ type Order struct {
 	PaidAt                  *time.Time
 	TrackingNumber          string
 	ShippedAt               *time.Time
+	DeliveredAt             *time.Time
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	Items                   []OrderItem

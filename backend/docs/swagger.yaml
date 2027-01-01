@@ -354,6 +354,30 @@ definitions:
     - address_id
     - items
     type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CreateReturnRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReturnItemRequest'
+        type: array
+      reason:
+        type: string
+      type:
+        type: string
+    required:
+    - items
+    - reason
+    - type
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.DecideReturnRequest:
+    properties:
+      admin_note:
+        type: string
+      status:
+        type: string
+    required:
+    - status
+    type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.FulfillmentRequest:
     properties:
       status:
@@ -362,6 +386,42 @@ definitions:
         type: string
     required:
     - status
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ManualRefundRequest:
+    properties:
+      manual_reference:
+        type: string
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReceiveReturnItemRequest:
+    properties:
+      is_resellable:
+        type: boolean
+      return_item_id:
+        type: string
+    required:
+    - is_resellable
+    - return_item_id
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReceiveReturnRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReceiveReturnItemRequest'
+        type: array
+    required:
+    - items
+    type: object
+  github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReturnItemRequest:
+    properties:
+      exchange_variant_id:
+        type: string
+      order_item_id:
+        type: string
+      quantity:
+        type: integer
+    required:
+    - order_item_id
+    - quantity
     type: object
   github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.UpsertShippingRateRequest:
     properties:
@@ -464,9 +524,9 @@ info:
   description: Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin,
     member account, order fulfillment, in-app notifications, payment reconciliation,
     password recovery, product reviews, shipping rates, coupons, admin reports, catalog
-    descriptions, order preview photos, and order status email).
+    descriptions, order preview photos, order status email, returns, and refunds).
   title: SneakVault API
-  version: 0.22.0
+  version: 0.23.0
 paths:
   /addresses:
     get:
@@ -1424,9 +1484,10 @@ paths:
   /admin/reports:
     get:
       description: Revenue is paid total_amount and equals items_subtotal - discount_amount
-        + shipping_fee. Top product line_subtotal is pre-coupon. Sold-out sizes rank
-        paid quantity and do not use current stock. Product names come from order
-        snapshots.
+        + shipping_fee. refund_amount sums succeeded refunds in the window. net_revenue
+        is revenue minus refund_amount and may be negative. Top product line_subtotal
+        is pre-coupon. Sold-out sizes rank paid quantity and do not use current stock.
+        Product names come from order snapshots.
       parameters:
       - description: Inclusive start date YYYY-MM-DD in Asia/Jakarta
         in: query
@@ -1464,6 +1525,226 @@ paths:
       security:
       - BearerAuth: []
       summary: Admin sales report for a store-calendar date range
+      tags:
+      - admin
+  /admin/returns:
+    get:
+      parameters:
+      - description: PENDING, APPROVED, REJECTED, or COMPLETED
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List the admin return queue
+      tags:
+      - admin
+  /admin/returns/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Return request id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.DecideReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Approve or reject a return request
+      tags:
+      - admin
+  /admin/returns/{id}/receive:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Return request id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Receive payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ReceiveReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark return goods received and process stock and refund
+      tags:
+      - admin
+  /admin/returns/{id}/refund/manual:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Return request id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Manual reference
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.ManualRefundRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Switch a failed refund to manual or complete a manual refund
+      tags:
+      - admin
+  /admin/returns/{id}/refund/retry:
+    post:
+      parameters:
+      - description: Return request id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Retry a failed Midtrans refund
       tags:
       - admin
   /admin/reviews:
@@ -2404,6 +2685,87 @@ paths:
       security:
       - BearerAuth: []
       summary: Cancel a pending member order and expire the Midtrans transaction
+      tags:
+      - orders
+  /orders/{order_number}/returns:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List return requests for one member order
+      tags:
+      - orders
+    post:
+      consumes:
+      - application/json
+      description: Only the owning member of a DELIVERED order may apply, within 7x24
+        hours after delivered_at. Refund amounts from the client are ignored.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_number
+        required: true
+        type: string
+      - description: Return payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_yuanthio_sneakvault_backend_internal_modules_order_dto.CreateReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Request a return or size exchange
       tags:
       - orders
   /payments/midtrans/notification:

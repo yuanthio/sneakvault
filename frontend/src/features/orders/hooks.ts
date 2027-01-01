@@ -5,12 +5,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogKeys } from "@/features/catalog";
 import { notificationKeys } from "@/features/notification";
 
-import { cancelOrder, getOrder, listOrders } from "./api";
+import { cancelOrder, createOrderReturn, getOrder, listOrderReturns, listOrders } from "./api";
+import type { CreateReturnPayload } from "./returns";
 
 export const orderKeys = {
   all: ["orders"] as const,
   list: (page: number) => [...orderKeys.all, "list", page] as const,
   detail: (orderNumber: string) => [...orderKeys.all, "detail", orderNumber] as const,
+  returns: (orderNumber: string) => [...orderKeys.all, "returns", orderNumber] as const,
 };
 
 const latestOrderQuery = {
@@ -35,6 +37,28 @@ export function useOrderDetailQuery(orderNumber: string, enabled: boolean) {
     queryFn: () => getOrder(orderNumber),
     enabled: enabled && Boolean(orderNumber),
     ...latestOrderQuery,
+  });
+}
+
+export function useOrderReturnsQuery(orderNumber: string, enabled: boolean) {
+  return useQuery({
+    queryKey: orderKeys.returns(orderNumber),
+    queryFn: () => listOrderReturns(orderNumber),
+    enabled: enabled && Boolean(orderNumber),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useCreateOrderReturnMutation(orderNumber: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateReturnPayload) => createOrderReturn(orderNumber, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.returns(orderNumber) });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
   });
 }
 

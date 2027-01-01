@@ -50,8 +50,8 @@ import (
 )
 
 // @title SneakVault API
-// @version 0.22.0
-// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, order preview photos, and order status email).
+// @version 0.23.0
+// @description Footwear e-commerce API (catalog, checkout, Midtrans, wishlist, admin, member account, order fulfillment, in-app notifications, payment reconciliation, password recovery, product reviews, shipping rates, coupons, admin reports, catalog descriptions, order preview photos, order status email, returns, and refunds).
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -160,12 +160,27 @@ func main() {
 	orderService.SetNotifier(notificationService)
 	orderService.SetOrderMailer(orderEmailService)
 	orderService.SetCoupons(couponService)
+	returnRepository := orderrepo.NewReturnRepository(pg)
+	orderService.SetReturns(returnRepository)
+	returnService := orderservice.NewReturnService(
+		orderRepository,
+		returnRepository,
+		catalogService,
+		catalogService,
+		paymentGateway,
+		pg,
+		log,
+	)
+	returnService.SetLocker(rdb)
+	paymentService.SetRefundNotifications(returnService)
 	orderHTTPHandler := orderhandler.NewOrderHandler(orderService)
+	returnHTTPHandler := orderhandler.NewReturnHandler(returnService)
 	shippingRateService := orderservice.NewShippingRateService(shippingRateRepository, pg)
 	shippingHTTPHandler := orderhandler.NewShippingHandler(orderService, shippingRateService)
 	paymentHTTPHandler := paymenthandler.NewPaymentHandler(paymentService)
 
 	go runPendingPaymentReconciliation(ctx, paymentService, log)
+	go runProcessingRefundReconciliation(ctx, returnService, log)
 
 	adminCatalogService := catalogservice.NewAdminCatalogService(catalogRepository, catalogService, objectStore, log)
 	adminCatalogHandler := cataloghandler.NewAdminCatalogHandler(adminCatalogService)
@@ -213,7 +228,7 @@ func main() {
 	memberhandler.RegisterRoutes(v1, authHandler, addressHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	cataloghandler.RegisterRoutes(v1, catalogHTTPHandler, rdb)
 	cataloghandler.RegisterAdminRoutes(v1, adminCatalogHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
-	orderhandler.RegisterRoutes(v1, orderHTTPHandler, shippingHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
+	orderhandler.RegisterRoutes(v1, orderHTTPHandler, shippingHTTPHandler, returnHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	paymenthandler.RegisterRoutes(v1, paymentHTTPHandler, rdb)
 	wishlisthandler.RegisterRoutes(v1, wishlistHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
 	notificationhandler.RegisterRoutes(v1, notificationHTTPHandler, rdb, cfg.JWT.Secret, rdb, tokenVersions)
@@ -240,6 +255,28 @@ func main() {
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Error().Err(err).Msg("graceful shutdown failed")
+	}
+}
+
+func runProcessingRefundReconciliation(ctx context.Context, returns *orderservice.ReturnService, log zerolog.Logger) {
+	reconcile := func() {
+		runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		if err := returns.ReconcileProcessingRefunds(runCtx); err != nil {
+			log.Error().Err(err).Msg("processing refund reconciliation failed")
+		}
+	}
+
+	reconcile()
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			reconcile()
+		}
 	}
 }
 
@@ -299,7 +336,7 @@ func healthHandler(pg *postgres.Store, rdb *redis.Client, store minioplatform.Ob
 
 		payload := gin.H{
 			"status":  "ok",
-			"version": "0.22.0-phase22",
+			"version": "0.23.0-phase23",
 			"checks":  checks,
 		}
 		if !healthy {

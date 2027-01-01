@@ -624,29 +624,29 @@ Dokumen ini memetakan tahapan pengerjaan proyek **SneakVault** dari persiapan li
 **Tujuan:** Order yang sudah `DELIVERED` punya jalur retur dan tukar ukuran. Stok dan refund diproses setelah admin menyetujui dan barang diterima toko. Aturan lengkap ada di PRD §4.17. Kerjakan backend dulu, lalu frontend.
 
 ### 23A — Backend (`backend/internal/modules/order`, `payment`, `catalog`, dan `platform/midtrans`)
-- [ ] Migrasi `orders.delivered_at`, `return_requests`, `return_request_items`, dan `refunds`. Isi `delivered_at` saat order menjadi `DELIVERED`.
-- [ ] Member dapat mengajukan retur atau tukar ukuran maksimal 7 hari setelah `DELIVERED`, dengan alasan dan item yang dipilih. Jumlah yang diajukan tidak melebihi sisa yang bisa diretur.
-- [ ] Admin dapat melihat antrean, menyetujui, atau menolak pengajuan.
-- [ ] Admin menandai barang diterima beserta kelayakan jualnya. Stok hanya kembali untuk barang layak jual, dalam satu transaksi dan hanya sekali.
-- [ ] Tukar ukuran hanya ke ukuran lain dari produk yang sama dengan harga yang sama. Stok pengganti dikunci saat barang diterima.
-- [ ] Hitung nominal refund di backend setelah bagian diskon kupon, tanpa ongkir dan tanpa mengembalikan pemakaian kupon.
-- [ ] Jalankan refund Midtrans setelah commit dengan `refund_key` yang stabil. Tangani hasil tidak pasti lewat pengecekan status dan job berkala.
-- [ ] Sediakan refund manual untuk metode yang tidak didukung atau refund yang pasti gagal, dengan nomor referensi transfer.
-- [ ] Proses webhook `refund` dan `partial_refund` secara idempoten tanpa mengubah status order atau stok.
-- [ ] Tambah `refund_amount` dan `net_revenue` ke laporan. Omzet kotor tetap.
-- [ ] Tombol batal yang sekarang tetap hanya untuk order `PENDING`.
-- [ ] Perbarui Swagger.
-- [ ] Unit test batas 7 hari, jumlah berlebih, persetujuan, penolakan, penerimaan ganda, tukar ukuran, pembagian diskon, refund Midtrans dan manual, hasil tidak pasti, webhook refund, dan laporan.
+- [x] Migrasi `orders.delivered_at`, `return_requests`, `return_request_items`, dan `refunds`. Isi `delivered_at` saat order menjadi `DELIVERED`.
+- [x] Member dapat mengajukan retur atau tukar ukuran maksimal 7 hari setelah `DELIVERED`, dengan alasan dan item yang dipilih. Jumlah yang diajukan tidak melebihi sisa yang bisa diretur.
+- [x] Admin dapat melihat antrean, menyetujui, atau menolak pengajuan.
+- [x] Admin menandai barang diterima beserta kelayakan jualnya. Stok hanya kembali untuk barang layak jual, dalam satu transaksi dan hanya sekali.
+- [x] Tukar ukuran hanya ke ukuran lain dari produk yang sama dengan harga yang sama. Stok pengganti dikunci saat barang diterima.
+- [x] Hitung nominal refund di backend setelah bagian diskon kupon, tanpa ongkir dan tanpa mengembalikan pemakaian kupon.
+- [x] Jalankan refund Midtrans setelah commit dengan `refund_key` yang stabil. Tangani hasil tidak pasti lewat pengecekan status dan job berkala.
+- [x] Sediakan refund manual untuk metode yang tidak didukung atau refund yang pasti gagal, dengan nomor referensi transfer.
+- [x] Proses webhook `refund` dan `partial_refund` secara idempoten tanpa mengubah status order atau stok.
+- [x] Tambah `refund_amount` dan `net_revenue` ke laporan. Omzet kotor tetap.
+- [x] Tombol batal yang sekarang tetap hanya untuk order `PENDING`.
+- [x] Perbarui Swagger.
+- [x] Unit test batas 7 hari, jumlah berlebih, persetujuan, penolakan, penerimaan ganda, tukar ukuran, pembagian diskon, refund Midtrans dan manual, hasil tidak pasti, webhook refund, dan laporan.
 
 ### 23B — Frontend (`frontend/src`)
-- [ ] Detail order `DELIVERED` punya form pengajuan retur atau tukar ukuran selama batas 7 hari, lalu menampilkan status pengajuan dan refund.
-- [ ] Admin melihat antrean retur, bisa menyetujui atau menolak, dan menandai barang diterima beserta kelayakan jualnya.
+- [x] Detail order `DELIVERED` punya form pengajuan retur atau tukar ukuran selama batas 7 hari, lalu menampilkan status pengajuan dan refund.
+- [x] Admin melihat antrean retur, bisa menyetujui atau menolak, dan menandai barang diterima beserta kelayakan jualnya.
 - [ ] Admin dapat mencoba lagi refund yang gagal, mengalihkannya ke manual, dan mencatat referensi transfer.
-- [ ] Laporan menampilkan total refund dan omzet bersih.
-- [ ] Aksi yang tidak bisa dibatalkan memakai alert dialog.
-- [ ] Unit test schema pengajuan dan helper status retur serta refund.
-- [ ] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
-- [ ] Verifikasi di browser: ajukan retur, tolak, setujui, terima barang, tukar ukuran, dan selesaikan refund manual.
+- [x] Laporan menampilkan total refund dan omzet bersih.
+- [x] Aksi yang tidak bisa dibatalkan memakai alert dialog.
+- [x] Unit test schema pengajuan dan helper status retur serta refund.
+- [x] Jalankan `tsc --noEmit`, lint, dan `npm run test`.
+- [x] Verifikasi di browser: ajukan retur, tolak, setujui, terima barang, tukar ukuran, dan selesaikan refund manual.
 
 **Catatan Fase 23:** order `PAID` tetap tidak dibatalkan lewat tombol batal `PENDING`, dan status order yang diretur tetap `DELIVERED`. Cek ulang dokumentasi refund Midtrans sebelum 23A. Jangan mulai 23B sebelum 23A hijau. Jangan mulai Fase 24 sebelum 23B selesai.
 

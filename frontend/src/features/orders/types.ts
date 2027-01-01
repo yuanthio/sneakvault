@@ -27,6 +27,7 @@ export type OrderSummary = {
 };
 
 export type OrderItem = {
+  id?: string;
   product_variant_id: string;
   product_id: string;
   product_slug: string;
@@ -69,6 +70,7 @@ export type OrderDetail = {
   updated_at: string;
   paid_at?: string | null;
   shipped_at?: string | null;
+  delivered_at?: string | null;
   tracking_number?: string;
   can_continue_pay: boolean;
   can_cancel: boolean;

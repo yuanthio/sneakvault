@@ -14,6 +14,7 @@ func RegisterRoutes(
 	v1 *gin.RouterGroup,
 	orderHandler *OrderHandler,
 	shippingHandler *ShippingHandler,
+	returnHandler *ReturnHandler,
 	limiter redis.RateLimiter,
 	jwtSecret string,
 	blacklist redis.TokenBlacklist,
@@ -47,6 +48,16 @@ func RegisterRoutes(
 			middleware.RateLimit(limiter, "orders-cancel", 20, time.Minute),
 			orderHandler.Cancel,
 		)
+		secured.POST(
+			"/orders/:order_number/returns",
+			middleware.RateLimit(limiter, "orders-returns-create", 20, time.Minute),
+			returnHandler.Create,
+		)
+		secured.GET(
+			"/orders/:order_number/returns",
+			middleware.RateLimit(limiter, "orders-returns-list", 60, time.Minute),
+			returnHandler.ListMine,
+		)
 	}
 
 	admin := v1.Group("/admin")
@@ -76,6 +87,31 @@ func RegisterRoutes(
 			"/orders/:order_number/fulfillment",
 			middleware.RateLimit(limiter, "admin-orders-fulfillment", 30, time.Minute),
 			orderHandler.UpdateFulfillment,
+		)
+		admin.GET(
+			"/returns",
+			middleware.RateLimit(limiter, "admin-returns", 60, time.Minute),
+			returnHandler.ListAdmin,
+		)
+		admin.PUT(
+			"/returns/:id",
+			middleware.RateLimit(limiter, "admin-returns-write", 30, time.Minute),
+			returnHandler.Decide,
+		)
+		admin.POST(
+			"/returns/:id/receive",
+			middleware.RateLimit(limiter, "admin-returns-write", 30, time.Minute),
+			returnHandler.Receive,
+		)
+		admin.POST(
+			"/returns/:id/refund/retry",
+			middleware.RateLimit(limiter, "admin-returns-refund", 20, time.Minute),
+			returnHandler.RetryRefund,
+		)
+		admin.POST(
+			"/returns/:id/refund/manual",
+			middleware.RateLimit(limiter, "admin-returns-refund", 20, time.Minute),
+			returnHandler.ManualRefund,
 		)
 		admin.GET(
 			"/shipping-rates",

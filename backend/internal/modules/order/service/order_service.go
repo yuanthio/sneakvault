@@ -73,6 +73,12 @@ type OrderService struct {
 	tx          postgres.TransactionManager
 	log         zerolog.Logger
 	mailWG      sync.WaitGroup
+	returns     repository.ReturnRepository
+}
+
+// SetReturns attaches return persistence used by the Phase 23 sales report.
+func (s *OrderService) SetReturns(returns repository.ReturnRepository) {
+	s.returns = returns
 }
 
 // SetNotifier attaches the in-app notification writer used after order status commits.
@@ -441,6 +447,7 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 
 		persistTracking := order.TrackingNumber
 		var shippedAt *time.Time
+		var deliveredAt *time.Time
 		if requested == entity.StatusShipped {
 			if trackingNumber == "" {
 				return apperrors.Validation("tracking_number is required when marking shipped")
@@ -449,14 +456,21 @@ func (s *OrderService) UpdateFulfillment(ctx context.Context, orderNumber string
 			now := time.Now().UTC()
 			shippedAt = &now
 		}
+		if requested == entity.StatusDelivered {
+			now := time.Now().UTC()
+			deliveredAt = &now
+		}
 
-		if err := s.orders.UpdateFulfillment(txCtx, order.ID, requested, persistTracking, shippedAt); err != nil {
+		if err := s.orders.UpdateFulfillment(txCtx, order.ID, requested, persistTracking, shippedAt, deliveredAt); err != nil {
 			return err
 		}
 		order.Status = requested
 		order.TrackingNumber = persistTracking
 		if shippedAt != nil {
 			order.ShippedAt = shippedAt
+		}
+		if deliveredAt != nil && order.DeliveredAt == nil {
+			order.DeliveredAt = deliveredAt
 		}
 		if err := s.recordOrderEmailIntent(txCtx, order); err != nil {
 			return err
@@ -976,6 +990,7 @@ func toCheckoutItems(lines []entity.OrderItem) []dto.CheckoutItemResponse {
 	items := make([]dto.CheckoutItemResponse, 0, len(lines))
 	for _, item := range lines {
 		items = append(items, dto.CheckoutItemResponse{
+			ID:                  item.ID,
 			ProductVariantID:    item.ProductVariantID,
 			ProductID:           item.ProductID,
 			ProductSlug:         item.ProductSlug,

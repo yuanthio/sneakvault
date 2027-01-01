@@ -16,6 +16,8 @@ type SalesReport struct {
 	DiscountAmount int64
 	ShippingFee    int64
 	PaidOrderCount int64
+	RefundAmount   int64
+	NetRevenue     int64
 	TopProducts    []ProductSale
 	SoldOutSizes   []SoldOutSize
 }

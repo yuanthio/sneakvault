@@ -20,8 +20,13 @@ import {
   getAdminDashboard,
   getAdminOrder,
   getAdminProduct,
+  decideAdminReturn,
   getAdminReport,
   listAdminCategories,
+  listAdminReturns,
+  manualAdminRefund,
+  receiveAdminReturn,
+  retryAdminRefund,
   listAdminCoupons,
   listAdminOrders,
   listAdminProducts,
@@ -51,6 +56,7 @@ export const adminKeys = {
   shippingRates: ["admin", "shipping-rates"] as const,
   coupons: ["admin", "coupons"] as const,
   report: (range: ReportDateRange) => ["admin", "reports", range.startDate, range.endDate] as const,
+  returns: (status: string, page: number) => ["admin", "returns", status, page] as const,
 };
 
 function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>) {
@@ -379,5 +385,69 @@ export function useAdminReportQuery(range: ReportDateRange | null, enabled: bool
     enabled: enabled && range !== null,
     staleTime: 0,
     refetchOnMount: "always",
+  });
+}
+
+export function useAdminReturnsQuery(status: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: adminKeys.returns(status, page),
+    queryFn: () => listAdminReturns(status, page),
+    enabled,
+    staleTime: 0,
+    refetchOnMount: "always",
+    placeholderData: keepPreviousData,
+  });
+}
+
+function invalidateReturnQueues(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ["admin", "returns"] });
+  void queryClient.invalidateQueries({ queryKey: ["admin", "reports"] });
+  void queryClient.invalidateQueries({ queryKey: adminKeys.dashboard });
+  void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+  void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+}
+
+export function useDecideAdminReturnMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: { status: "APPROVED" | "REJECTED"; admin_note?: string };
+    }) => decideAdminReturn(id, payload),
+    onSuccess: () => invalidateReturnQueues(queryClient),
+  });
+}
+
+export function useReceiveAdminReturnMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      items,
+    }: {
+      id: string;
+      items: Array<{ return_item_id: string; is_resellable: boolean }>;
+    }) => receiveAdminReturn(id, items),
+    onSuccess: () => invalidateReturnQueues(queryClient),
+  });
+}
+
+export function useRetryAdminRefundMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: retryAdminRefund,
+    onSuccess: () => invalidateReturnQueues(queryClient),
+  });
+}
+
+export function useManualAdminRefundMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, manualReference }: { id: string; manualReference?: string }) =>
+      manualAdminRefund(id, manualReference ?? ""),
+    onSuccess: () => invalidateReturnQueues(queryClient),
   });
 }

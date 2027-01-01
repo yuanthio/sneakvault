@@ -232,7 +232,7 @@ func (h *OrderHandler) Dashboard(c *gin.Context) {
 
 // Report godoc
 // @Summary Admin sales report for a store-calendar date range
-// @Description Revenue is paid total_amount and equals items_subtotal - discount_amount + shipping_fee. Top product line_subtotal is pre-coupon. Sold-out sizes rank paid quantity and do not use current stock. Product names come from order snapshots.
+// @Description Revenue is paid total_amount and equals items_subtotal - discount_amount + shipping_fee. refund_amount sums succeeded refunds in the window. net_revenue is revenue minus refund_amount and may be negative. Top product line_subtotal is pre-coupon. Sold-out sizes rank paid quantity and do not use current stock. Product names come from order snapshots.
 // @Tags admin
 // @Security BearerAuth
 // @Produce json

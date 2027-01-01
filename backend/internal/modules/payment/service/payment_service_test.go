@@ -87,7 +87,7 @@ func (m *memoryOrders) UpdatePaymentOutcome(_ context.Context, orderID uuid.UUID
 	}
 	return apperrors.NotFound("order not found")
 }
-func (m *memoryOrders) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt *time.Time) error {
+func (m *memoryOrders) UpdateFulfillment(_ context.Context, orderID uuid.UUID, status entity.Status, trackingNumber string, shippedAt, deliveredAt *time.Time) error {
 	for _, order := range m.byNumber {
 		if order.ID == orderID {
 			order.Status = status

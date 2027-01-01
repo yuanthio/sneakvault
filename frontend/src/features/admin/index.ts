@@ -9,3 +9,4 @@ export { ProductsAdmin } from "./components/products-admin";
 export { ShippingRatesAdmin } from "./components/shipping-rates-admin";
 export { CouponsAdmin } from "./components/coupons-admin";
 export { ReportsAdmin } from "./components/reports-admin";
+export { ReturnsAdmin } from "./components/returns-admin";
