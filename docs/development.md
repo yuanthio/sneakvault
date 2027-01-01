@@ -6,9 +6,18 @@ Panduan singkat untuk menjalankan, mengecek, dan mengetes SneakVault di lokal. S
 d:\Yuanthio\Project Latihan\sneakvault
 ```
 
-Stack lokal memakai Docker Compose: PostgreSQL, Redis, Silo, backend Go, dan frontend Next.js. Migrasi database jalan otomatis saat backend start.
+Alur harian memakai pola hybrid:
+
+- Docker hanya menjalankan PostgreSQL, Redis, dan Silo.
+- Backend Go dan frontend Next.js jalan langsung di Windows.
+
+Itu membuat tes manual di browser jauh lebih cepat daripada Next.js di dalam container dengan bind mount dari disk `D:`. Migrasi database tetap jalan otomatis saat backend start.
+
+Stack penuh di Docker masih tersedia lewat profil `full`, jika suatu saat ingin menyalakan frontend dan backend sebagai container.
 
 Jangan commit file `.env`. Jangan menuliskan secret, JWT, atau password ke log.
+
+Syarat host: Node.js, npm, dan Go. Air opsional; tanpa Air, skrip backend memakai `go run`.
 
 ---
 
@@ -21,31 +30,56 @@ Copy-Item .env.example .env
 ```
 
 2. Isi nilai lokal di `.env`, terutama `JWT_SECRET`, kunci Midtrans Sandbox, akun admin, dan Gmail SMTP App Password (`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`) jika ingin mengetes pemulihan password atau email status order.
-3. Nyalakan stack:
+3. Pasang dependency frontend dan Air:
 
 ```powershell
-docker compose up -d --build
+cd frontend
+npm ci
+cd ..
+go install github.com/air-verse/air@v1.61.7
 ```
+
+4. Nyalakan infrastruktur Docker, lalu backend dan frontend di terminal terpisah. Lihat bagian 2.
 
 ---
 
 ## 2. Setiap hari
 
-### Nyalakan
+### Nyalakan infrastruktur
 
 ```powershell
 docker compose up -d
 docker compose ps
 ```
 
-Tunggu sampai `postgres`, `redis`, dan `silo` berstatus **healthy**.
+`docker compose up -d` hanya menyalakan `postgres`, `redis`, dan `silo`. Tunggu sampai ketiganya berstatus **healthy**.
+
+### Nyalakan backend
+
+Buka terminal baru:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-backend.ps1
+```
+
+Biarkan terminal itu tetap terbuka. Backend tersedia di http://localhost:8080.
+
+### Nyalakan frontend
+
+Buka terminal baru lagi:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-frontend.ps1
+```
+
+Biarkan terminal itu tetap terbuka. Tunggu sampai log menampilkan `Ready`.
 
 ### Cek cepat
 
 Di PowerShell, pakai `curl.exe`. Perintah `curl` adalah alias `Invoke-WebRequest`.
 
 ```powershell
-curl.exe -s http://localhost:8080/health
+curl.exe -s http://localhost:8080/api/v1/health
 ```
 
 Buka di browser:
@@ -53,51 +87,31 @@ Buka di browser:
 | Layanan | URL |
 | --- | --- |
 | Toko | http://localhost:3000 |
-| API health | http://localhost:8080/health |
+| API health | http://localhost:8080/api/v1/health |
 | Swagger | http://localhost:8080/swagger/index.html |
 | Login | http://localhost:3000/login |
 | Admin | http://localhost:3000/admin |
+
+Pakai `localhost`, bukan `127.0.0.1`, supaya origin browser cocok dengan `CORS_ALLOWED_ORIGINS`.
 
 Login admin memakai `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dari `.env`.
 
 ### Saat mengubah kode
 
 - Ubah `frontend/` atau `backend/` seperti biasa.
-- Frontend memakai Fast Refresh.
-- Backend memakai Air.
-- Biasanya tidak perlu restart manual.
+- Frontend memakai Fast Refresh / Turbopack.
+- Backend memakai Air jika terpasang; jika tidak, restart skrip backend setelah mengubah kode Go.
+- Biasanya tidak perlu restart manual untuk perubahan frontend.
 
-### Lihat log
+### Restart
 
-```powershell
-docker compose logs -f frontend
-docker compose logs -f backend
-```
+Hentikan skrip backend atau frontend dengan `Ctrl+C`, lalu jalankan lagi perintah di atas.
 
-Tekan `Ctrl+C` untuk berhenti mengikuti log. Container tetap jalan.
-
-### Restart satu service
-
-```powershell
-docker compose restart backend
-docker compose restart frontend
-```
-
-### Rebuild
-
-Pakai ini hanya jika `Dockerfile`, dependency, atau `.env` berubah:
-
-```powershell
-docker compose up -d --build
-```
-
-Jika hanya kunci di `.env` yang berubah:
-
-```powershell
-docker compose up -d --force-recreate backend frontend
-```
+Jika kunci di `.env` berubah, restart kedua skrip itu. Infrastruktur Docker tidak perlu di-rebuild.
 
 ### Matikan di akhir hari
+
+Hentikan backend dan frontend dengan `Ctrl+C`, lalu:
 
 ```powershell
 docker compose stop
@@ -115,7 +129,7 @@ Checkout hanya untuk member. Admin tidak dipakai untuk tes beli.
 
 ### Syarat
 
-1. Stack lokal sudah jalan.
+1. Infrastruktur, backend, dan frontend sudah jalan.
 2. `.env` berisi kunci Midtrans Sandbox, termasuk `MIDTRANS_SIGNATURE_SECRET_KEY` jika tersedia.
 3. Member sudah login dan punya alamat kirim.
 
@@ -155,11 +169,7 @@ Jika popup Snap ditutup sebelum bayar, order tetap `PENDING`. Buka detail order,
 
 ### Cek webhook dari terminal
 
-```powershell
-docker compose logs -f backend
-```
-
-Cari request:
+Lihat log di terminal backend. Cari request:
 
 ```text
 POST /api/v1/payments/midtrans/notification
@@ -175,34 +185,67 @@ Detail tunnel juga ada di [`docs/midtrans-webhook-local.md`](./midtrans-webhook-
 
 ## 4. Tes otomatis
 
+Tes di host membutuhkan infrastruktur Docker yang sudah **healthy**. Skrip di bawah tidak dijalankan lewat `docker compose exec`, karena backend dan frontend harian tidak berada di container.
+
 ### Backend
 
 ```powershell
-docker compose exec backend go test -race ./...
+cd backend
+go test ./...
 ```
 
-Tes integrasi memakai database terpisah `<POSTGRES_DB>_test` (misalnya `sneakvault_test`) yang dibuat dan dimigrasi otomatis, serta key Redis berawalan khusus. Data dan cache toko tidak disentuh.
+Tes integrasi memakai database terpisah `<POSTGRES_DB>_test` (misalnya `sneakvault_test`) yang dibuat dan dimigrasi otomatis, serta key Redis berawalan khusus. Data dan cache toko tidak disentuh. Isi `POSTGRES_HOST`, `REDIS_HOST`, dan variabel terkait dari `.env` sebelum menjalankan tes integrasi, atau jalankan tes itu dari sesi yang sudah memuat env host.
+
+`go test -race` membutuhkan CGO dan compiler C. Di Windows tanpa gcc, jalankan race test di image backend:
+
+```powershell
+docker compose --profile full run --rm --no-deps backend go test -race ./...
+```
+
+Perintah itu memakai jaringan Compose, jadi Postgres/Redis harus bisa dijangkau dari container. Jika `.env` memakai `localhost`, override host service saat tes container:
+
+```powershell
+docker compose --profile full run --rm --no-deps -e POSTGRES_HOST=postgres -e REDIS_HOST=redis -e MINIO_ENDPOINT=silo:9000 backend go test -race ./...
+```
 
 ### Frontend
 
 ```powershell
-docker compose exec frontend npm run test
-docker compose exec frontend npx tsc --noEmit
-docker compose exec frontend npm run lint
+cd frontend
+npm run test
+npx tsc --noEmit
+npm run lint
 ```
 
 ---
 
 ## 5. Opsional
 
+### Stack penuh di Docker
+
+Kalau ingin frontend dan backend tetap di container:
+
+```powershell
+docker compose --profile full up -d --build
+```
+
+Mode ini lebih lambat untuk tes browser di Windows. Jangan jalankan bersamaan dengan skrip host, karena port `3000` dan `8080` akan bentrok.
+
+Lihat log container:
+
+```powershell
+docker compose --profile full logs -f frontend
+docker compose --profile full logs -f backend
+```
+
 ### Nginx lokal
 
-Tidak wajib untuk development harian. Jika ingin memakainya:
+Tidak wajib untuk development harian. Nginx di Compose mem-proxy container frontend dan backend, jadi pakai bersama profil `full`:
 
 Isi `TRUSTED_PROXIES=nginx` di `.env`, lalu jalankan:
 
 ```powershell
-docker compose --profile with-nginx up -d
+docker compose --profile full --profile with-nginx up -d
 ```
 
 Nginx lokal tersedia di http://localhost.
@@ -225,18 +268,22 @@ Masuk ke Postgres:
 docker compose exec postgres psql -U sneakvault -d sneakvault
 ```
 
+Dari host, database Docker tersedia di `localhost:5433`. Port `5432` dibiarkan untuk PostgreSQL Windows jika layanan itu terpasang.
+
 ---
 
 ## 6. Masalah yang sering muncul
 
 | Gejala | Yang dicek |
 | --- | --- |
-| Halaman `localhost:3000` tidak terbuka | `docker compose ps`, lalu `docker compose logs frontend` |
-| API gagal | `curl.exe -s http://localhost:8080/health` dan `docker compose logs backend` |
-| Compile Next.js lama di Windows | Tunggu sampai halaman selesai dimuat; ini normal di bind-mount Windows |
+| Halaman `localhost:3000` tidak terbuka | Skrip frontend masih jalan, dan log sudah `Ready` |
+| API gagal | `curl.exe -s http://localhost:8080/api/v1/health` dan terminal backend |
+| Port `3000` atau `8080` sudah dipakai | Matikan container profil `full`, atau hentikan proses host yang lama |
+| Backend gagal login Postgres | Di Windows, Postgres lokal sering memakai `5432`. SneakVault memakai host port `5433` |
 | Snap muncul, status tetap `PENDING` | Tunnel `cloudflared` dan Payment Notification URL |
-| Setelah ubah `.env` perilaku lama masih terjadi | Recreate `backend` dan `frontend` |
+| Setelah ubah `.env` perilaku lama masih terjadi | Restart skrip backend dan frontend |
 | Member tidak bisa checkout | Login member, keranjang tidak kosong, dan sudah ada alamat |
+| Browser memanggil API dari `127.0.0.1:3000` | Buka `http://localhost:3000` |
 
 ---
 

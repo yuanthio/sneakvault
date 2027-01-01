@@ -4,8 +4,11 @@ Phase 5 requires Midtrans to reach your local Gin API.
 
 ## 1. Run the stack
 
-```bash
+Daily local development keeps Postgres, Redis, and Silo in Docker, then runs the API on the host:
+
+```powershell
 docker compose up -d
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-backend.ps1
 ```
 
 Backend listens on `http://localhost:8080`.
@@ -36,4 +39,4 @@ Signature formula (verified by backend):
 
 `SHA512(order_id + status_code + gross_amount + MIDTRANS_SIGNATURE_SECRET_KEY)`
 
-Copy **Signature Secret Key** from Midtrans Sandbox → Settings → Access Keys into `.env` as `MIDTRANS_SIGNATURE_SECRET_KEY`, then recreate the backend container. If left empty, the backend falls back to `MIDTRANS_SERVER_KEY` (legacy only).
+Copy **Signature Secret Key** from Midtrans Sandbox → Settings → Access Keys into `.env` as `MIDTRANS_SIGNATURE_SECRET_KEY`, then restart the backend process. If left empty, the backend falls back to `MIDTRANS_SERVER_KEY` (legacy only).

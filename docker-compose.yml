@@ -20,7 +20,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sneakvault_secret}
       POSTGRES_DB: ${POSTGRES_DB:-sneakvault}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Host port defaults to 5433 because Windows PostgreSQL often already uses 5432.
+      - "${POSTGRES_PUBLISH_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -88,8 +89,11 @@ services:
       # Set to "nginx" when using the with-nginx profile.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
       REDIS_HOST: redis
       MINIO_ENDPOINT: silo:9000
+      # Host .env may point DATABASE_URL at localhost; Compose always uses service DNS.
+      DATABASE_URL: postgres://${POSTGRES_USER:-sneakvault}:${POSTGRES_PASSWORD:-sneakvault_secret}@postgres:5432/${POSTGRES_DB:-sneakvault}?sslmode=${POSTGRES_SSLMODE:-disable}
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
@@ -104,6 +108,8 @@ services:
         condition: service_healthy
     networks:
       - sneakvault-net
+    profiles:
+      - full
 
   frontend:
     build:
@@ -118,9 +124,9 @@ services:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
       # Server Components fetch inside the Compose network (browser still uses NEXT_PUBLIC_*).
-      API_INTERNAL_BASE_URL: ${API_INTERNAL_BASE_URL:-http://backend:8080/api/v1}
+      API_INTERNAL_BASE_URL: http://backend:8080/api/v1
       # next/image optimizer runs in this container, so Silo must be reached by service DNS.
-      SILO_INTERNAL_ORIGIN: ${SILO_INTERNAL_ORIGIN:-http://silo:9000}
+      SILO_INTERNAL_ORIGIN: http://silo:9000
       NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: ${NEXT_PUBLIC_MIDTRANS_CLIENT_KEY:-SB-Mid-client-changeme}
       NEXT_PUBLIC_MIDTRANS_SNAP_URL: ${NEXT_PUBLIC_MIDTRANS_SNAP_URL:-https://app.sandbox.midtrans.com/snap/snap.js}
       WATCHPACK_POLLING: "true"
@@ -134,6 +140,8 @@ services:
       - backend
     networks:
       - sneakvault-net
+    profiles:
+      - full
 
   nginx:
     image: nginx:1.27-alpine
